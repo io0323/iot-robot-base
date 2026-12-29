@@ -1,0 +1,25 @@
+[robot]
+id = "robot-base-01"
+
+[wheels]
+diameter_m = 0.065        # 実測して書き換える
+track_m = 0.150           # 左右の車輪の間隔。実測して書き換える
+edges_per_rev = 1200      # A相とB相の両エッジの合計
+
+[limits]
+forward_mps = 0.30        # 0.50まで。段差センサーの位置で決める
+backward_mps = 0.15
+angular_rps = 1.00        # 1.50まで
+accel_mps2 = 0.5
+decel_mps2 = 1.0
+emergency_decel_mps2 = 2.0
+
+[pi]
+kff = 1.43
+kp = 1.2
+ki = 6.0
+
+[servo]
+pan_center_us = 1500
+tilt_center_us = 1500
+us_per_deg = 10.0
