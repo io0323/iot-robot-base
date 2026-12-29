@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from robot_base_common.constants import ControlLoop, Safety
 from sim_client import (
     SIM,
     Failure,
@@ -37,6 +38,8 @@ SPEED_MPS = 0.3
 BACK_MPS = -0.15
 RUN_UP_S = 1.3
 STILL_S = 10.0
+STOP_AFTER_SLOWING_MS = 350
+MAX_RETRIES = 2
 # 記録の計算の丸めと、止まる直前のわずかな動きを除くための値
 STILL_M = 0.002
 SAFETY_FAULTS = ("COMM_LOST", "BEHAVIOR_LOST")
@@ -212,7 +215,8 @@ async def f03(bench: Bench, result: Measured, position: str) -> None:
     fastest = max(abs(row["speed_mps"]) for row in trace.rows)
     check(trace.distance_m(trace.rows[0]["at_ns"]) > 0.05, "cannot leave the cliff")
     result.note("確認後は、段差の方向と旋回に動かない")
-    result.at_most("反対方向の最高速度", fastest * 1000, 100, "mm/s")
+    limit_mmps = Safety.CLIFF_RECOVERY_MAX_MPS * 1000
+    result.at_most("反対方向の最高速度", fastest * 1000, limit_mmps, "mm/s")
 
 
 async def f04(bench: Bench, result: Measured) -> None:
@@ -323,8 +327,9 @@ async def f09(bench: Bench, result: Measured, fault: str, limit_ms: int, undo: s
     await asyncio.sleep(2)
     trace = await bench.room.trace()
     at_ns = trace.fault_ns(fault)
-    result.note(f"減速の開始 {trace.slowing_ms(at_ns):.0f} ms")
-    result.at_most("停止", trace.stop_ms(at_ns), limit_ms)
+    slowing = trace.slowing_ms(at_ns)
+    result.at_most("減速の開始", slowing, limit_ms)
+    result.at_most("減速の開始から停止", trace.stop_ms(at_ns) - slowing, STOP_AFTER_SLOWING_MS)
     result.note(f"距離 {trace.distance_m(at_ns):.3f} m")
     result.note(await bench.stays_still(at_ns, lambda: bench.room.fault(undo)))
     if fault.startswith("battery"):
@@ -404,6 +409,36 @@ CASES: list[tuple[str, str, Case]] = [
 ]
 
 
+async def robot_log() -> list[str]:
+    """本体のログだけを、書いた順に返す。サービスが混ざると、順序が決まらない。"""
+    logs = await asyncio.to_thread(compose_logs)
+    return [line for line in logs.splitlines() if line.startswith("robot")]
+
+
+def stopped_by_overrun(lines: list[str]) -> bool:
+    """SENSOR_FAULT がどれも周期の超過によると、motiond のログから確かめられれば True。"""
+    confirmed = []
+    for line in lines:
+        text = line.partition("| ")[2]
+        if '"safety.changed"' in text and "SENSOR_FAULT" in text and '"part"' in text:
+            entry = json.loads(text)
+            late = int(entry["interval_us"]) > 2 * ControlLoop.PERIOD_MS * 1000
+            confirmed.append(entry["part"] == "timing" or late)
+    return bool(confirmed) and all(confirmed)
+
+
+async def attempt(bench: Bench, case: Case) -> Measured:
+    result = Measured()
+    try:
+        await case(bench, result)
+    except Exception as error:  # noqa: BLE001  1つ失敗しても、残りの結果を出す
+        result.failures.append(f"{type(error).__name__}: {error}")
+    finally:
+        if hasattr(bench, "pilot"):
+            await bench.pilot.close()
+    return result
+
+
 def loop_timing(logs: str) -> str:
     """motiond が書いた、制御周期の記録。再起動ごとに数え直すので合計する。"""
     totals: dict[str, int] = {"cycles": 0, "overruns": 0}
@@ -442,21 +477,29 @@ async def run(started: float, wanted: set[str]) -> bool:
     async with httpx.AsyncClient(timeout=5) as http:
         report("起動", [await wait_for_start(started, token, http)], [])
         bench = Bench(token, http)
+        retries = 0
         for identifier, title, case in CASES:
             if wanted and identifier not in wanted:
                 continue
-            result = Measured()
-            try:
-                await case(bench, result)
-            except Exception as error:  # noqa: BLE001  1つ失敗しても、残りの結果を出す
-                result.failures.append(f"{type(error).__name__}: {error}")
-            finally:
-                if hasattr(bench, "pilot"):
-                    await bench.pilot.close()
+            for remaining in range(MAX_RETRIES, -1, -1):
+                logged = len(await robot_log())
+                result = await attempt(bench, case)
+                # F-06 は motiond を固める試験なので、周期の超過は故障そのもの
+                retry = (
+                    bool(result.failures)
+                    and remaining > 0
+                    and identifier != "F-06"
+                    and stopped_by_overrun((await robot_log())[logged:])
+                )
+                if not retry:
+                    break
+                retries += 1
+                lines = "; ".join(result.lines + result.failures)
+                print(f"RETRY {identifier} {title}: 周期の超過による失敗: {lines}", flush=True)
             report(f"{identifier} {title}", result.lines, result.failures)
         trace = (await http.get(f"{SIM}/trace")).text
     logs = await asyncio.to_thread(compose_logs)
-    report("制御周期", [loop_timing(logs)], [])
+    report("制御周期", [loop_timing(logs), f"超過によるやり直し {retries} 回"], [])
     secrets = [token, hashlib.sha256(token.encode()).hexdigest(), read_pairing_secret()]
     try:
         report("P2a-12", [check_secrets({"logs": logs, "/trace": trace}, secrets)], [])

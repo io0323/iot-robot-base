@@ -153,7 +153,8 @@ class Monitor {
       const bool fault = (reasons_ & robot_base::core::SensorFault) != 0;
       log_event("WARNING", "safety.changed",
                 {{"state", robot_base::ipc::encode(loop.safety)},
-                 {"part", fault && loop.faulty_part != nullptr ? loop.faulty_part : ""}});
+                 {"part", fault && loop.faulty_part != nullptr ? loop.faulty_part : ""},
+                 {"interval_us", fault ? std::to_string(microseconds(loop.fault_interval)) : ""}});
     }
     if (now >= next_report_) {
       report();

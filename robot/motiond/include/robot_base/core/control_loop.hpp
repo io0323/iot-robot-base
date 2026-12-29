@@ -38,6 +38,8 @@ struct LoopOutput {
   const char* self_test_failure{nullptr};
   // SensorFault の条件が最後に成立したときの、部品の名前。記録に使う
   const char* faulty_part{nullptr};
+  // SensorFault になった周の、前の周からの間隔。周期の超過が原因かを、後で確かめるための記録
+  Clock::duration fault_interval{0};
   std::optional<double> speed_mps, yaw_deg;
   std::uint64_t cycles{0};
 };

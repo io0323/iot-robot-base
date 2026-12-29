@@ -152,6 +152,9 @@ TEST(ControlLoop, LongPauseIsAFault) {
   EXPECT_EQ(rig.out.safety.reasons, 0u);
   rig.tick(milliseconds(121));
   EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+  EXPECT_EQ(rig.out.fault_interval, milliseconds(121));
+  rig.tick();
+  EXPECT_EQ(rig.out.fault_interval, milliseconds(121));
 }
 
 TEST(ControlLoop, FailedWriteStopsTheHeartbeatAndNeedsAcknowledge) {
@@ -177,6 +180,8 @@ TEST(ControlLoop, StaleSensorsStop) {
   rig.run(milliseconds(120));
   EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
   EXPECT_STREQ(rig.out.faulty_part, "gpio");
+  // 周期どおりに回っていた。周期の超過による故障と区別できる
+  EXPECT_EQ(rig.out.fault_interval, milliseconds(20));
 }
 
 TEST(ControlLoop, TurningCommandDrivesTheWheelsInOppositeDirections) {

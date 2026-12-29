@@ -54,6 +54,7 @@ LoopOutput ControlLoop::tick(const LoopInputs& in) {
   const double dt_s = last_tick_ ? std::clamp(Seconds(in.now - *last_tick_).count(), 0.0,
                                               2.0 * Seconds(kPeriod).count())
                                  : 0.0;
+  const auto interval = last_tick_ ? in.now - *last_tick_ : Clock::duration{0};
   const bool in_time = timing_ok(in);
   last_tick_ = in.now;
 
@@ -70,7 +71,11 @@ LoopOutput ControlLoop::tick(const LoopInputs& in) {
     if (!in_time) {
       output_.faulty_part = "timing";
     }
+    const bool faulty = (output_.safety.reasons & SensorFault) != 0;
     output_.safety = safety_.evaluate(inputs);
+    if (!faulty && (output_.safety.reasons & SensorFault) != 0) {
+      output_.fault_interval = interval;
+    }
     motors = drive(in, dt_s);
   } else {
     self_test_.update(fast, in.slow, in.now);
