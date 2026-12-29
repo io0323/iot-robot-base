@@ -131,4 +131,22 @@ class ControlledRequestUseCaseTest {
             requests.finish(stopMode = false)
             assertEquals(1, sent.size)
         }
+
+    @Test
+    fun aNewStartWaitsUntilTheLeaseIsReturned() =
+        runTest {
+            gateway.status.value = robotStatus(controller = Controller.SELF)
+            val stopped = CompletableDeferred<Result<Unit>>()
+            gateway.answer = { if (it is RobotRequest.StopMode) stopped.await() else Result.success(Unit) }
+            launch { requests.finish(stopMode = true) }
+            runCurrent()
+            launch { requests.startManual() }
+            runCurrent()
+            assertEquals(1, sent.size)
+            stopped.complete(Result.success(Unit))
+            runCurrent()
+            assertIs<RobotRequest.ReleaseControl>(sent[1])
+            assertIs<RobotRequest.AcquireControl>(sent[2])
+            assertIs<RobotRequest.StartMode>(sent[3])
+        }
 }

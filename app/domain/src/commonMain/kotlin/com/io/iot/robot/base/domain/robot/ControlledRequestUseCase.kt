@@ -1,5 +1,8 @@
 package com.io.iot.robot.base.domain.robot
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 /**
  * 操縦権の必要な要求を送る。なければ先に取り、取れなければ本来の要求は送らない。
  *
@@ -14,6 +17,9 @@ class ControlledRequestUseCase(
 
     /** 返した後に、返す前の status が残っている。取り直す必要がある。 */
     private var released = false
+
+    /** 返している途中で次の操作を始めると、新しく取った操縦権まで返してしまう。順番に行う。 */
+    private val order = Mutex()
 
     suspend fun startManual(): Result<Unit> = send { RobotRequest.StartMode(it, Mode.MANUAL) }
 
@@ -32,19 +38,23 @@ class ControlledRequestUseCase(
      *
      * 確認や解除だけを行った後も、持ったままにすると、ほかの端末が操縦できない。
      */
-    suspend fun finish(stopMode: Boolean) {
-        if (stopMode) {
-            stopMode()
+    suspend fun finish(stopMode: Boolean) =
+        order.withLock {
+            if (stopMode) {
+                stopMode()
+            }
+            val shownAsHeld = !released && gateway.status.value?.controller == Controller.SELF
+            if (mayHold || shownAsHeld) {
+                mayHold = false
+                released = true
+                gateway.request(RobotRequest.ReleaseControl(ids.next()))
+            }
         }
-        val shownAsHeld = !released && gateway.status.value?.controller == Controller.SELF
-        if (mayHold || shownAsHeld) {
-            mayHold = false
-            released = true
-            gateway.request(RobotRequest.ReleaseControl(ids.next()))
-        }
-    }
 
-    private suspend fun send(request: (String) -> RobotRequest): Result<Unit> {
+    private suspend fun send(request: (String) -> RobotRequest): Result<Unit> =
+        order.withLock { acquireAndSend(request) }
+
+    private suspend fun acquireAndSend(request: (String) -> RobotRequest): Result<Unit> {
         if (released || gateway.status.value?.controller != Controller.SELF) {
             // 途中で取り消されても、本体には届いているかもしれない
             mayHold = true
