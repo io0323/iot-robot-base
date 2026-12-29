@@ -1,11 +1,13 @@
 """Schema、vectors、Python の実装が、同じ通信仕様になっているかを確かめる。"""
 
+import asyncio
 import json
 from collections.abc import Iterator
 from typing import Any
 
+import httpx
 import pytest
-from harness import Robot, receive, send
+from harness import SECRET, Robot, receive, send
 from jsonschema import Draft202012Validator
 from robot_base_common import messages
 from robot_base_common.framing import parse_object
@@ -99,12 +101,14 @@ def test_interpolation_vector_is_within_limits() -> None:
 # --- Python の実装 ---
 
 INCOMING: dict[str, type[messages.Model]] = {
+    "http/pair.request.json": messages.PairRequest,
     "ipc/motion.telemetry.json": messages.Telemetry,
     "ipc/safety.safety.json": messages.Safety,
     "ipc/safety.result.json": messages.SafetyResult,
     "ipc/control.state.json": messages.State,
     "ipc/control.result.json": messages.ControlResult,
 }
+CONTROL = tuple(f"ipc/control.{name}.json" for name in ("mode.start", "mode.stop", "drive", "head"))
 # 受信側が使わない項目の誤りと、結果とコードの組み合わせは、モデルでは確かめない
 NOT_CHECKED = {
     "距離の後ろがない",
@@ -118,6 +122,8 @@ def python_accepts(name: str, case: dict[str, Any]) -> bool:
         message = parse_object(case["raw"] if "raw" in case else json.dumps(case["message"]))
         if name.startswith("ws/"):
             messages.parse_client(message)
+        elif name in CONTROL:
+            messages.parse_control(message)
         else:
             INCOMING[name].model_validate(message)
     except ValueError:
@@ -130,7 +136,9 @@ def python_accepts(name: str, case: dict[str, Any]) -> bool:
     [
         pytest.param(name, kind, case, id=f"{name}:{kind}:{case['name']}")
         for name, vector in VECTORS.items()
-        if name in INCOMING or vector.get("schema") == "ws.schema.json#/$defs/client_message"
+        if name in INCOMING
+        or name in CONTROL
+        or vector.get("schema") == "ws.schema.json#/$defs/client_message"
         for kind in ("valid", "invalid")
         for case in vector[kind]
         if case["name"] not in NOT_CHECKED
@@ -149,19 +157,55 @@ async def test_messages_sent_by_the_api_match_the_schema(robot: Robot) -> None:
         assert is_valid(schema, status)
         robot.backend.behavior_alive = robot.backend.motiond_alive = True
         await receive(connection, "status", mode="IDLE", safety="SAFE_STOP")
-        for request in (
+        await send(connection, {"type": "control.acquire", "request_id": "0"})
+        assert is_valid(schema, await receive(connection, "ack"))
+        requests: tuple[dict[str, Any], ...] = (
             {"type": "safety.estop", "request_id": "a"},
+            {"type": "safety.release", "request_id": "r"},
+            {"type": "safety.ack", "request_id": "k", "reasons": ["RESTARTED"]},
             {"type": "mode.start", "request_id": "b", "mode": "MANUAL"},
+            {"type": "mode.stop", "request_id": "s"},
+            {"type": "control.release", "request_id": "c"},
+            {"type": "mode.stop", "request_id": "n"},
             {"type": "warp", "request_id": "c"},
             {"type": "warp"},
-        ):
+        )
+        for request in requests:
             await send(connection, request)
             ack = await receive(connection, "ack")
             assert ack["request_id"] == request.get("request_id")
             assert is_valid(schema, ack)
+        robot.backend.set_safety("SAFE_STOP", "CLIFF")
+        event = await receive(connection, "event", code="SAFE_STOP", detail="CLIFF")
+        assert is_valid(schema, event)
+        await send(connection, {"type": "control.acquire", "request_id": "z"})
+        await receive(connection, "ack", request_id="z")
+        drive = {"linear_mps": 0.1, "angular_rps": 0.0, "ttl_ms": 300}
+        await send(connection, {"type": "drive", "seq": 1, **drive})
+        await send(connection, {"type": "head", "seq": 1, "pan_deg": 1, "tilt_deg": 1})
         await send(connection, {"type": "ping", "t": 1})
         assert is_valid(schema, await receive(connection, "pong"))
+        await asyncio.sleep(0.05)  # 偽の behavior が受け取るのを待つ
     to_motiond = "ipc.schema.json#/$defs/safety_to_motiond"
     to_behavior = "ipc.schema.json#/$defs/control_to_behavior"
-    assert [is_valid(to_motiond, message) for message in robot.backend.to_motiond] == [True]
-    assert [is_valid(to_behavior, message) for message in robot.backend.to_behavior] == [True]
+    assert all(is_valid(to_motiond, message) for message in robot.backend.to_motiond)
+    assert all(is_valid(to_behavior, message) for message in robot.backend.to_behavior)
+    assert {message["type"] for message in robot.backend.to_motiond} == {"estop", "release", "ack"}
+    assert {message["type"] for message in robot.backend.to_behavior} == {
+        "mode.start",
+        "mode.stop",
+        "drive",
+        "head",
+    }
+
+
+async def test_http_responses_match_the_schema(robot: Robot) -> None:
+    async with httpx.AsyncClient(base_url=robot.http) as client:
+        schema = "http.schema.json#/$defs/"
+        assert is_valid(schema + "info.response", (await client.get("/v1/info")).json())
+        body = {"secret": SECRET, "device_name": "端末"}
+        assert is_valid(schema + "pair.request", body)
+        response = await client.post("/v1/pair", json=body)
+        assert is_valid(schema + "pair.response", response.json())
+        response = await client.post("/v1/pair", json=body | {"secret": "x"})
+        assert is_valid(schema + "error", response.json())

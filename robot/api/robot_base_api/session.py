@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import time
+import uuid
 from collections import deque
 from typing import Any
 
@@ -17,6 +18,7 @@ from robot_base_common.messages import (
     ErrorCode,
     HeadMessage,
     Ping,
+    SimpleRequest,
     describe,
     parse_client,
 )
@@ -24,12 +26,14 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from .gateway import Gateway
 from .idempotency import IdempotencyStore
+from .lease import ControlLease
 from .limits import RateLimiter, SequenceGate
 
 logger = logging.getLogger(__name__)
 
 # 送信待ちの超過と、本体の終了で使う標準のコード
 WS_GOING_AWAY = 1001
+WS_NORMAL_CLOSURE = 1000
 
 
 class Closed(Exception):
@@ -44,6 +48,8 @@ class Outbox:
     def __init__(self) -> None:
         self._status: Message | None = None
         self._replies: deque[Message] = deque()
+        # あふれたら古い方から捨てる。今の状態は status で分かる
+        self._events: deque[Message] = deque(maxlen=Ipc.EVENT_QUEUE_MAX)
         self._ready = asyncio.Event()
 
     def put_status(self, message: Message) -> None:
@@ -56,10 +62,16 @@ class Outbox:
         self._replies.append(message)
         self._ready.set()
 
+    def put_event(self, message: Message) -> None:
+        self._events.append(message)
+        self._ready.set()
+
     async def get(self) -> Message:
         while True:
             if self._replies:
                 return self._replies.popleft()
+            if self._events:
+                return self._events.popleft()
             if self._status is not None:
                 message, self._status = self._status, None
                 return message
@@ -91,24 +103,44 @@ def ack(request_id: str | None, code: ErrorCode | None, message: str) -> Message
 
 class ControlSession:
     def __init__(
-        self, websocket: WebSocket, client_id: str, gateway: Gateway, results: IdempotencyStore
+        self,
+        websocket: WebSocket,
+        client_id: str,
+        gateway: Gateway,
+        results: IdempotencyStore,
+        lease: ControlLease,
     ) -> None:
         self._websocket = websocket
         self._client_id = client_id
         self._gateway = gateway
         self._results = results
+        self._lease = lease
         self._outbox = Outbox()
         self._rate = RateLimiter()
         self._sequence = SequenceGate()
         self._tasks: asyncio.TaskGroup | None = None
 
     async def run(self) -> None:
-        async with asyncio.TaskGroup() as group:
-            self._tasks = group
-            group.create_task(self._send())
-            group.create_task(self._publish_status())
-            while True:
-                self._handle(await receive_text(self._websocket))
+        close_code: int | None = None
+        self._gateway.add_listener(self._outbox.put_event)
+        try:
+            async with asyncio.TaskGroup() as group:
+                self._tasks = group
+                group.create_task(self._send())
+                group.create_task(self._publish_status())
+                try:
+                    while True:
+                        self._handle(await receive_text(self._websocket))
+                except WebSocketDisconnect as error:
+                    close_code = error.code
+                    raise
+        finally:
+            self._gateway.remove_listener(self._outbox.put_event)
+            controlling = self._lease.holds(self)
+            self._lease.disconnected(self)
+            # 通信断を「操縦の終了」と取り違えない。1000 以外は motiond の COMM_LOST に任せる
+            if controlling and close_code == WS_NORMAL_CLOSURE:
+                await self._stop_manual(f"disconnect-{uuid.uuid4()}")
 
     async def _send(self) -> None:
         while True:
@@ -119,7 +151,9 @@ class ControlSession:
         seq = 0
         while True:
             seq += 1
-            self._outbox.put_status({"type": "status", "seq": seq, **self._gateway.status()})
+            controller = self._lease.holder(self)
+            status = {**self._gateway.status(), "controller": controller}
+            self._outbox.put_status({"type": "status", "seq": seq, **status})
             await asyncio.sleep(1 / Protocol.STATUS_HZ)
 
     def _handle(self, text: str) -> None:
@@ -142,8 +176,8 @@ class ControlSession:
         if isinstance(message, Ping):
             self._outbox.put_reply({"type": "pong", "t": raw["t"]})
         elif isinstance(message, DriveMessage | HeadMessage):
-            # 操縦権を持つ端末がいないので、検証だけして捨てる。behavior への中継は P2 で足す
-            self._sequence.accept(message.type, message.seq)
+            if self._sequence.accept(message.type, message.seq) and self._lease.holds(self):
+                self._gateway.forward(self._client_id, message, recv_mono_ns)
         else:
             self._spawn(self._execute(message, recv_mono_ns))
 
@@ -177,6 +211,12 @@ class ControlSession:
 
     async def _execute(self, request: ClientRequest, recv_mono_ns: int) -> None:
         async def execute() -> ErrorCode | None:
+            if request.type == "control.acquire":
+                return self._lease.acquire(self._client_id, self)
+            if request.type != "safety.estop" and not self._lease.holds(self):
+                return "NOT_CONTROLLER"
+            if request.type == "control.release":
+                return await self._release(request.request_id)
             return await self._gateway.execute(self._client_id, request, recv_mono_ns)
 
         if request.type == "safety.estop":
@@ -188,6 +228,21 @@ class ControlSession:
             extra={"type": request.type, "request_id": request.request_id, "code": code},
         )
         self._outbox.put_reply(ack(request.request_id, code, f"{request.type} was refused"))
+
+    async def _release(self, request_id: str) -> ErrorCode | None:
+        # 止まったことを確かめられないうちは、手放したことにしない
+        if await self._stop_manual(request_id) == "BACKEND_UNAVAILABLE":
+            return "BACKEND_UNAVAILABLE"
+        self._lease.release(self)
+        return None
+
+    async def _stop_manual(self, request_id: str) -> ErrorCode | None:
+        """MANUAL なら終える。巡回とアクションは、操縦の終了では止めない。"""
+        if self._gateway.mode in ("PATROL", "ACTION"):
+            return None
+        # 状態の通知は遅れて届くため、IDLE に見えても送る。MANUAL でなければ断られるだけ
+        request = SimpleRequest(type="mode.stop", request_id=request_id)
+        return await self._gateway.execute(self._client_id, request, time.monotonic_ns())
 
 
 async def run_video(websocket: WebSocket) -> None:

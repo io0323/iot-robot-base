@@ -4,6 +4,8 @@ import asyncio
 import contextlib
 import json
 import tempfile
+import time
+import uuid
 from collections.abc import AsyncIterator, Iterable
 from pathlib import Path
 from typing import Any
@@ -11,12 +13,14 @@ from typing import Any
 import pytest
 import uvicorn
 from robot_base_api.app import create_app
+from robot_base_api.clients import ClientStore
 from robot_base_api.settings import Settings
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcPeer, IpcServer
 from websockets.asyncio.client import ClientConnection, connect
 
 TOKEN = "test-value"
+SECRET = "test-pairing-value"
 
 
 class Backend:
@@ -44,6 +48,8 @@ class Backend:
         self.to_motiond: list[Message] = []
         self.to_behavior: list[Message] = []
         self.behavior_delay_s = 0.0
+        # 操縦を始められない理由。なければ始める
+        self.start_code: str | None = None
         self._motiond = IpcServer(directory / "safety.sock", self._on_safety)
         self._behavior = IpcServer(directory / "control.sock", self._on_control)
 
@@ -58,29 +64,49 @@ class Backend:
                     self._behavior.broadcast(self.state)
                 await asyncio.sleep(0.05)
 
+    def set_safety(self, safety: str, *reasons: str) -> None:
+        self.safety |= {"safety": safety, "reasons": sorted(reasons)}
+
     async def _on_safety(self, peer: IpcPeer, message: Message) -> None:
         self.to_motiond.append(message)
         if not self.motiond_alive:
             return
-        ok = message["type"] == "estop"
-        if ok:
-            self.safety |= {"safety": "E_STOP", "reasons": ["RESTARTED", "APP_ESTOP"]}
-        code = None if ok else "INVALID_STATE"
-        result = {"type": "result", "request_id": message["request_id"], "ok": ok, "code": code}
+        if message["type"] == "estop":
+            self.set_safety("E_STOP", *{*self.safety["reasons"], "APP_ESTOP"})
+        elif message["type"] == "release":
+            self.set_safety("SAFE_STOP", "RESTARTED")
+        else:
+            self.set_safety("OK")
+        result = {"type": "result", "request_id": message["request_id"], "ok": True, "code": None}
         peer.send(result)
 
     async def _on_control(self, peer: IpcPeer, message: Message) -> None:
         self.to_behavior.append(message)
         await asyncio.sleep(self.behavior_delay_s)
-        if self.behavior_alive:
-            keys = ("client_id", "request_id")
-            ids = {key: message[key] for key in keys}
-            peer.send({"type": "result", **ids, "ok": False, "code": "INVALID_STATE"})
+        if not self.behavior_alive or message["type"] in ("drive", "head"):
+            return
+        code = self.start_code if message["type"] == "mode.start" else None
+        if code is None:
+            self.state["mode"] = "MANUAL" if message["type"] == "mode.start" else "IDLE"
+        ids = {key: message[key] for key in ("client_id", "request_id")}
+        peer.send({"type": "result", **ids, "ok": code is None, "code": code})
+
+
+class Clock:
+    """試験で進める時計。"""
+
+    def __init__(self) -> None:
+        self.ahead_s = 0.0
+
+    def __call__(self) -> float:
+        return time.monotonic() + self.ahead_s
 
 
 class Robot:
-    def __init__(self, port: int, backend: Backend) -> None:
+    def __init__(self, port: int, backend: Backend, clock: Clock, data_dir: Path) -> None:
         self.backend = backend
+        self.clock = clock
+        self.data_dir = data_dir
         self.http = f"http://127.0.0.1:{port}"
         self._ws = f"ws://127.0.0.1:{port}"
 
@@ -104,10 +130,18 @@ async def robot() -> AsyncIterator[Robot]:
         # 先に待ち受けを始め、つなぎ直しの 200 ms を待たずに済ませる
         while not all((directory / name).exists() for name in ("safety.sock", "control.sock")):
             await asyncio.sleep(0.005)
+        clock = Clock()
         app = create_app(
             Settings(
-                runtime_dir=directory, robot_id="robot-base-01", max_linear_mps=0.3, dev_token=TOKEN
-            )
+                runtime_dir=directory,
+                robot_id="robot-base-01",
+                max_linear_mps=0.3,
+                data_dir=directory,
+                dev_token=TOKEN,
+                pairing_secret=SECRET,
+            ),
+            ClientStore(directory / "clients.db"),
+            clock,
         )
         server = uvicorn.Server(
             uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, ws_max_size=1 << 20)
@@ -117,7 +151,7 @@ async def robot() -> AsyncIterator[Robot]:
             await asyncio.sleep(0.01)
         port = server.servers[0].sockets[0].getsockname()[1]
         await asyncio.sleep(0.1)
-        yield Robot(port, backend)
+        yield Robot(port, backend, clock, directory)
         server.should_exit = True
         await server_task
         backend_task.cancel()
@@ -151,3 +185,11 @@ async def drain(connection: ClientConnection, seconds: float) -> list[Message]:
 
 def of_type(messages: Iterable[Message], kind: str) -> list[Message]:
     return [message for message in messages if message["type"] == kind]
+
+
+async def ask(connection: ClientConnection, kind: str, request_id: str = "", **extra: Any) -> str:
+    """要求を送り、エラーのコードを返す。成功なら OK。"""
+    request_id = request_id or f"{kind}-{uuid.uuid4()}"
+    await send(connection, {"type": kind, "request_id": request_id, **extra})
+    ack = await receive(connection, "ack", request_id=request_id)
+    return "OK" if ack["ok"] else str(ack["error"]["code"])
