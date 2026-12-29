@@ -1,15 +1,15 @@
 """ペアリングした端末の保存。clients.db を開くのは robot-api だけ。"""
 
 import asyncio
-import contextlib
 import hashlib
 import hmac
 import logging
-import os
 import secrets
 import sqlite3
 import time
 from pathlib import Path
+
+from robot_base_common.database import DatabaseError, open_database
 
 logger = logging.getLogger(__name__)
 
@@ -30,36 +30,6 @@ def _digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
 
 
-def _migrate(connection: sqlite3.Connection, path: Path, directory: Path) -> None:
-    current: int = connection.execute("PRAGMA user_version").fetchone()[0]
-    files = {int(file.name.split("_")[0]): file for file in directory.glob("*.sql")}
-    newest = max(files)
-    if current > newest:
-        raise ClientStoreError(f"{path.name} is newer than this program ({current} > {newest})")
-    if current == newest:
-        return
-    if current > 0:
-        backup = path.with_name(path.name + ".bak")
-        _create_private(backup)
-        with contextlib.closing(sqlite3.connect(backup)) as copy:
-            connection.backup(copy)
-    for version in range(current + 1, newest + 1):
-        script = files[version].read_text(encoding="utf-8")
-        try:
-            # user_version も同じトランザクションに入れ、途中までの版を残さない
-            connection.executescript(f"BEGIN; {script}; PRAGMA user_version={version}; COMMIT;")
-        except sqlite3.Error:
-            if connection.in_transaction:
-                connection.rollback()
-            raise
-
-
-def _create_private(path: Path) -> None:
-    # sqlite に作らせると、ほかの利用者も読める権限になることがある
-    os.close(os.open(path, os.O_CREAT | os.O_RDWR, 0o600))
-    path.chmod(0o600)
-
-
 class ClientStore:
     """照合は読み込んだ値で行い、書き込みだけを別のスレッドで行う。
 
@@ -69,19 +39,10 @@ class ClientStore:
     def __init__(self, path: Path, migrations: Path = MIGRATIONS) -> None:
         self._write_lock = asyncio.Lock()
         try:
-            _create_private(path)
-            self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-            for pragma in (
-                "foreign_keys=ON",
-                "journal_mode=WAL",
-                "synchronous=FULL",
-                "busy_timeout=3000",
-            ):
-                self._db.execute(f"PRAGMA {pragma}")
-            _migrate(self._db, path, migrations)
+            self._db = open_database(path, migrations)
             rows = self._db.execute("SELECT id, token_sha256 FROM clients").fetchall()
-        except (OSError, sqlite3.Error) as error:
-            raise ClientStoreError(f"cannot open {path}: {error!r}") from error
+        except (DatabaseError, sqlite3.Error) as error:
+            raise ClientStoreError(str(error)) from error
         self._digests: dict[str, bytes] = dict(rows)
 
     def close(self) -> None:
