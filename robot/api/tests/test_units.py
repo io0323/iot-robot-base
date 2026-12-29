@@ -66,12 +66,13 @@ def test_sequence_is_counted_per_kind() -> None:
 
 
 def test_battery_level_boundaries() -> None:
-    assert [battery_level(v) for v in (7.0, 6.99, 6.8, 6.79, 0.0)] == [
+    assert [battery_level(v) for v in (7.0, 6.99, 6.8, 6.79, 0.0, None)] == [
         "normal",
         "low",
         "low",
         "critical",
         "critical",
+        "unknown",
     ]
 
 

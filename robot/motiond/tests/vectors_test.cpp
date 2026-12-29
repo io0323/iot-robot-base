@@ -86,7 +86,7 @@ TEST(Vectors, Motion) {
       ++count;
     }
   }
-  EXPECT_EQ(count, 4);
+  EXPECT_EQ(count, 3);
 }
 
 TEST(Vectors, Safety) {

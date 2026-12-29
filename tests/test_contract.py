@@ -153,10 +153,11 @@ async def test_messages_sent_by_the_api_match_the_schema(robot: Robot) -> None:
             {"type": "safety.estop", "request_id": "a"},
             {"type": "mode.start", "request_id": "b", "mode": "MANUAL"},
             {"type": "warp", "request_id": "c"},
+            {"type": "warp"},
         ):
             await send(connection, request)
             ack = await receive(connection, "ack")
-            assert ack["request_id"] == request["request_id"]
+            assert ack["request_id"] == request.get("request_id")
             assert is_valid(schema, ack)
         await send(connection, {"type": "ping", "t": 1})
         assert is_valid(schema, await receive(connection, "pong"))

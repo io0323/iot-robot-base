@@ -92,9 +92,8 @@ TEST_F(Servers, SafetyIsSentPeriodicallyAndOnChange) {
   EXPECT_EQ(changed->at("safety"), "E_STOP");
 }
 
-TEST_F(Servers, BootAckAndVelocityDoNotChangeAnything) {
+TEST_F(Servers, VelocityDoesNotChangeAnything) {
   test::Client client(dir.path + "/motion.sock");
-  client.send(R"({"type":"boot_ack"})");
   client.send(
       R"({"type":"velocity","source":"MANUAL","linear_mps":0.3,"angular_rps":0,"expires_mono_ns":1})");
   motion.step();

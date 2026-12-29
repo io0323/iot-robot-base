@@ -20,6 +20,8 @@ inline constexpr std::int64_t kWsCloseUnauthorized = 4401;
 inline constexpr std::int64_t kWsCloseVersionMismatch = 4409;
 inline constexpr std::int64_t kWsCloseMessageTooBig = 4413;
 inline constexpr std::int64_t kVideoHeaderBytes = 16;
+inline constexpr std::int64_t kWsCloseIdle = 4408;
+inline constexpr std::int64_t kWsCloseTooManyClients = 4429;
 }  // namespace robot_base::core::constants::protocol
 
 namespace robot_base::core::constants::ipc {
@@ -29,7 +31,7 @@ inline constexpr std::int64_t kSafetyHz = 5;
 inline constexpr std::int64_t kStateHz = 5;
 inline constexpr std::int64_t kPeerTimeoutMs = 600;
 inline constexpr std::int64_t kEstopResultTimeoutMs = 200;
-inline constexpr std::int64_t kBehaviorResultTimeoutMs = 1000;
+inline constexpr std::int64_t kBehaviorResultTimeoutMs = 1500;
 inline constexpr std::int64_t kEventQueueMax = 100;
 }  // namespace robot_base::core::constants::ipc
 
@@ -46,6 +48,8 @@ inline constexpr double kAngularDefaultRps = 1.0;
 inline constexpr double kAccelMps2 = 0.5;
 inline constexpr double kDecelMps2 = 1.0;
 inline constexpr double kEmergencyDecelMps2 = 2.0;
+inline constexpr std::int64_t kStopWaitMs = 1000;
+inline constexpr double kStopSpeedMps = 0.02;
 }  // namespace robot_base::core::constants::drive
 
 namespace robot_base::core::constants::head {
@@ -80,6 +84,7 @@ inline constexpr std::int64_t kImuStaleMs = 100;
 inline constexpr std::int64_t kEnvStaleMs = 5000;
 inline constexpr std::int64_t kHardwareWatchdogNominalMs = 150;
 inline constexpr std::int64_t kHardwareWatchdogMaxMs = 200;
+inline constexpr std::int64_t kBatteryStaleMs = 1000;
 }  // namespace robot_base::core::constants::safety
 
 namespace robot_base::core::constants::battery {

@@ -81,13 +81,8 @@ def create_app(settings: Settings) -> FastAPI:
     async def serve(
         websocket: WebSocket, kind: str, session: Callable[[str], Awaitable[None]]
     ) -> None:
-        if connected[kind] >= Protocol.WS_MAX_CLIENTS:
-            # 閉じるコードが仕様にないため、接続を確立する前に断る
-            logger.warning("ws.too_many", extra={"kind": kind})
-            await websocket.close()
-            return
-        connected[kind] += 1
         code: int | None = None
+        counted = False
         try:
             # 理由のコードを届けるには、一度接続を確立する必要がある
             await websocket.accept()
@@ -96,6 +91,10 @@ def create_app(settings: Settings) -> FastAPI:
                 raise Closed(Protocol.WS_CLOSE_UNAUTHORIZED)
             if websocket.headers.get("x-protocol-version") != str(Protocol.VERSION):
                 raise Closed(Protocol.WS_CLOSE_VERSION_MISMATCH)
+            if connected[kind] >= Protocol.WS_MAX_CLIENTS:
+                raise Closed(Protocol.WS_CLOSE_TOO_MANY_CLIENTS)
+            connected[kind] += 1
+            counted = True
             logger.info("ws.opened", extra={"kind": kind, "client_id": client_id})
             try:
                 await session(client_id)
@@ -112,7 +111,7 @@ def create_app(settings: Settings) -> FastAPI:
         except WebSocketDisconnect:
             logger.info("ws.disconnected", extra={"kind": kind})
         finally:
-            connected[kind] -= 1
+            connected[kind] -= counted
         if code is not None:
             logger.info("ws.closing", extra={"kind": kind, "code": code})
             with contextlib.suppress(RuntimeError, WebSocketDisconnect):

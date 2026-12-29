@@ -6,7 +6,7 @@ import httpx
 import pytest
 from harness import Robot, drain, of_type, receive, send
 from robot_base_common.constants import Protocol
-from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.exceptions import ConnectionClosed
 
 
 async def close_code(robot: Robot, **options: str | None) -> int | None:
@@ -60,7 +60,8 @@ async def test_unknown_when_a_backend_goes_silent_and_recovers(robot: Robot) -> 
         robot.backend.behavior_alive = False
         status = await receive(connection, "status", mode="UNKNOWN")
         assert status["safety"] == "SAFE_STOP"
-        assert status["battery_level"] == "critical"
+        assert status["battery_level"] == "unknown"
+        assert status["battery_v"] is status["speed_mps"] is status["pan_deg"] is None
         robot.backend.behavior_alive = True
         await receive(connection, "status", mode="IDLE")
 
@@ -134,8 +135,11 @@ async def test_refuses_what_p1_does_not_have(robot: Robot) -> None:
 
 async def test_invalid_messages_are_answered_or_dropped(robot: Robot) -> None:
     async with robot.connect() as connection:
-        for text in ("not json", "[]", '{"v":1,"type":"drive","seq":1,"linear_mps":NaN}'):
+        for text in ("not json", "[]", '{"v":1,"type":"drive","seq":1,"linear_mps":NaN}', "{}"):
             await connection.send(text)
+            ack = await receive(connection, "ack")
+            assert ack["request_id"] is ack["error"]["request_id"] is None
+            assert ack["error"]["code"] == "INVALID_REQUEST"
         await send(connection, {"type": "warp", "request_id": "u"})
         ack = await receive(connection, "ack")
         assert (ack["request_id"], ack["error"]["code"]) == ("u", "INVALID_REQUEST")
@@ -171,12 +175,14 @@ async def test_silent_connection_is_closed_after_5_seconds(robot: Robot) -> None
         with pytest.raises(ConnectionClosed):
             await receive(connection, "never", timeout_s=8)
         assert 4.9 <= time.monotonic() - started < 6
+        assert connection.close_code == 4408
 
 
 async def test_at_most_5_clients(robot: Robot) -> None:
     connections = [await robot.connect() for _ in range(5)]
-    with pytest.raises(InvalidStatus):
-        await robot.connect()
+    # 認証に失敗した接続には、満員であることを教えない
+    assert await close_code(robot, token="wrong") == 4401
+    assert await close_code(robot) == 4429
     for connection in connections:
         await connection.close()
     await asyncio.sleep(0.1)

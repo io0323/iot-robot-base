@@ -144,25 +144,26 @@ class Gateway:
         """status から v、type、seq を除いたもの。"""
         safety = self._motiond.latest
         state = self._behavior.latest
-        # 電圧が分からないときは、十分にあるとみなさない
-        battery_v = state.battery_v if state and state.battery_v is not None else 0.0
         return {
             "mode": state.mode if state else "UNKNOWN",
             "safety": safety.safety if safety else "UNKNOWN",
             "reasons": list(safety.reasons) if safety else [],
             "allow": (safety.allow if safety else ALLOW_NONE).model_dump(),
-            "battery_v": battery_v,
-            "battery_level": battery_level(battery_v),
-            "speed_mps": (state and state.speed_mps) or 0.0,
-            "pan_deg": (state and state.pan_deg) or 0.0,
-            "tilt_deg": (state and state.tilt_deg) or 0.0,
+            # 分からない値を 0 にすると、「止まっている」と読めてしまう
+            "battery_v": state.battery_v if state else None,
+            "battery_level": battery_level(state.battery_v if state else None),
+            "speed_mps": state.speed_mps if state else None,
+            "pan_deg": state.pan_deg if state else None,
+            "tilt_deg": state.tilt_deg if state else None,
             "controller": "none",
             "patrol": state.patrol.model_dump() if state and state.patrol else None,
             "max_linear_mps": self._max_linear_mps,
         }
 
 
-def battery_level(volts: float) -> str:
+def battery_level(volts: float | None) -> str:
+    if volts is None:
+        return "unknown"
     if volts < Battery.CRITICAL_V:
         return "critical"
     if volts < Battery.LOW_V:

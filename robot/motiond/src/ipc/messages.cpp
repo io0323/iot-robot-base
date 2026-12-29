@@ -141,9 +141,6 @@ MotionMessage motion_from(const json& object) {
     }
     return head;
   }
-  if (type == "boot_ack") {
-    return BootAck{};
-  }
   throw std::invalid_argument("type");
 }
 
@@ -228,8 +225,7 @@ std::string encode(const MotionMessage& message) {
                                           {"pan_deg", head.pan_deg},
                                           {"tilt_deg", head.tilt_deg},
                                           {"max_dps", head.max_dps}};
-                            },
-                            [](const BootAck&) { return json{{"type", "boot_ack"}}; }},
+                            }},
                  message);
   return object.dump();
 }

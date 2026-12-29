@@ -28,7 +28,7 @@ from .limits import RateLimiter, SequenceGate
 
 logger = logging.getLogger(__name__)
 
-# 設計書は無通信で閉じるときのコードを決めていないため、標準の「終了」を使う
+# 送信待ちの超過と、本体の終了で使う標準のコード
 WS_GOING_AWAY = 1001
 
 
@@ -73,7 +73,7 @@ async def receive_text(websocket: WebSocket) -> str:
         async with asyncio.timeout(Protocol.ROBOT_DISCONNECT_AFTER_MS / 1000):
             message = await websocket.receive()
     except TimeoutError as error:
-        raise Closed(WS_GOING_AWAY) from error
+        raise Closed(Protocol.WS_CLOSE_IDLE) from error
     if message["type"] == "websocket.disconnect":
         raise WebSocketDisconnect(message.get("code", 1005))
     text: str | None = message.get("text")
@@ -84,7 +84,7 @@ async def receive_text(websocket: WebSocket) -> str:
     return "" if text is None else text
 
 
-def ack(request_id: str, code: ErrorCode | None, message: str) -> Message:
+def ack(request_id: str | None, code: ErrorCode | None, message: str) -> Message:
     error = None if code is None else {"code": code, "message": message, "request_id": request_id}
     return {"type": "ack", "request_id": request_id, "ok": code is None, "error": error}
 
@@ -128,6 +128,7 @@ class ControlSession:
             raw = parse_object(text)
         except ValueError:
             logger.warning("ws.invalid_json", extra={"client_id": self._client_id})
+            self._outbox.put_reply(ack(None, "INVALID_REQUEST", "not a valid JSON object"))
             return
         kind = raw.get("type")
         if kind in ("drive", "head") and not self._rate.allow(time.monotonic()):
@@ -149,7 +150,7 @@ class ControlSession:
     def _reject(self, raw: Message, error: ValidationError) -> None:
         kind = raw.get("type")
         request_id = raw.get("request_id")
-        has_id = isinstance(request_id, str) and bool(request_id)
+        valid_id = request_id if isinstance(request_id, str) and request_id else None
         logger.warning(
             "ws.invalid_message",
             extra={
@@ -160,9 +161,10 @@ class ControlSession:
         )
         if kind == "safety.estop":
             # 書式の誤りを理由に、止める要求を捨てない
-            self._spawn(self._stop_anyway(str(request_id) if has_id else "invalid"))
-        if has_id:
-            self._outbox.put_reply(ack(str(request_id), "INVALID_REQUEST", describe(error)))
+            self._spawn(self._stop_anyway(valid_id or "invalid"))
+        # drive と head は応答を持たない指令なので、捨てるだけにする
+        if kind not in ("drive", "head"):
+            self._outbox.put_reply(ack(valid_id, "INVALID_REQUEST", describe(error)))
 
     def _spawn(self, coroutine: Any) -> None:
         # 応答を待つ間も受信を続け、後から来た緊急停止を待たせない

@@ -44,7 +44,7 @@ def test_boot_becomes_idle_only_once() -> None:
         modes.finish_self_check()
 
 
-async def test_sends_beats_and_boot_ack_only_for_the_first_connection(directory: Path) -> None:
+async def test_sends_only_beats_after_connecting_and_reconnecting(directory: Path) -> None:
     received: list[Message] = []
 
     async def on_message(peer: IpcPeer, message: Message) -> None:
@@ -56,10 +56,8 @@ async def test_sends_beats_and_boot_ack_only_for_the_first_connection(directory:
     task = asyncio.create_task(client.run())
     server = asyncio.create_task(IpcServer(path, on_message).run())
     await asyncio.sleep(0.75)
-    assert received[0] == {"type": "boot_ack"}
-    beats = [message for message in received if message["type"] == "beat"]
-    assert beats[0] == {"type": "beat", "mode": "IDLE"}
-    assert 3 <= len(beats) <= 8
+    assert all(message == {"type": "beat", "mode": "IDLE"} for message in received)
+    assert 3 <= len(received) <= 8
     assert client.telemetry is not None and client.telemetry.battery_v == 7.8
 
     await cancel(server)
@@ -69,7 +67,7 @@ async def test_sends_beats_and_boot_ack_only_for_the_first_connection(directory:
     server = asyncio.create_task(IpcServer(path, on_message).run())
     await asyncio.sleep(0.6)
     assert received
-    assert {"type": "boot_ack"} not in received
+    assert all(message == {"type": "beat", "mode": "IDLE"} for message in received)
     await cancel(server, task)
 
 

@@ -20,6 +20,8 @@ class Protocol:
     WS_CLOSE_VERSION_MISMATCH: Final[int] = 4409
     WS_CLOSE_MESSAGE_TOO_BIG: Final[int] = 4413
     VIDEO_HEADER_BYTES: Final[int] = 16
+    WS_CLOSE_IDLE: Final[int] = 4408
+    WS_CLOSE_TOO_MANY_CLIENTS: Final[int] = 4429
 
 
 class Ipc:
@@ -29,7 +31,7 @@ class Ipc:
     STATE_HZ: Final[int] = 5
     PEER_TIMEOUT_MS: Final[int] = 600
     ESTOP_RESULT_TIMEOUT_MS: Final[int] = 200
-    BEHAVIOR_RESULT_TIMEOUT_MS: Final[int] = 1000
+    BEHAVIOR_RESULT_TIMEOUT_MS: Final[int] = 1500
     EVENT_QUEUE_MAX: Final[int] = 100
 
 
@@ -46,6 +48,8 @@ class Drive:
     ACCEL_MPS2: Final[float] = 0.5
     DECEL_MPS2: Final[float] = 1.0
     EMERGENCY_DECEL_MPS2: Final[float] = 2.0
+    STOP_WAIT_MS: Final[int] = 1000
+    STOP_SPEED_MPS: Final[float] = 0.02
 
 
 class Head:
@@ -80,6 +84,7 @@ class Safety:
     ENV_STALE_MS: Final[int] = 5000
     HARDWARE_WATCHDOG_NOMINAL_MS: Final[int] = 150
     HARDWARE_WATCHDOG_MAX_MS: Final[int] = 200
+    BATTERY_STALE_MS: Final[int] = 1000
 
 
 class Battery:

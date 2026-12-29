@@ -17,11 +17,11 @@ internal data class StatusDto(
     val safety: String,
     val reasons: List<String>,
     val allow: AllowDto,
-    @SerialName("battery_v") val batteryV: Double,
+    @SerialName("battery_v") val batteryV: Double? = null,
     @SerialName("battery_level") val batteryLevel: String,
-    @SerialName("speed_mps") val speedMps: Double,
-    @SerialName("pan_deg") val panDeg: Double,
-    @SerialName("tilt_deg") val tiltDeg: Double,
+    @SerialName("speed_mps") val speedMps: Double? = null,
+    @SerialName("pan_deg") val panDeg: Double? = null,
+    @SerialName("tilt_deg") val tiltDeg: Double? = null,
     val controller: String,
     val patrol: PatrolDto? = null,
     @SerialName("max_linear_mps") val maxLinearMps: Double,
@@ -58,7 +58,7 @@ internal data class EventDto(
 @SerialName("ack")
 internal data class AckDto(
     val v: Int,
-    @SerialName("request_id") val requestId: String,
+    @SerialName("request_id") val requestId: String? = null,
     val ok: Boolean,
     val error: ErrorDto? = null,
 ) : RobotMessage

@@ -44,7 +44,8 @@ data class RobotStatus(
     val reasons: Set<StopReason>,
     val allow: Allow,
     val batteryLevel: BatteryLevel,
-    val batteryVolts: Double,
+    /** 分からなければ null。0 と区別する。 */
+    val batteryVolts: Double?,
     val controller: Controller,
     val patrol: PatrolProgress?,
     val maxLinearMps: Double,

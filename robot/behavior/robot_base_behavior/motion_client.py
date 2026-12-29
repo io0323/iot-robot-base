@@ -18,10 +18,9 @@ logger = logging.getLogger(__name__)
 class MotionClient:
     def __init__(self, path: Path, mode: Callable[[], ModeName]) -> None:
         self._mode = mode
-        self._boot_ack_sent = False
         self._telemetry: Telemetry | None = None
         self._received_at = 0.0
-        self._ipc = IpcClient(path, self._receive, self._connected, self._disconnected)
+        self._ipc = IpcClient(path, self._receive, on_disconnect=self._disconnected)
 
     @property
     def telemetry(self) -> Telemetry | None:
@@ -40,11 +39,6 @@ class MotionClient:
         while True:
             self._ipc.send({"type": "beat", "mode": self._mode()})
             await asyncio.sleep(ControlLoop.BEHAVIOR_BEAT_INTERVAL_MS / 1000)
-
-    def _connected(self) -> None:
-        # 再接続で送ると、motiond の再起動を人の確認なしに確認済みにしてしまう
-        if not self._boot_ack_sent:
-            self._boot_ack_sent = self._ipc.send({"type": "boot_ack"})
 
     def _disconnected(self) -> None:
         self._telemetry = None

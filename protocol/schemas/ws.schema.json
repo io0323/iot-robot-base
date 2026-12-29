@@ -356,23 +356,52 @@
           "$ref": "#/$defs/allow"
         },
         "battery_v": {
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "battery_level": {
           "enum": [
             "normal",
             "low",
-            "critical"
+            "critical",
+            "unknown"
           ]
         },
         "speed_mps": {
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "pan_deg": {
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "tilt_deg": {
-          "type": "number"
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "controller": {
           "enum": [
@@ -475,8 +504,15 @@
           "const": "ack"
         },
         "request_id": {
-          "type": "string",
-          "minLength": 1
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "ok": {
           "type": "boolean"
@@ -554,7 +590,14 @@
           "type": "string"
         },
         "request_id": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "path": {
           "type": "string"

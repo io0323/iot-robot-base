@@ -24,11 +24,6 @@ void MotionServer::on_message(ConnectionId /*connection*/, std::string_view body
   const auto message = parse_motion(body);
   if (!message) {
     log_event("WARNING", "motion.invalid_message");
-    return;
-  }
-  if (std::holds_alternative<BootAck>(*message)) {
-    // P1 では RESTARTED を消さない
-    log_event("INFO", "motion.boot_ack");
   }
 }
 

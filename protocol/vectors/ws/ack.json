@@ -36,6 +36,20 @@
           "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
         }
       }
+    },
+    {
+      "name": "request_idが分からない",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": null,
+        "ok": false,
+        "error": {
+          "code": "INVALID_REQUEST",
+          "message": "not valid JSON",
+          "request_id": null
+        }
+      }
     }
   ],
   "invalid": [

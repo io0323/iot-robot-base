@@ -26,8 +26,7 @@ struct Velocity {
 struct Head {
   double pan_deg{0}, tilt_deg{0}, max_dps{0};
 };
-struct BootAck {};
-using MotionMessage = std::variant<Beat, Velocity, Head, BootAck>;
+using MotionMessage = std::variant<Beat, Velocity, Head>;
 
 // robot-api → motiond
 struct Estop {
