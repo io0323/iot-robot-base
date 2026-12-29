@@ -1,7 +1,9 @@
 package com.io.iot.robot.base.presentation.app
 
 import com.io.iot.robot.base.domain.action.ActionApi
+import com.io.iot.robot.base.domain.action.ActionDefinition
 import com.io.iot.robot.base.domain.action.ActionDraftStore
+import com.io.iot.robot.base.domain.action.duplicate
 import com.io.iot.robot.base.domain.pairing.PairRobotUseCase
 import com.io.iot.robot.base.domain.pairing.PairedRobotStore
 import com.io.iot.robot.base.domain.pairing.PairingApi
@@ -15,8 +17,12 @@ import com.io.iot.robot.base.domain.robot.RobotGateway
 import com.io.iot.robot.base.domain.safety.EmergencyStopState
 import com.io.iot.robot.base.domain.safety.EmergencyStopUseCase
 import com.io.iot.robot.base.domain.settings.DriveSettingsStore
+import com.io.iot.robot.base.presentation.actions.ActionItem
+import com.io.iot.robot.base.presentation.actions.ActionsViewModel
+import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.connect.ConnectViewModel
 import com.io.iot.robot.base.presentation.drive.DriveViewModel
+import com.io.iot.robot.base.presentation.edit.EditViewModel
 import com.io.iot.robot.base.presentation.pairing.PairingViewModel
 import com.io.iot.robot.base.presentation.settings.SettingsViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -28,7 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { CONNECT, PAIRING, DRIVE, SETTINGS }
+enum class Screen { CONNECT, PAIRING, DRIVE, ACTIONS, ACTION_EDIT, SETTINGS }
 
 data class AppUiState(
     val screen: Screen = Screen.CONNECT,
@@ -60,6 +66,7 @@ class AppViewModel(
 ) {
     private val scope = dependencies.scope
     private val gateway = dependencies.gateway
+    private val ids = dependencies.ids
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     val version = dependencies.version
@@ -74,6 +81,24 @@ class AppViewModel(
             requests = requests,
             settings = dependencies.settings,
             scope = scope,
+        )
+    val actions =
+        ActionsViewModel(
+            gateway = gateway,
+            requests = requests,
+            api = dependencies.actions,
+            drafts = dependencies.drafts,
+            scope = scope,
+        )
+    val edit =
+        EditViewModel(
+            api = dependencies.actions,
+            drafts = dependencies.drafts,
+            scope = scope,
+            onClosed = {
+                _state.update { if (it.screen == Screen.ACTION_EDIT) it.copy(screen = Screen.ACTIONS) else it }
+                actions.refresh()
+            },
         )
     val connect =
         ConnectViewModel(
@@ -125,7 +150,38 @@ class AppViewModel(
 
     fun openSettings() {
         _state.update { it.copy(screen = Screen.SETTINGS) }
-        scope.launch { drive.end() }
+        scope.launch { endOperation() }
+    }
+
+    fun openTab(tab: RobotTab) {
+        _state.update { it.copy(screen = if (tab == RobotTab.DRIVE) Screen.DRIVE else Screen.ACTIONS) }
+        scope.launch { endOperation() }
+        if (tab == RobotTab.ACTIONS) {
+            actions.dismiss()
+            actions.refresh()
+        }
+    }
+
+    fun editAction(item: ActionItem) {
+        if (!item.builtin) {
+            openEditor(item.definition, item.saved?.definition)
+        }
+    }
+
+    /** 本体へ保存するまでは、端末の下書きだけに置く。 */
+    fun duplicateAction(
+        item: ActionItem,
+        suffix: String,
+    ) = openEditor(item.definition.duplicate(ids.next(), suffix), base = null)
+
+    private fun openEditor(
+        definition: ActionDefinition,
+        base: ActionDefinition?,
+    ) {
+        val robot = _state.value.robot ?: return
+        edit.open(robot, definition, base)
+        _state.update { it.copy(screen = Screen.ACTION_EDIT) }
+        scope.launch { endOperation() }
     }
 
     fun back() {
@@ -140,6 +196,14 @@ class AppViewModel(
                 _state.update { it.copy(screen = if (it.robot == null) Screen.CONNECT else Screen.DRIVE) }
             }
 
+            Screen.ACTIONS -> {
+                openTab(RobotTab.DRIVE)
+            }
+
+            Screen.ACTION_EDIT -> {
+                edit.requestClose()
+            }
+
             Screen.DRIVE -> {
                 leave()
             }
@@ -148,11 +212,19 @@ class AppViewModel(
 
     /** 背面に回るか、画面が消えた。 */
     fun onBackground() {
-        scope.launch { drive.end() }
+        scope.launch { endOperation() }
+    }
+
+    /** 操縦と再生を終え、操縦権を返す。先に止めてから返すため、両方をまとめて扱う。 */
+    private suspend fun endOperation() {
+        val driving = drive.interrupt()
+        val playing = actions.interrupt()
+        requests.finish(stopMode = driving || playing)
     }
 
     private fun open(robot: PairedRobot) {
         _state.value = AppUiState(Screen.DRIVE, robot)
+        actions.connect(robot)
         scope.launch { gateway.connect(robot) }
     }
 
@@ -171,7 +243,7 @@ class AppViewModel(
 
     /** 切断しなかったら false。 */
     private suspend fun disconnect(): Boolean {
-        drive.end()
+        endOperation()
         if (!mayDisconnect()) {
             return false
         }

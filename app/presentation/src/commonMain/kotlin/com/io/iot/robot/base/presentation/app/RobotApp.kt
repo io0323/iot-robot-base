@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.io.iot.robot.base.domain.robot.SafetyState
+import com.io.iot.robot.base.presentation.actions.ActionsScreen
 import com.io.iot.robot.base.presentation.common.DeviceEffects
 import com.io.iot.robot.base.presentation.common.DisconnectQuestion
 import com.io.iot.robot.base.presentation.common.EmergencyStopButton
@@ -24,8 +25,11 @@ import com.io.iot.robot.base.presentation.common.EmergencyStopNotice
 import com.io.iot.robot.base.presentation.common.PairingInputs
 import com.io.iot.robot.base.presentation.connect.ConnectScreen
 import com.io.iot.robot.base.presentation.drive.DriveScreen
+import com.io.iot.robot.base.presentation.edit.EditScreen
 import com.io.iot.robot.base.presentation.pairing.PairingScreen
+import com.io.iot.robot.base.presentation.resources.*
 import com.io.iot.robot.base.presentation.settings.SettingsScreen
+import org.jetbrains.compose.resources.stringResource
 
 private val LightColors = lightColorScheme(primary = Color(0xFF00695C))
 private val DarkColors = darkColorScheme(primary = Color(0xFF80CBC4), onPrimary = Color(0xFF00332E))
@@ -80,7 +84,27 @@ private fun CurrentScreen(
 
         Screen.DRIVE -> {
             val state by viewModel.drive.state.collectAsState()
-            DriveScreen(state, viewModel.drive::handle, viewModel::back, viewModel::openSettings)
+            DriveScreen(state, viewModel.drive::handle, viewModel::back, viewModel::openSettings, viewModel::openTab)
+        }
+
+        Screen.ACTIONS -> {
+            val state by viewModel.actions.state.collectAsState()
+            val drive by viewModel.drive.state.collectAsState()
+            val suffix = stringResource(Res.string.action_copy_suffix)
+            ActionsScreen(
+                state = state,
+                viewModel = viewModel.actions,
+                drive = drive,
+                onDrive = viewModel.drive::handle,
+                onTab = viewModel::openTab,
+                onEdit = viewModel::editAction,
+                onDuplicate = { viewModel.duplicateAction(it, suffix) },
+            )
+        }
+
+        Screen.ACTION_EDIT -> {
+            val state by viewModel.edit.state.collectAsState()
+            state?.let { EditScreen(it, viewModel.edit) }
         }
 
         Screen.SETTINGS -> {
@@ -97,10 +121,11 @@ private fun Effects(
     effects: DeviceEffects,
 ) {
     val driving = app.screen == Screen.DRIVE
-    LaunchedEffect(driving) {
-        effects.setLandscape(driving)
-        effects.setKeepScreenOn(driving)
-    }
+    val actions by viewModel.actions.state.collectAsState()
+    // 画面が消えると、再生が途中で止まる
+    val keepScreenOn = driving || actions.playing != null
+    LaunchedEffect(driving) { effects.setLandscape(driving) }
+    LaunchedEffect(keepScreenOn) { effects.setKeepScreenOn(keepScreenOn) }
     val drive by viewModel.drive.state.collectAsState()
     val safety = drive.status?.safety
     LaunchedEffect(safety) {
