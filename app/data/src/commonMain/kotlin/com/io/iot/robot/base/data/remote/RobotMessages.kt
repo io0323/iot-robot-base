@@ -87,3 +87,20 @@ internal data class InfoDto(
     val protocol: Int,
     @SerialName("pairing_open") val pairingOpen: Boolean,
 )
+
+/** 秘密の値を持つので、文字列に変えても中身を見せない。 */
+@Serializable
+internal data class PairRequestDto(
+    val secret: String,
+    @SerialName("device_name") val deviceName: String,
+) {
+    override fun toString() = "PairRequestDto(***)"
+}
+
+@Serializable
+internal data class PairResponseDto(
+    @SerialName("client_id") val clientId: String,
+    val token: String,
+) {
+    override fun toString() = "PairResponseDto(***)"
+}
