@@ -45,10 +45,11 @@ Kotlin 側は `app/gradle/libs.versions.toml`、Python 側は `requirements.lock
 
 ## 使うのが後のフェーズになる部品
 
-Ktor、Koin、datetime、Room、KSP、toml++ は、P1 では使わないので依存に加えない（toml++ は P2a、Ktor と Koin は P2b で加えた）。組み合わせが合うことだけを、リポジトリの外に作った確認用のコードで確かめた。
+Ktor、Koin、datetime、Room、KSP、toml++ は、P1 では使わないので依存に加えない（toml++ は P2a、Ktor と Koin は P2b、Room と KSP は P3b で加えた）。組み合わせが合うことだけを、リポジトリの外に作った確認用のコードで確かめた。
 
 - Android：Ktor（OkHttp）、Koin、datetime、KSP で生成した Room のデータベースを `data` に加え、デバッグ版のビルドに成功した。
 - iOS：同じ構成（Ktor は Darwin）で、シミュレーター用のコンパイルに成功した。リンクと実行はしていない。
+- Room（P3b）：アプリは OS の SQLite を使う `androidx.sqlite:sqlite-framework` 2.7.0 で動かす。端末なしの試験だけ、SQLite を含む `sqlite-bundled` 2.7.0 を使う。表の形は `app/data/schemas` に残す。
 - toml++：3.5.2 で `robot/deploy/robot.toml` を読めた（Apple clang）。
 
 ## 注意すること
