@@ -34,6 +34,9 @@ def _without_nul(text: str) -> str:
 
 
 Time = Annotated[int, Field(ge=0, le=Action.DURATION_MAX_MS, multiple_of=Action.TIME_STEP_MS)]
+Id = Annotated[
+    str, Field(min_length=1, max_length=Action.ID_MAX_CHARS, pattern=r"^[A-Za-z0-9_-]+$")
+]
 Text = Annotated[str, Field(min_length=1), AfterValidator(_without_nul)]
 
 
@@ -87,7 +90,7 @@ class Tracks(Model):
 
 class ActionDefinition(Model):
     version: Literal[1] = Field(alias="schema")
-    id: Text
+    id: Id
     name: Annotated[Text, Field(max_length=Action.NAME_MAX_CHARS)]
     duration_ms: Annotated[int, Field(ge=Action.DURATION_MIN_MS, le=Action.DURATION_MAX_MS)]
     tracks: Tracks

@@ -127,6 +127,7 @@ class Action:
     DURATION_MAX_MS: Final[int] = 30000
     TIME_STEP_MS: Final[int] = 50
     MAX_POINTS_PER_TRACK: Final[int] = 200
+    ID_MAX_CHARS: Final[int] = 64
     NAME_MAX_CHARS: Final[int] = 20
     LINEAR_MAX_MPS: Final[float] = 0.2
     BACKWARD_MAX_MPS: Final[float] = 0.15

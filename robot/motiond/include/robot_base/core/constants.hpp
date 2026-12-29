@@ -127,6 +127,7 @@ inline constexpr std::int64_t kDurationMinMs = 100;
 inline constexpr std::int64_t kDurationMaxMs = 30000;
 inline constexpr std::int64_t kTimeStepMs = 50;
 inline constexpr std::int64_t kMaxPointsPerTrack = 200;
+inline constexpr std::int64_t kIdMaxChars = 64;
 inline constexpr std::int64_t kNameMaxChars = 20;
 inline constexpr double kLinearMaxMps = 0.2;
 inline constexpr double kBackwardMaxMps = 0.15;

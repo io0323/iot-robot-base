@@ -113,6 +113,7 @@
     "duration_max_ms": 30000,
     "time_step_ms": 50,
     "max_points_per_track": 200,
+    "id_max_chars": 64,
     "name_max_chars": 20,
     "linear_max_mps": 0.2,
     "backward_max_mps": 0.15,

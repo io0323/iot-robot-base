@@ -71,6 +71,9 @@ INVALID: dict[str, tuple[Data, str | None, str]] = {
     "name of 21": (action() | {"name": "あ" * 21}, "name", "name"),
     "name with NUL": (action() | {"name": "a\0"}, "name", "NUL"),
     "empty id": (action() | {"id": ""}, "id", "id"),
+    "id of 65": (action() | {"id": "x" * 65}, "id", "64"),
+    "id with a slash": (action() | {"id": "a/b"}, "id", "pattern"),
+    "id with a line break": (action() | {"id": "nod\n"}, "id", "pattern"),
     "no tracks": ({k: v for k, v in action().items() if k != "tracks"}, "tracks", "tracks"),
     "not an object": ([], None, ""),  # type: ignore[dict-item]
     "201 points": (
