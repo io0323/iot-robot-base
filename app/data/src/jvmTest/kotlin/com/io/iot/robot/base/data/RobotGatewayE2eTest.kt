@@ -354,7 +354,7 @@ class RobotGatewayE2eTest {
         assertTrue(rest.actions.none { it.definition.id == own.id })
         delay(200)
         assertEquals(RobotError.NOT_FOUND, device.control.startAction(own.id).robotError)
-        assertEquals(RobotError.INVALID_STATE, device.actions.delete(robot, "nod").robotError)
+        assertEquals(RobotError.BUILTIN_READONLY, device.actions.delete(robot, "nod").robotError)
         device.startDriving()
     }
 
