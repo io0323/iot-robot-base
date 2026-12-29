@@ -94,6 +94,10 @@ class Bench:
         await self.pilot.wait_status(lambda status: status["mode"] == "IDLE", timeout_s=20)
         await acknowledge(self.pilot)
         await self.room.place(x_m)
+        # 壁の前から戻した直後は、まだ許可が戻っていない。そのまま再生すると blocked で終わる
+        await self.pilot.wait_status(
+            lambda status: all(status["allow"][way] for way in ("forward", "backward", "rotate"))
+        )
 
     async def close(self) -> None:
         for pilot in [*self.others, *([self.pilot] if hasattr(self, "pilot") else [])]:
@@ -118,7 +122,10 @@ class Bench:
         await self.play("long")
         await asyncio.sleep(RUN_UP_S)
         speed = (await self.room.state())["left_mps"]
-        check(abs(speed - SPEED_MPS) <= SPEED_MPS * 0.1, f"speed is {speed} before fault")
+        check(
+            abs(speed - SPEED_MPS) <= SPEED_MPS * 0.1,
+            f"speed is {speed} before fault: {self.pilot.events}",
+        )
 
     async def nothing_restarts(self, since_ns: int) -> str:
         """原因をなくして確認しても、続きが始まらない。"""
