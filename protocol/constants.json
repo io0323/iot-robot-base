@@ -63,6 +63,7 @@
   "safety": {
     "obstacle_slow_m": 0.6,
     "obstacle_stop_m": 0.25,
+    "obstacle_resume_m": 0.32,
     "cliff_recovery_max_mps": 0.1,
     "cliff_recovery_command_max_mps": 0.08,
     "tilt_stop_deg": 30,

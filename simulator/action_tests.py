@@ -16,10 +16,10 @@ from typing import Any
 
 import httpx
 from action_samples import Definition, custom, driving, largest
-from fault_tests import MAX_RETRIES, Measured, loop_timing, robot_log, stopped_by_overrun
+from fault_tests import MAX_RETRIES, STILL_M, Measured, loop_timing, robot_log, stopped_by_overrun
 from robot_base_behavior.action.definition import ActionDefinition
 from robot_base_behavior.action.interpolate import angle_at
-from robot_base_common.constants import Protocol
+from robot_base_common.constants import Protocol, Safety
 from sim_client import (
     API,
     Failure,
@@ -397,6 +397,29 @@ async def twenty_largest(bench: Bench, result: Measured) -> None:
     await bench.clear()
 
 
+async def blocked_by_a_wall(bench: Bench, result: Measured) -> None:
+    """OQ-19。壁の前で止めた後は、許可も戻らない。"""
+    await bench.save(LONG)
+    await bench.prepare(x_m=0.9)
+    start_ns = (await bench.room.trace(2**62)).now_ns
+    await bench.play("long")
+    check((await bench.finished())["code"] == "blocked", bench.pilot.events)
+    trace = await bench.room.trace(start_ns)
+    check(trace.distance_m(start_ns) > 0.1, "did not reach the wall")
+    closest = min(row["front_m"] for row in trace.rows)
+    check(closest >= Safety.OBSTACLE_STOP_M, f"stopped {closest} m from the wall")
+    result.note(f"blocked で終了、壁まで {closest:.3f} m（合格 0.25 m 以上）")
+    await asyncio.sleep(0.5)
+    again_ns = (await bench.room.trace(2**62)).now_ns
+    await bench.play("long")
+    check((await bench.finished())["code"] == "blocked", bench.pilot.events)
+    await asyncio.sleep(1)
+    moved_m = (await bench.room.trace(again_ns)).distance_m(again_ns)
+    check(moved_m <= STILL_M, f"moved {moved_m} m toward the wall")
+    check(not bench.pilot.status["allow"]["forward"], bench.pilot.status)
+    result.note(f"もう一度始めても {moved_m * 1000:.2f} mm しか動かずに終わる")
+
+
 async def killed_while_saving(bench: Bench, result: Measured) -> None:
     """P3a-10。"""
     chooser = random.Random(3)  # noqa: S311  止める時刻をずらすだけ
@@ -440,6 +463,7 @@ CASES: list[tuple[str, str, Case]] = [
     ("P3a-02", "標準の5種の再生", plays_builtin),
     ("P3a-03", "自作の定義", saves_restarts_plays_deletes),
     ("P3a-05", "再生中の段差", cliff),
+    ("OQ-19", "壁へ前進するアクション", blocked_by_a_wall),
     ("P3a-06", "異常な切断", with_option(disconnected, "net.drop")),
     ("P3a-06", "正常な切断", with_option(disconnected, "close")),
     ("P3a-06", "robot-api の強制終了", with_option(disconnected, "api")),

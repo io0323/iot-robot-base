@@ -345,9 +345,72 @@ TEST_F(SafetyTable, ObstaclesBlockOnlyTheirDirection) {
       EXPECT_TRUE(out.allow.rotate);
       EXPECT_EQ(out.allow.limit_mps, 0.3);
     }
-    run(milliseconds(20), [&](SafetyInputs& in) { in.*range = 0.251; });
+    // 離れたと分かるまでは、許可を戻さない（OQ-19）
+    run(milliseconds(20), [&](SafetyInputs& in) { in.*range = 0.3199; });
+    EXPECT_EQ(out.allow.forward, rear);
+    EXPECT_EQ(out.allow.backward, !rear);
+    run(milliseconds(20), [&](SafetyInputs& in) { in.*range = 0.32; });
     EXPECT_TRUE(out.allow.forward && out.allow.backward);
   }
+}
+
+TEST_F(SafetyTable, ObstacleStopsAndResumesAtDifferentDistances) {
+  make_ok();
+  const auto front = [&](std::optional<double> left, std::optional<double> right) {
+    return run(milliseconds(20),
+               [&](SafetyInputs& in) {
+                 in.range_front_left_m = left;
+                 in.range_front_right_m = right;
+               })
+        .allow.forward;
+  };
+  // 上限が 0.02 m/s になるのは 0.264 m
+  EXPECT_TRUE(front(0.2641, 2.0));
+  EXPECT_FALSE(front(0.2639, 2.0));
+  EXPECT_FALSE(front(0.2641, 2.0));
+  EXPECT_FALSE(front(0.3199, 0.3199));
+  // 片方だけが離れても解かない
+  EXPECT_FALSE(front(2.0, 0.3199));
+  EXPECT_FALSE(front(0.3199, 2.0));
+  EXPECT_TRUE(front(0.32, 0.32));
+  // 近い方の側が入れ替わっても止める
+  EXPECT_FALSE(front(2.0, 0.2639));
+  EXPECT_FALSE(front(2.0, {}));
+  EXPECT_FALSE(front(2.0, 0.3199));
+  EXPECT_TRUE(front(2.0, 0.32));
+
+  const auto rear = [&](double distance_m) {
+    return run(milliseconds(20), [&](SafetyInputs& in) { in.range_rear_m = distance_m; })
+        .allow.backward;
+  };
+  EXPECT_TRUE(rear(0.2501));
+  EXPECT_FALSE(rear(0.25));
+  EXPECT_FALSE(rear(0.3199));
+  EXPECT_TRUE(rear(0.32));
+}
+
+TEST_F(SafetyTable, StartsBlockedUntilThePathIsClear) {
+  const auto near = [](SafetyInputs& in) {
+    in.range_front_left_m = in.range_front_right_m = in.range_rear_m = 0.3199;
+  };
+  run(milliseconds(1100), near);
+  ASSERT_TRUE(safety.acknowledge(Restarted));
+  ASSERT_EQ(run(milliseconds(20), near).state, Safety::Ok);
+  EXPECT_FALSE(out.allow.forward || out.allow.backward);
+  EXPECT_TRUE(out.allow.rotate);
+  run(milliseconds(20));
+  EXPECT_TRUE(out.allow.forward && out.allow.backward);
+}
+
+TEST_F(SafetyTable, ObstacleIsRememberedWhileStopped) {
+  make_ok();
+  run(milliseconds(20), [](SafetyInputs& in) { in.range_front_left_m = 0.2; });
+  safety.request_estop();
+  const auto near = [](SafetyInputs& in) { in.range_front_left_m = 0.3; };
+  run(milliseconds(20), near);
+  ASSERT_TRUE(safety.release());
+  EXPECT_EQ(run(milliseconds(20), near).state, Safety::Ok);
+  EXPECT_FALSE(out.allow.forward);
 }
 
 std::string describe(const SafetyInputs& in) {

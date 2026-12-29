@@ -72,6 +72,7 @@ inline constexpr std::int64_t kBehaviorBeatTimeoutMs = 300;
 namespace robot_base::core::constants::safety {
 inline constexpr double kObstacleSlowM = 0.6;
 inline constexpr double kObstacleStopM = 0.25;
+inline constexpr double kObstacleResumeM = 0.32;
 inline constexpr double kCliffRecoveryMaxMps = 0.1;
 inline constexpr double kCliffRecoveryCommandMaxMps = 0.08;
 inline constexpr double kTiltStopDeg = 30.0;

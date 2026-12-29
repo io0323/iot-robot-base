@@ -72,6 +72,7 @@ class ControlLoop:
 class Safety:
     OBSTACLE_SLOW_M: Final[float] = 0.6
     OBSTACLE_STOP_M: Final[float] = 0.25
+    OBSTACLE_RESUME_M: Final[float] = 0.32
     CLIFF_RECOVERY_MAX_MPS: Final[float] = 0.1
     CLIFF_RECOVERY_COMMAND_MAX_MPS: Final[float] = 0.08
     TILT_STOP_DEG: Final[float] = 30.0
