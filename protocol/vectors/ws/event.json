@@ -35,6 +35,17 @@
         "code": "E_STOP",
         "detail": "RESTARTED,APP_ESTOP"
       }
+    },
+    {
+      "name": "アクションの終わり",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "action.finished",
+        "code": "blocked",
+        "detail": "joy"
+      }
     }
   ],
   "invalid": [

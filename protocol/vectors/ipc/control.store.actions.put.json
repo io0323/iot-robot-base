@@ -1,0 +1,184 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "store.actions.put",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "store.actions.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "definition": {
+          "schema": 1,
+          "id": "nod",
+          "name": "うなずく",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "定義の中身は後で検証する",
+      "message": {
+        "type": "store.actions.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "definition": {
+          "id": "x"
+        }
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "store.actions.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "definition": {
+          "schema": 1,
+          "id": "nod",
+          "name": "うなずく",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        },
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "definitionがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.actions.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "definitionが配列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.actions.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "definition": []
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "definition": {
+          "schema": 1,
+          "id": "nod",
+          "name": "うなずく",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

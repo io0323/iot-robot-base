@@ -1,6 +1,7 @@
 """受信したメッセージの検証。上限は constants.json から作った定数だけを使う。"""
 
-from typing import Annotated, Literal, Self
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
@@ -37,6 +38,21 @@ type ErrorCode = Literal[
     "NOT_FOUND",
     "BACKEND_UNAVAILABLE",
 ]
+
+type Source = Literal["MANUAL", "PATROL", "ACTION"]
+type EventKind = Literal["patrol.visit", "patrol.finished", "action.finished"]
+type FinishCode = Literal["completed", "cancelled", "disconnected", "safety_stop", "blocked"]
+
+
+@dataclass(frozen=True)
+class Reply:
+    """要求の結果。code がなければ成功。"""
+
+    code: ErrorCode | None = None
+    message: str | None = None
+    path: str | None = None
+    body: Message | None = None
+
 
 RequestId = Annotated[str, Field(min_length=1)]
 LinearMps = Annotated[float, Field(ge=-Drive.BACKWARD_MAX_MPS, le=Drive.FORWARD_MAX_MPS)]
@@ -182,6 +198,7 @@ class Telemetry(Model):
     reasons: list[Reason]
     allow: Allow
     speed_mps: float | None
+    yaw_deg: float | None
     pan_deg: float | None
     tilt_deg: float | None
     battery_v: float | None
@@ -243,8 +260,41 @@ class ControlStop(ControlRequest):
     request_id: RequestId
 
 
+class ControllerLost(ControlRequest):
+    """操縦権を持つ接続が切れた。応答はない。"""
+
+    type: Literal["controller.lost"]
+
+
+class StoreActionsList(ControlRequest):
+    type: Literal["store.actions.list"]
+    request_id: RequestId
+
+
+class StoreActionsPut(ControlRequest):
+    type: Literal["store.actions.put"]
+    request_id: RequestId
+    # 中身は、場所と理由を返せるように action の側で検証する
+    definition: dict[str, Any]
+
+
+class StoreActionsDelete(ControlRequest):
+    type: Literal["store.actions.delete"]
+    request_id: RequestId
+    action_id: Annotated[str, Field(min_length=1)]
+
+
+type StoreRequest = StoreActionsList | StoreActionsPut | StoreActionsDelete
 type ControlMessage = Annotated[
-    ControlDrive | ControlHead | ControlStart | ControlStop, Field(discriminator="type")
+    ControlDrive
+    | ControlHead
+    | ControlStart
+    | ControlStop
+    | ControllerLost
+    | StoreActionsList
+    | StoreActionsPut
+    | StoreActionsDelete,
+    Field(discriminator="type"),
 ]
 _CONTROL: TypeAdapter[ControlMessage] = TypeAdapter(ControlMessage)
 
@@ -260,6 +310,17 @@ class ControlResult(Model):
     request_id: RequestId
     ok: bool
     code: ErrorCode | None
+    message: str | None = None
+    path: str | None = None
+    body: dict[str, Any] | None = None
+
+
+class ControlEvent(Model):
+    type: Literal["event"]
+    at_ms: Annotated[int, Field(ge=0)]
+    kind: EventKind
+    code: str | None
+    detail: str | None
 
 
 STATE_INTERVAL_S = 1 / Ipc.STATE_HZ

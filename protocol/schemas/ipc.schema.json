@@ -80,6 +80,18 @@
         },
         {
           "$ref": "#/$defs/control.head"
+        },
+        {
+          "$ref": "#/$defs/control.store.actions.list"
+        },
+        {
+          "$ref": "#/$defs/control.store.actions.put"
+        },
+        {
+          "$ref": "#/$defs/control.store.actions.delete"
+        },
+        {
+          "$ref": "#/$defs/control.controller.lost"
         }
       ]
     },
@@ -90,6 +102,9 @@
         },
         {
           "$ref": "#/$defs/control.state"
+        },
+        {
+          "$ref": "#/$defs/control.event"
         }
       ]
     },
@@ -589,6 +604,114 @@
         "recv_mono_ns"
       ]
     },
+    "control.store.actions.list": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.actions.list"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.store.actions.put": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.actions.put"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "definition": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "definition"
+      ]
+    },
+    "control.store.actions.delete": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.actions.delete"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "action_id"
+      ]
+    },
+    "control.controller.lost": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "controller.lost"
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
     "control.result": {
       "type": "object",
       "properties": {
@@ -615,6 +738,15 @@
               "type": "null"
             }
           ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "body": {
+          "type": "object"
         }
       },
       "required": [
@@ -720,6 +852,52 @@
         "tilt_deg",
         "battery_v",
         "patrol"
+      ]
+    },
+    "control.event": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "event"
+        },
+        "at_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "kind": {
+          "enum": [
+            "patrol.visit",
+            "patrol.finished",
+            "action.finished"
+          ]
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "at_ms",
+        "kind",
+        "code",
+        "detail"
       ]
     },
     "allow": {

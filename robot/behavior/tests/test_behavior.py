@@ -18,6 +18,7 @@ TELEMETRY: Message = {
     "reasons": ["RESTARTED"],
     "allow": {"forward": False, "backward": False, "rotate": False, "limit_mps": 0.0},
     "speed_mps": None,
+    "yaw_deg": None,
     "pan_deg": None,
     "tilt_deg": None,
     "battery_v": 7.8,

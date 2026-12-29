@@ -21,6 +21,7 @@ object RobotConstants {
         const val VIDEO_HEADER_BYTES: Int = 16
         const val WS_CLOSE_IDLE: Int = 4408
         const val WS_CLOSE_TOO_MANY_CLIENTS: Int = 4429
+        const val HTTP_MAX_BODY_BYTES: Int = 65536
     }
 
     object Ipc {
@@ -31,6 +32,7 @@ object RobotConstants {
         const val PEER_TIMEOUT_MS: Int = 600
         const val ESTOP_RESULT_TIMEOUT_MS: Int = 200
         const val BEHAVIOR_RESULT_TIMEOUT_MS: Int = 1500
+        const val STORE_RESULT_TIMEOUT_MS: Int = 5000
         const val EVENT_QUEUE_MAX: Int = 100
     }
 
@@ -125,7 +127,9 @@ object RobotConstants {
         const val MAX_POINTS_PER_TRACK: Int = 200
         const val NAME_MAX_CHARS: Int = 20
         const val LINEAR_MAX_MPS: Double = 0.2
+        const val BACKWARD_MAX_MPS: Double = 0.15
         const val ANGULAR_MAX_RPS: Double = 1.0
         const val INTERPOLATION_TOLERANCE_DEG: Double = 0.001
+        const val CUSTOM_MAX_COUNT: Int = 20
     }
 }

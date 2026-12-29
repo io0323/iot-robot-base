@@ -22,6 +22,7 @@ class Protocol:
     VIDEO_HEADER_BYTES: Final[int] = 16
     WS_CLOSE_IDLE: Final[int] = 4408
     WS_CLOSE_TOO_MANY_CLIENTS: Final[int] = 4429
+    HTTP_MAX_BODY_BYTES: Final[int] = 65536
 
 
 class Ipc:
@@ -32,6 +33,7 @@ class Ipc:
     PEER_TIMEOUT_MS: Final[int] = 600
     ESTOP_RESULT_TIMEOUT_MS: Final[int] = 200
     BEHAVIOR_RESULT_TIMEOUT_MS: Final[int] = 1500
+    STORE_RESULT_TIMEOUT_MS: Final[int] = 5000
     EVENT_QUEUE_MAX: Final[int] = 100
 
 
@@ -126,5 +128,7 @@ class Action:
     MAX_POINTS_PER_TRACK: Final[int] = 200
     NAME_MAX_CHARS: Final[int] = 20
     LINEAR_MAX_MPS: Final[float] = 0.2
+    BACKWARD_MAX_MPS: Final[float] = 0.15
     ANGULAR_MAX_RPS: Final[float] = 1.0
     INTERPOLATION_TOLERANCE_DEG: Final[float] = 0.001
+    CUSTOM_MAX_COUNT: Final[int] = 20
