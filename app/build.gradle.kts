@@ -13,5 +13,9 @@ allprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
     extensions.configure<org.jlleitschuh.gradle.ktlint.KtlintExtension> {
         version.set(rootProject.libs.versions.ktlint)
+        filter {
+            // 文字列リソースから作られるコードは、書式の対象にしない
+            exclude { it.file.path.contains("/build/generated/") }
+        }
     }
 }

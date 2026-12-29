@@ -1,7 +1,9 @@
 package com.io.iot.robot.base.presentation.common
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,10 +12,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -66,14 +71,21 @@ internal fun EmergencyStopButton(
     modifier: Modifier = Modifier,
 ) {
     val description = stringResource(Res.string.stop_button_description)
+    val currentOnStop by rememberUpdatedState(onStop)
     Box(
         modifier
             .padding(MARGIN)
             .size(BUTTON_SIZE)
             .clip(CircleShape)
             .background(STOP_RED)
-            .clickable(onClick = onStop)
-            .clearAndSetSemantics {
+            .pointerInput(Unit) {
+                // 指を離すまで待つと、指がずれたときに送られない。触れた時点で送る
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    currentOnStop()
+                    waitForUpOrCancellation()
+                }
+            }.clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
                 onClick {

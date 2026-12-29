@@ -18,8 +18,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.Density
+import com.io.iot.robot.base.domain.drive.DriveCommand
 import com.io.iot.robot.base.domain.pairing.DiscoveredRobot
 import com.io.iot.robot.base.domain.robot.BatteryLevel
 import com.io.iot.robot.base.domain.robot.ConnectionError
@@ -248,6 +250,36 @@ class ScreenTest {
             }
             stopButton().assertIsDisplayed()
             save("drive-disconnected")
+        }
+
+    @Test
+    fun stopIsSentOnTouchWhileTheStickIsHeld() =
+        show {
+            connect()
+            onNodeWithText("操縦を始める").performClick()
+            waitForIdle()
+            val stick = bounds(onNodeWithContentDescription("走行のスティック")).center
+            val stop = bounds(stopButton()).center
+            onRoot().performTouchInput {
+                down(0, stick)
+                moveTo(0, stick.copy(y = stick.y - 100f))
+            }
+            waitUntil(timeoutMillis = 3000) { gateway.drives.any { it.linearMps > 0 } }
+            onRoot().performTouchInput { down(1, stop) }
+            waitForIdle()
+            // 指を離す前に送り、倒したままのスティックにも従わない
+            assertEquals(1, gateway.requests.count { it is RobotRequest.EmergencyStop })
+            assertEquals(DriveCommand.ZERO, gateway.drives.last())
+            val sent = gateway.drives.size
+            onRoot().performTouchInput {
+                moveTo(1, stop.copy(x = stop.x - 300f))
+                moveTo(0, stick.copy(y = stick.y - 50f))
+                up(1)
+            }
+            waitForIdle()
+            assertEquals(sent, gateway.drives.size)
+            assertEquals(1, gateway.requests.count { it is RobotRequest.EmergencyStop })
+            onRoot().performTouchInput { up(0) }
         }
 
     @Test
