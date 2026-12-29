@@ -11,6 +11,8 @@ from pydantic import BaseModel
 from robot_base_common.framing import FramingError, encode, read_message
 
 from . import faults
+from .proxy import Proxy
+from .simulation import Simulation
 
 SUPERVISOR_TIMEOUT_S = 1.0
 
@@ -34,15 +36,25 @@ async def ask_supervisor(socket: Path, command: str) -> bool:
 
 
 def create_app(
-    state: Callable[[], dict[str, Any]],
-    drop: Callable[[], int],
+    simulation: Simulation,
+    proxy: Proxy,
     control_process: Callable[[str], Awaitable[bool]],
 ) -> FastAPI:
     app = FastAPI(title="robot-base simulator")
 
     @app.get("/state")
     async def get_state() -> dict[str, Any]:
-        return state()
+        return simulation.state()
+
+    @app.get("/trace")
+    async def get_trace(since_ns: int = 0) -> dict[str, Any]:
+        """直近60秒の記録。時刻は、この部屋の単調時計。"""
+        return {**simulation.trace(since_ns), "last_from_app_ns": proxy.last_from_app_ns}
+
+    @app.post("/reset")
+    async def post_reset() -> JSONResponse:
+        ok = simulation.reset_position()
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 409)
 
     @app.post("/faults")
     async def post_fault(request: FaultRequest) -> JSONResponse:
@@ -50,8 +62,13 @@ def create_app(
             fault = faults.parse(request.command)
         except faults.FaultError as error:
             return JSONResponse({"ok": False, "message": str(error)}, status_code=422)
+        # 起こす前の時刻にする。起こす処理にかかった時間を、停止が早かったことにしない
+        simulation.record_fault(request.command)
         if isinstance(fault, faults.NetDrop):
-            return JSONResponse({"ok": True, "dropped": drop()})
+            return JSONResponse({"ok": True, "dropped": proxy.drop()})
+        if isinstance(fault, faults.WorldFault):
+            simulation.cause(fault)
+            return JSONResponse({"ok": True})
         ok = await control_process(request.command)
         return JSONResponse({"ok": ok}, status_code=200 if ok else 503)
 

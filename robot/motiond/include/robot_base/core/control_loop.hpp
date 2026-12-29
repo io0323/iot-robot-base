@@ -36,6 +36,8 @@ struct LoopOutput {
   bool output_ok{false};
   bool self_test_passed{false};
   const char* self_test_failure{nullptr};
+  // SensorFault の条件が最後に成立したときの、部品の名前。記録に使う
+  const char* faulty_part{nullptr};
   std::optional<double> speed_mps, yaw_deg;
   std::uint64_t cycles{0};
 };

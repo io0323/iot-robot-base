@@ -67,6 +67,9 @@ LoopOutput ControlLoop::tick(const LoopInputs& in) {
     measure(fast, in);
     SafetyInputs inputs = safety_inputs(fast, in);
     inputs.timing_ok = in_time;
+    if (!in_time) {
+      output_.faulty_part = "timing";
+    }
     output_.safety = safety_.evaluate(inputs);
     motors = drive(in, dt_s);
   } else {
@@ -168,7 +171,8 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   inputs.tilt_measured_at = in.slow.imu_at;
   inputs.battery_v = battery_.volts();
   inputs.drive_power = fast.drive_power;
-  inputs.sensors_ok = broken_sensor(fast, in.slow, in.now) == nullptr;
+  const char* broken = broken_sensor(fast, in.slow, in.now);
+  inputs.sensors_ok = broken == nullptr;
   inputs.api_connected = in.api_connected;
   inputs.self_test_passed = true;
   // 平均では止まったことに気づくのが遅れるため、最新の1周の速度で調べる
@@ -176,6 +180,11 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   const bool right_stalled = right_stall_.update(written_.right, right_speed_.latest_mps(), in.now);
   // 書き込みに失敗した後も、直っただけでは走り出さない
   inputs.wheels_ok = !left_stalled && !right_stalled && output_.output_ok;
+  if (broken != nullptr) {
+    output_.faulty_part = broken;
+  } else if (!inputs.wheels_ok) {
+    output_.faulty_part = output_.output_ok ? "wheel" : "output";
+  }
   inputs.limit_mps = config_.forward_mps;
   return inputs;
 }

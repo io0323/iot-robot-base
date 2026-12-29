@@ -12,6 +12,9 @@ COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain
 CXX_SOURCES = $(shell find $(MOTIOND)/include $(MOTIOND)/src $(MOTIOND)/tests -name '*.?pp')
 
+# 秘密の値のファイルを、コンテナの中でも本人だけが読めるようにする
+export ROBOT_BASE_UID := $(shell id -u)
+export ROBOT_BASE_GID := $(shell id -g)
 export ANDROID_HOME ?= $(HOME)/Library/Android/sdk
 ifeq ($(shell uname),Darwin)
 # Intel 版の JDK では、Kotlin/Native が iOS のビルドを警告だけで飛ばす
@@ -20,7 +23,7 @@ endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-qr android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -86,10 +89,13 @@ check: gen-check lint test
 simulator/.env:
 	umask 077; echo "ROBOT_BASE_DEV_TOKEN=$$(openssl rand -hex 32)" > $@
 
-sim-build: simulator/.env
+simulator/.pairing.secret:
+	umask 077; openssl rand -hex 32 > $@
+
+sim-build: simulator/.env simulator/.pairing.secret
 	$(COMPOSE) build
 
-sim-up: simulator/.env
+sim-up: simulator/.env simulator/.pairing.secret
 	$(COMPOSE) up --build --detach
 
 sim-down: simulator/.env
@@ -97,6 +103,13 @@ sim-down: simulator/.env
 
 sim-smoke: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/smoke.py
+
+sim-faults: setup sim-build
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/fault_tests.py $(FAULTS)
+
+# スマホで読み取る QR コードを端末に出す。HOST は、スマホから見た開発機の名前か IP アドレス
+sim-qr: setup simulator/.pairing.secret
+	@PYTHONPATH=$(PACKAGES) $(PY) tools/pairing_qr.py --secret-file simulator/.pairing.secret $(if $(HOST),--host $(HOST))
 
 android-app:
 	$(GRADLE) :androidApp:assembleDebug

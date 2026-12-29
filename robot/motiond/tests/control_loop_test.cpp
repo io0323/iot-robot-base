@@ -125,6 +125,7 @@ TEST(ControlLoop, JammedWheelStops) {
   rig.jammed = true;
   rig.run(milliseconds(600));
   EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+  EXPECT_STREQ(rig.out.faulty_part, "wheel");
 }
 
 TEST(ControlLoop, FiveOverrunsInARowAreAFault) {
@@ -141,6 +142,7 @@ TEST(ControlLoop, FiveOverrunsInARowAreAFault) {
     EXPECT_EQ(rig.tick().safety.reasons, 0u);
   }
   EXPECT_EQ(rig.tick().safety.reasons, core::SensorFault);
+  EXPECT_STREQ(rig.out.faulty_part, "timing");
 }
 
 TEST(ControlLoop, LongPauseIsAFault) {
@@ -160,6 +162,7 @@ TEST(ControlLoop, FailedWriteStopsTheHeartbeatAndNeedsAcknowledge) {
   EXPECT_FALSE(rig.tick().output_ok);
   rig.tick();
   EXPECT_EQ(rig.hal.heartbeats, before);
+  EXPECT_STREQ(rig.out.faulty_part, "output");
   rig.hal.write_ok = true;
   rig.run(milliseconds(2000));
   EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
@@ -173,6 +176,7 @@ TEST(ControlLoop, StaleSensorsStop) {
   rig.sensors_alive = false;
   rig.run(milliseconds(120));
   EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+  EXPECT_STREQ(rig.out.faulty_part, "gpio");
 }
 
 TEST(ControlLoop, TurningCommandDrivesTheWheelsInOppositeDirections) {
@@ -274,6 +278,9 @@ TEST(HeadMover, MovesAtTheGivenSpeedOnlyWhileAllowed) {
   EXPECT_DOUBLE_EQ(head.pan_deg(), 2.0);
   EXPECT_DOUBLE_EQ(head.tilt_deg(), -1.0);
   EXPECT_FALSE(head.step(2, -1, 100, true, 0.02));
+  head.write_again();
+  EXPECT_TRUE(head.step(40, 0, 100, false, 0.02));
+  EXPECT_DOUBLE_EQ(head.pan_deg(), 2.0);
 }
 
 }  // namespace

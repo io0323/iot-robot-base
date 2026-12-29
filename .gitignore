@@ -25,3 +25,4 @@ photos/
 .DS_Store
 .idea/
 *.zip
+simulator/.pairing.secret

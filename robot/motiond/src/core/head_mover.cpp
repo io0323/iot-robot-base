@@ -5,8 +5,8 @@
 namespace robot_base::core {
 
 bool HeadMover::step(double pan_deg, double tilt_deg, double max_dps, bool allowed, double dt_s) {
-  if (!started_) {
-    started_ = true;
+  if (!written_) {
+    written_ = true;
     return true;
   }
   if (!allowed || (pan_deg == pan_deg_ && tilt_deg == tilt_deg_)) {

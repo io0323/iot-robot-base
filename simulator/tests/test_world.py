@@ -1,12 +1,14 @@
 import math
 
 import pytest
-from robot_base_sim.world import MOTOR_MAX_MPS, STEP_S, Room, World
+from robot_base_sim.world import MOTOR_MAX_MPS, STEP_S, Drive, Room, World
 
 
-def advance(world: World, seconds: float, left: float, right: float, enabled: bool = True) -> None:
+def advance(
+    world: World, seconds: float, left: float, right: float, drive: Drive = "drive"
+) -> None:
     for _ in range(round(seconds / STEP_S)):
-        world.step(left, right, enabled)
+        world.step(left, right, drive)
 
 
 def test_motor_reaches_63_percent_after_one_time_constant() -> None:
@@ -31,19 +33,37 @@ def test_right_wheel_faster_turns_left() -> None:
     assert (world.x_m, world.y_m) == pytest.approx((0.0, 0.0))
 
 
-def test_disabled_drive_does_not_move() -> None:
+@pytest.mark.parametrize("drive", ["brake", "coast"])
+def test_output_is_used_only_while_driving(drive: Drive) -> None:
     world = World()
-    advance(world, 1.0, 1.0, 1.0, enabled=False)
+    advance(world, 1.0, 1.0, 1.0, drive)
     assert (world.x_m, world.left_mps) == (0.0, 0.0)
 
 
-def test_disabled_drive_coasts_to_a_stop() -> None:
+def test_brake_stops_sooner_than_driving_to_zero_and_coasting() -> None:
+    distances = {}
+    for drive in ("brake", "drive", "coast"):
+        world = World()
+        advance(world, 1.0, 0.5, 0.5)
+        before = world.x_m
+        advance(world, 3.0, 0.0, 0.0, drive)
+        assert world.left_mps < 0.001
+        distances[drive] = world.x_m - before
+    assert 0 < distances["brake"] < distances["drive"] < distances["coast"]
+
+
+def test_jammed_wheel_does_not_turn() -> None:
     world = World()
-    advance(world, 1.0, 0.5, 0.5)
-    before = world.x_m
-    advance(world, 1.5, 0.5, 0.5, enabled=False)
-    assert world.x_m > before
-    assert world.left_mps < 0.001
+    world.jammed.add("left")
+    advance(world, 0.5, 0.5, 0.5)
+    assert world.left_mps == world.left_travel_m == 0.0
+    assert world.heading_rad > 0
+
+
+def test_tilt_is_seen_by_gravity_and_by_the_gyro() -> None:
+    world = World(tilt_deg=30)
+    assert world.accel_mps2()[0] == pytest.approx(-9.80665 / 2)
+    assert world.angle_integral_rad()[1] == pytest.approx(math.radians(30))
 
 
 @pytest.mark.parametrize(
@@ -55,10 +75,10 @@ def test_distance_to_wall(angle_deg: float, distance_m: float) -> None:
     )
 
 
-def test_stops_at_the_wall_and_far_walls_are_out_of_range() -> None:
+def test_stops_at_the_wall() -> None:
     world = World()
     advance(world, 10.0, 1.0, 1.0)
     assert world.x_m == pytest.approx(2.0 - 0.12)
-    ranges = world.ranges()
-    assert ranges["rear"] == "OUT_OF_RANGE"
-    assert ranges["front_left"] == pytest.approx(0.12 / math.cos(math.radians(20)) - 0.12)
+    distances = world.distances()
+    assert distances["front_left"] == distances["front_right"] == pytest.approx(0.0)
+    assert distances["rear"] == pytest.approx(4.0 - 0.24)

@@ -16,7 +16,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --user-group robot-base \
-    && install -d -o robot-base -g robot-base /run/robot-base /run/robot-base-sim
+    # 秘密の値のファイルを本人だけが読めるように、開発機の利用者の番号で動かす。どの番号でも書けるようにする
+    && install -d -m 1777 /run/robot-base /run/robot-base-sim /var/lib/robot-base
 COPY --from=build /opt/venv /opt/venv
 COPY robot/common/robot_base_common /opt/robot-base/robot_base_common
 COPY simulator/robot_base_sim /opt/robot-base/robot_base_sim

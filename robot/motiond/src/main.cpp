@@ -112,7 +112,11 @@ void run_slow_bus(robot_base::hal::SlowBus& bus, SharedState& shared, Clock::tim
     const auto target = shared.head_target.get();
     if (head.step(target.pan_deg, target.tilt_deg, target.max_dps, allowed,
                   std::chrono::duration<double>(kPeriod).count())) {
-      shared.servo_ok = bus.write_servo(head.pan_deg(), head.tilt_deg());
+      const bool written = bus.write_servo(head.pan_deg(), head.tilt_deg());
+      if (!written) {
+        head.write_again();
+      }
+      shared.servo_ok = written;
       shared.head.set({head.pan_deg(), head.tilt_deg()});
     }
     next = std::max(next + kPeriod, Clock::now());
@@ -146,7 +150,10 @@ class Monitor {
     }
     if (loop.safety.reasons != reasons_) {
       reasons_ = loop.safety.reasons;
-      log_event("WARNING", "safety.changed", {{"state", robot_base::ipc::encode(loop.safety)}});
+      const bool fault = (reasons_ & robot_base::core::SensorFault) != 0;
+      log_event("WARNING", "safety.changed",
+                {{"state", robot_base::ipc::encode(loop.safety)},
+                 {"part", fault && loop.faulty_part != nullptr ? loop.faulty_part : ""}});
     }
     if (now >= next_report_) {
       report();
