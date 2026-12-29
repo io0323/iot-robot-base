@@ -1,0 +1,16 @@
+INSERT INTO actions (id, name, definition, builtin, updated_at) VALUES
+  ('nod', 'うなずく',
+   '{"schema":1,"id":"nod","name":"うなずく","duration_ms":1200,"tracks":{"head.tilt":[{"t":0,"deg":0},{"t":300,"deg":-15},{"t":600,"deg":10},{"t":1200,"deg":0}],"eyes":[{"t":0,"pattern":"happy"}],"sound":[{"t":300,"clip":"beep_ok"}]}}',
+   1, 0),
+  ('shake', '首振り',
+   '{"schema":1,"id":"shake","name":"首振り","duration_ms":1600,"tracks":{"head.pan":[{"t":0,"deg":0},{"t":300,"deg":25},{"t":800,"deg":-25},{"t":1300,"deg":25},{"t":1600,"deg":0}]}}',
+   1, 0),
+  ('joy', '喜ぶ',
+   '{"schema":1,"id":"joy","name":"喜ぶ","duration_ms":3000,"tracks":{"drive":[{"t":0,"linear_mps":0,"angular_rps":1},{"t":700,"linear_mps":0,"angular_rps":-1},{"t":2100,"linear_mps":0,"angular_rps":1},{"t":2800,"linear_mps":0,"angular_rps":0}],"eyes":[{"t":0,"pattern":"happy"}],"sound":[{"t":0,"clip":"melody_happy"}]}}',
+   1, 0),
+  ('warn', '警告',
+   '{"schema":1,"id":"warn","name":"警告","duration_ms":4000,"tracks":{"head.pan":[{"t":0,"deg":0},{"t":500,"deg":30},{"t":1500,"deg":-30},{"t":2500,"deg":30},{"t":3500,"deg":-30},{"t":4000,"deg":0}],"eyes":[{"t":0,"pattern":"alert"}],"sound":[{"t":0,"clip":"beep_alert"},{"t":2000,"clip":"beep_alert"}]}}',
+   1, 0),
+  ('sleep', '眠る',
+   '{"schema":1,"id":"sleep","name":"眠る","duration_ms":3000,"tracks":{"head.tilt":[{"t":0,"deg":0},{"t":2500,"deg":-20}],"eyes":[{"t":0,"pattern":"sleepy"}]}}',
+   1, 0);

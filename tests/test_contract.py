@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from harness import SECRET, Robot, receive, send
+from harness import SECRET, TOKEN, Robot, receive, send
 from jsonschema import Draft202012Validator
 from robot_base_behavior.action.definition import ActionDefinition, ActionInvalid
 from robot_base_behavior.action.interpolate import angle_at
@@ -229,6 +229,14 @@ async def test_messages_sent_by_the_api_match_the_schema(robot: Robot) -> None:
         await send(connection, {"type": "head", "seq": 1, "pan_deg": 1, "tilt_deg": 1})
         await send(connection, {"type": "ping", "t": 1})
         assert is_valid(schema, await receive(connection, "pong"))
+        robot.backend.send_event(at_ms=1, kind="action.finished", code="completed", detail="nod")
+        event = await receive(connection, "event", code="completed")
+        assert is_valid(schema, event)
+        headers = {"Authorization": f"Bearer {TOKEN}"}
+        async with httpx.AsyncClient(base_url=robot.http, headers=headers) as client:
+            await client.get("/v1/actions")
+            await client.put("/v1/actions/x", json={"id": "x"})
+            await client.delete("/v1/actions/x")
     await asyncio.sleep(0.05)  # 偽の behavior が、切断の知らせまで受け取るのを待つ
     to_motiond = "ipc.schema.json#/$defs/safety_to_motiond"
     to_behavior = "ipc.schema.json#/$defs/control_to_behavior"
@@ -240,6 +248,10 @@ async def test_messages_sent_by_the_api_match_the_schema(robot: Robot) -> None:
         "mode.stop",
         "drive",
         "head",
+        "controller.lost",
+        "store.actions.list",
+        "store.actions.put",
+        "store.actions.delete",
     }
 
 

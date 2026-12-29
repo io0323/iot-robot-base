@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import json
 import logging
 import sqlite3
 import time
@@ -12,8 +13,8 @@ from fastapi import FastAPI, Request, Response, WebSocket
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from robot_base_common.constants import Protocol
-from robot_base_common.framing import parse_object
-from robot_base_common.messages import ErrorCode, PairRequest, describe
+from robot_base_common.framing import Message, parse_object
+from robot_base_common.messages import ErrorCode, PairRequest, Reply, describe
 from starlette.websockets import WebSocketDisconnect
 
 from .auth import Authenticator, PairingWindow
@@ -32,28 +33,61 @@ _LATER: list[tuple[str, list[str]]] = [
     ("/v1/runs", ["GET", "DELETE"]),
     ("/v1/runs/{id}", ["GET"]),
     ("/v1/photos/{id}", ["GET"]),
-    ("/v1/actions", ["GET"]),
-    ("/v1/actions/{id}", ["PUT", "DELETE"]),
 ]
 
+# 31章「エラーコード」の表
+_HTTP_STATUS: dict[ErrorCode, int] = {
+    "INVALID_REQUEST": 422,
+    "UNAUTHORIZED": 401,
+    "PAIRING_CLOSED": 403,
+    "PAIRING_FAILED": 403,
+    "NOT_CONTROLLER": 403,
+    "CONTROL_BUSY": 409,
+    "INVALID_STATE": 409,
+    "SAFETY_NOT_OK": 409,
+    "REASON_REMAINS": 409,
+    "ROUTE_INCOMPLETE": 409,
+    "BATTERY_LOW": 409,
+    "ACTION_INVALID": 422,
+    "BUILTIN_READONLY": 403,
+    "NOT_FOUND": 404,
+    "BACKEND_UNAVAILABLE": 503,
+}
 
-def _error(status: int, code: ErrorCode, message: str) -> JSONResponse:
-    return JSONResponse({"code": code, "message": message}, status_code=status)
+
+def _error(status: int, code: ErrorCode, message: str, path: str | None = None) -> JSONResponse:
+    where = {} if path is None else {"path": path}
+    return JSONResponse({"code": code, "message": message, **where}, status_code=status)
+
+
+def _refused(code: ErrorCode, reply: Reply) -> JSONResponse:
+    return _error(_HTTP_STATUS[code], code, reply.message or "the request failed", reply.path)
+
+
+async def _read_object(request: Request) -> Message:
+    """JSON のオブジェクトを読む。大きすぎれば、読み切る前に断る。"""
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > Protocol.HTTP_MAX_BODY_BYTES:
+            raise ValueError("the body is too large")
+    try:
+        value = parse_object(body.decode())
+        # 対になっていないサロゲートは JSON としては読めるが、behavior へ送れない
+        json.dumps(value, ensure_ascii=False).encode()
+    except (ValueError, RecursionError):
+        # 元の例外の表示には、送られてきた値が含まれることがある
+        raise ValueError("not a valid JSON object") from None
+    return value
 
 
 async def _read_pair_request(request: Request) -> PairRequest:
     """誤りの説明に、送られてきた秘密の値を含めない。"""
-    body = b""
-    async for chunk in request.stream():
-        body += chunk
-        if len(body) > Protocol.WS_MAX_MESSAGE_BYTES:
-            raise ValueError("the body is too large")
+    value = await _read_object(request)
     try:
-        return PairRequest.model_validate(parse_object(body.decode()))
+        return PairRequest.model_validate(value)
     except ValidationError as error:
         raise ValueError(describe(error)) from None
-    except ValueError:
-        raise ValueError("not a valid JSON object") from None
 
 
 async def _until_kicked(kicked: asyncio.Event) -> None:
@@ -68,7 +102,7 @@ def create_app(
     auth = Authenticator(clients, settings.dev_token)
     pairing = PairingWindow(settings.pairing_secret, now)
     lease = ControlLease(now)
-    results = IdempotencyStore()
+    results = IdempotencyStore[Reply]()
     connected = {"control": 0, "video": 0}
     # 登録を解除した端末の接続を閉じるための合図
     kicks: defaultdict[str, set[asyncio.Event]] = defaultdict(set)
@@ -129,10 +163,51 @@ def create_app(
             return _error(503, "BACKEND_UNAVAILABLE", "the client could not be removed")
         if not removed:
             return _error(409, "INVALID_STATE", "the development token is not a paired client")
-        lease.forget(client_id)
+        if lease.forget(client_id):
+            # 先に空けたので、接続を閉じるときには伝わらない
+            gateway.controller_lost(client_id)
         for kicked in kicks.get(client_id, ()):
             kicked.set()
         logger.info("unpair.done", extra={"client_id": client_id})
+        return Response(status_code=204)
+
+    def authorize(request: Request) -> str | None:
+        return auth.client_id(request.headers.get("authorization"))
+
+    @app.get("/v1/actions")
+    async def list_actions(request: Request) -> JSONResponse:
+        client_id = authorize(request)
+        if client_id is None:
+            return _error(401, "UNAUTHORIZED", "a valid token is required")
+        reply = await gateway.list_actions(client_id)
+        if reply.code is not None:
+            return _refused(reply.code, reply)
+        return JSONResponse(reply.body)
+
+    @app.put("/v1/actions/{action_id}")
+    async def put_action(action_id: str, request: Request) -> JSONResponse:
+        client_id = authorize(request)
+        if client_id is None:
+            return _error(401, "UNAUTHORIZED", "a valid token is required")
+        try:
+            definition = await _read_object(request)
+        except ValueError as error:
+            return _error(422, "INVALID_REQUEST", str(error))
+        if definition.get("id") != action_id:
+            return _error(422, "INVALID_REQUEST", "id differs from the path", "id")
+        reply = await gateway.put_action(client_id, definition)
+        if reply.code is not None:
+            return _refused(reply.code, reply)
+        return JSONResponse(reply.body)
+
+    @app.delete("/v1/actions/{action_id}")
+    async def delete_action(action_id: str, request: Request) -> Response:
+        client_id = authorize(request)
+        if client_id is None:
+            return _error(401, "UNAUTHORIZED", "a valid token is required")
+        reply = await gateway.delete_action(client_id, action_id)
+        if reply.code is not None:
+            return _refused(reply.code, reply)
         return Response(status_code=204)
 
     async def later(request: Request) -> JSONResponse:

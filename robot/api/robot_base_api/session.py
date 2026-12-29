@@ -18,6 +18,7 @@ from robot_base_common.messages import (
     ErrorCode,
     HeadMessage,
     Ping,
+    Reply,
     SimpleRequest,
     describe,
     parse_client,
@@ -107,7 +108,7 @@ class ControlSession:
         websocket: WebSocket,
         client_id: str,
         gateway: Gateway,
-        results: IdempotencyStore,
+        results: IdempotencyStore[Reply],
         lease: ControlLease,
     ) -> None:
         self._websocket = websocket
@@ -138,6 +139,8 @@ class ControlSession:
             self._gateway.remove_listener(self._outbox.put_event)
             controlling = self._lease.holds(self)
             self._lease.disconnected(self)
+            if controlling:
+                self._gateway.controller_lost(self._client_id)
             # 通信断を「操縦の終了」と取り違えない。1000 以外は motiond の COMM_LOST に任せる
             if controlling and close_code == WS_NORMAL_CLOSURE:
                 await self._stop_manual(f"disconnect-{uuid.uuid4()}")
@@ -206,28 +209,29 @@ class ControlSession:
         self._tasks.create_task(coroutine)
 
     async def _stop_anyway(self, request_id: str) -> None:
-        code = await self._gateway.estop(request_id)
-        logger.warning("ws.malformed_estop_forwarded", extra={"code": code})
+        reply = await self._gateway.estop(request_id)
+        logger.warning("ws.malformed_estop_forwarded", extra={"code": reply.code})
 
     async def _execute(self, request: ClientRequest, recv_mono_ns: int) -> None:
-        async def execute() -> ErrorCode | None:
+        async def execute() -> Reply:
             if request.type == "control.acquire":
-                return self._lease.acquire(self._client_id, self)
+                return Reply(self._lease.acquire(self._client_id, self))
             if request.type != "safety.estop" and not self._lease.holds(self):
-                return "NOT_CONTROLLER"
+                return Reply("NOT_CONTROLLER")
             if request.type == "control.release":
-                return await self._release(request.request_id)
+                return Reply(await self._release(request.request_id))
             return await self._gateway.execute(self._client_id, request, recv_mono_ns)
 
         if request.type == "safety.estop":
-            code = await execute()
+            reply = await execute()
         else:
-            code = await self._results.run((self._client_id, request.request_id), execute)
+            reply = await self._results.run((self._client_id, request.request_id), execute)
         logger.info(
             "ws.request",
-            extra={"type": request.type, "request_id": request.request_id, "code": code},
+            extra={"type": request.type, "request_id": request.request_id, "code": reply.code},
         )
-        self._outbox.put_reply(ack(request.request_id, code, f"{request.type} was refused"))
+        detail = reply.message or f"{request.type} was refused"
+        self._outbox.put_reply(ack(request.request_id, reply.code, detail))
 
     async def _release(self, request_id: str) -> ErrorCode | None:
         # 止まったことを確かめられないうちは、手放したことにしない
@@ -237,12 +241,13 @@ class ControlSession:
         return None
 
     async def _stop_manual(self, request_id: str) -> ErrorCode | None:
-        """MANUAL なら終える。巡回とアクションは、操縦の終了では止めない。"""
-        if self._gateway.mode in ("PATROL", "ACTION"):
+        """MANUAL と ACTION なら終える。巡回は、操縦の終了では止めない。"""
+        if self._gateway.mode == "PATROL":
             return None
-        # 状態の通知は遅れて届くため、IDLE に見えても送る。MANUAL でなければ断られるだけ
+        # 状態の通知は遅れて届くため、IDLE に見えても送る。IDLE なら断られるだけ
         request = SimpleRequest(type="mode.stop", request_id=request_id)
-        return await self._gateway.execute(self._client_id, request, time.monotonic_ns())
+        reply = await self._gateway.execute(self._client_id, request, time.monotonic_ns())
+        return reply.code
 
 
 async def run_video(websocket: WebSocket) -> None:

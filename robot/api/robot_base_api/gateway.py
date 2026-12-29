@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+import uuid
 from collections import defaultdict, deque
 from collections.abc import Callable
 from pathlib import Path
@@ -15,11 +16,12 @@ from robot_base_common.ipc import IpcClient
 from robot_base_common.messages import (
     ALLOW_NONE,
     ClientRequest,
+    ControlEvent,
     ControlResult,
     DriveMessage,
-    ErrorCode,
     HeadMessage,
     ModeStart,
+    Reply,
     Safety,
     SafetyAck,
     SafetyResult,
@@ -28,8 +30,6 @@ from robot_base_common.messages import (
 )
 
 logger = logging.getLogger(__name__)
-
-type Outcome = ErrorCode | None
 
 SAFETY_WATCH_INTERVAL_S = 0.1
 
@@ -43,13 +43,15 @@ class _Peer[S: BaseModel, R: (SafetyResult, ControlResult)]:
         state: type[S],
         result: type[R],
         on_change: Callable[[], None] = lambda: None,
+        on_event: Callable[[Message], None] = lambda _message: None,
     ) -> None:
+        self._on_event = on_event
         self._on_change = on_change
         self._state_type = state
         self._result_type: type[R] = result
         self._latest: S | None = None
         self._received_at = 0.0
-        self._waiting: defaultdict[str, deque[asyncio.Future[Outcome]]] = defaultdict(deque)
+        self._waiting: defaultdict[str, deque[asyncio.Future[Reply]]] = defaultdict(deque)
         self._ipc = IpcClient(path, self._receive, on_disconnect=self._disconnected)
 
     async def run(self) -> None:
@@ -65,17 +67,17 @@ class _Peer[S: BaseModel, R: (SafetyResult, ControlResult)]:
         """応答のない指令を送る。"""
         return self._ipc.send(message)
 
-    async def request(self, request_id: str, message: Message, timeout_ms: int) -> Outcome:
-        future: asyncio.Future[Outcome] = asyncio.get_running_loop().create_future()
+    async def request(self, request_id: str, message: Message, timeout_ms: int) -> Reply:
+        future: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
         waiting = self._waiting[request_id]
         waiting.append(future)
         try:
             if not self._ipc.send(message):
-                return "BACKEND_UNAVAILABLE"
+                return Reply("BACKEND_UNAVAILABLE")
             async with asyncio.timeout(timeout_ms / 1000):
                 return await future
         except TimeoutError:
-            return "BACKEND_UNAVAILABLE"
+            return Reply("BACKEND_UNAVAILABLE")
         finally:
             if future in waiting:
                 waiting.remove(future)
@@ -86,6 +88,8 @@ class _Peer[S: BaseModel, R: (SafetyResult, ControlResult)]:
         try:
             if message.get("type") == "result":
                 self._resolve(self._result_type.model_validate(message))
+            elif message.get("type") == "event":
+                self._on_event(message)
             else:
                 self._latest = self._state_type.model_validate(message)
                 self._received_at = time.monotonic()
@@ -95,12 +99,15 @@ class _Peer[S: BaseModel, R: (SafetyResult, ControlResult)]:
 
     def _resolve(self, result: R) -> None:
         # 失敗なのにコードがない応答を、成功として扱わない
-        outcome = None if result.ok else (result.code or "BACKEND_UNAVAILABLE")
+        code = None if result.ok else (result.code or "BACKEND_UNAVAILABLE")
+        reply = Reply(code)
+        if isinstance(result, ControlResult):
+            reply = Reply(code, result.message, result.path, result.body)
         waiting = self._waiting.get(result.request_id)
         if waiting:
             future = waiting.popleft()
             if not future.done():
-                future.set_result(outcome)
+                future.set_result(reply)
 
     def _disconnected(self) -> None:
         self._latest = None
@@ -108,7 +115,7 @@ class _Peer[S: BaseModel, R: (SafetyResult, ControlResult)]:
         for waiting in self._waiting.values():
             for future in waiting:
                 if not future.done():
-                    future.set_result("BACKEND_UNAVAILABLE")
+                    future.set_result(Reply("BACKEND_UNAVAILABLE"))
 
 
 class Gateway:
@@ -117,7 +124,11 @@ class Gateway:
         self._motiond = _Peer(runtime_dir / "safety.sock", Safety, SafetyResult, self._check_safety)
         self._safety: tuple[str, str] | None = None
         self._listeners: set[Callable[[Message], None]] = set()
-        self._behavior = _Peer(runtime_dir / "control.sock", State, ControlResult)
+        self._behavior = _Peer(
+            runtime_dir / "control.sock", State, ControlResult, on_event=self._relay_event
+        )
+        # 一覧は大きいので、続けて頼むと、behavior の送信待ちがあふれて捨てられる
+        self._listing = asyncio.Lock()
 
     async def run(self) -> None:
         async with asyncio.TaskGroup() as group:
@@ -157,8 +168,47 @@ class Gateway:
             "code": code,
             "detail": detail or None,
         }
+        self._publish(event)
+
+    def _relay_event(self, message: Message) -> None:
+        self._publish(ControlEvent.model_validate(message).model_dump())
+
+    def _publish(self, event: Message) -> None:
         for listener in tuple(self._listeners):
             listener(event)
+
+    def controller_lost(self, client_id: str) -> None:
+        """操縦権を持つ接続が切れたことを伝える。どうするかは、モードを知る behavior が決める。"""
+        self._behavior.send(
+            {
+                "type": "controller.lost",
+                "client_id": client_id,
+                "recv_mono_ns": time.monotonic_ns(),
+            }
+        )
+
+    async def list_actions(self, client_id: str) -> Reply:
+        async with self._listing:
+            return await self._store(client_id, {"type": "store.actions.list"})
+
+    async def put_action(self, client_id: str, definition: Message) -> Reply:
+        message = {"type": "store.actions.put", "definition": definition}
+        return await self._store(client_id, message)
+
+    async def delete_action(self, client_id: str, action_id: str) -> Reply:
+        message = {"type": "store.actions.delete", "action_id": action_id}
+        return await self._store(client_id, message)
+
+    async def _store(self, client_id: str, message: Message) -> Reply:
+        request_id = str(uuid.uuid4())
+        ids = {
+            "request_id": request_id,
+            "client_id": client_id,
+            "recv_mono_ns": time.monotonic_ns(),
+        }
+        return await self._behavior.request(
+            request_id, {**message, **ids}, Ipc.STORE_RESULT_TIMEOUT_MS
+        )
 
     def forward(
         self, client_id: str, message: DriveMessage | HeadMessage, recv_mono_ns: int
@@ -167,7 +217,7 @@ class Gateway:
         command = message.model_dump(exclude={"v"})
         self._behavior.send({**command, "client_id": client_id, "recv_mono_ns": recv_mono_ns})
 
-    async def estop(self, request_id: str) -> Outcome:
+    async def estop(self, request_id: str) -> Reply:
         """behavior を経由せず、motiond へ直通させる。"""
         return await self._motiond.request(
             request_id,
@@ -175,7 +225,7 @@ class Gateway:
             Ipc.ESTOP_RESULT_TIMEOUT_MS,
         )
 
-    async def execute(self, client_id: str, request: ClientRequest, recv_mono_ns: int) -> Outcome:
+    async def execute(self, client_id: str, request: ClientRequest, recv_mono_ns: int) -> Reply:
         request_id = request.request_id
         if request.type == "safety.estop":
             return await self.estop(request_id)
@@ -200,7 +250,7 @@ class Gateway:
         # 操縦権の要求は、ここへ渡す前に処理する
         raise ValueError(request.type)
 
-    async def _to_motiond(self, request_id: str, message: Message) -> Outcome:
+    async def _to_motiond(self, request_id: str, message: Message) -> Reply:
         return await self._motiond.request(request_id, message, Ipc.ESTOP_RESULT_TIMEOUT_MS)
 
     def status(self) -> dict[str, Any]:

@@ -8,6 +8,9 @@ MOTIOND_BUILD := $(MOTIOND)/build-dev
 GCOV := $(if $(filter Darwin,$(shell uname)),xcrun llvm-cov gcov,gcov)
 GCOVR := .venv/bin/gcovr --root . --object-directory $(MOTIOND)/build-cov --txt-metric branch \
 	--exclude-throw-branches --gcov-executable "$(GCOV)" $(MOTIOND)/build-cov
+PLAYBACK_TESTS := robot/behavior/tests/test_playback.py
+# 35章「品質ゲート」。action の網羅率は85%以上
+ACTION_COV := --cov=robot_base_behavior.action --cov-report=
 COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain
 CXX_SOURCES = $(shell find $(MOTIOND)/include $(MOTIOND)/src $(MOTIOND)/tests -name '*.?pp')
@@ -23,7 +26,7 @@ endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-qr app-e2e android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-qr app-e2e android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -43,10 +46,14 @@ test: test-python test-cpp test-kotlin
 # 互いに関係のない組を並べて動かす。どれかが失敗したら全体も失敗にする
 test-python: setup
 	@pids=(); \
-	$(PY) -m pytest -q robot/common robot/behavior simulator & pids+=($$!); \
-	$(PY) -m pytest -q robot/api & pids+=($$!); \
+	COVERAGE_FILE=.coverage.units $(PY) -m pytest -q $(ACTION_COV) robot/common robot/behavior simulator --ignore $(PLAYBACK_TESTS) & pids+=($$!); \
+	COVERAGE_FILE=.coverage.playback $(PY) -m pytest -q $(ACTION_COV) $(PLAYBACK_TESTS) & pids+=($$!); \
+	$(PY) -m pytest -q robot/api/tests/test_api.py & pids+=($$!); \
+	$(PY) -m pytest -q robot/api --ignore robot/api/tests/test_api.py & pids+=($$!); \
 	$(PY) -m pytest -q tests & pids+=($$!); \
 	status=0; for pid in "$${pids[@]}"; do wait $$pid || status=1; done; exit $$status
+	@$(PY) -m coverage combine --quiet .coverage.units .coverage.playback
+	$(PY) -m coverage report --fail-under=85
 
 $(MOTIOND_BUILD)/build.ninja: $(MOTIOND)/CMakeLists.txt
 	cmake -S $(MOTIOND) -B $(MOTIOND_BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Debug -DROBOT_BASE_SANITIZE=ON
@@ -107,6 +114,10 @@ sim-smoke: setup sim-build
 
 sim-faults: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/fault_tests.py $(FAULTS)
+
+# アクションの結合試験。ACTIONS="P3a-05" のように選べる
+sim-actions: setup sim-build
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/action_tests.py $(ACTIONS)
 
 # アプリの通信の部品で、シミュレーターのロボットを操縦する。端末もエミュレーターも使わない
 app-e2e: sim-build
