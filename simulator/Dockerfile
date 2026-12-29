@@ -1,0 +1,37 @@
+# 本体の OS（Raspberry Pi OS、Debian 13 系）にそろえる
+FROM debian:13-slim AS build
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates cmake g++ ninja-build python3-venv xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY requirements.lock ./
+RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.lock
+COPY robot/motiond robot/motiond
+RUN cmake -S robot/motiond -B build -G Ninja -DROBOT_BASE_TESTS=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+    && cmake --build build --target robot-base-motiond \
+    && install -Dm755 build/robot-base-motiond /out/robot-base-motiond
+
+FROM debian:13-slim AS base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --user-group robot-base \
+    && install -d -o robot-base -g robot-base /run/robot-base /run/robot-base-sim
+COPY --from=build /opt/venv /opt/venv
+COPY robot/common/robot_base_common /opt/robot-base/robot_base_common
+COPY simulator/robot_base_sim /opt/robot-base/robot_base_sim
+ENV PATH=/opt/venv/bin:/usr/local/bin:/usr/bin:/bin \
+    PYTHONPATH=/opt/robot-base \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+USER robot-base
+
+FROM base AS robot
+COPY --from=build /out/robot-base-motiond /usr/local/bin/robot-base-motiond
+COPY robot/behavior/robot_base_behavior /opt/robot-base/robot_base_behavior
+COPY robot/api/robot_base_api /opt/robot-base/robot_base_api
+COPY robot/deploy/robot.toml /etc/robot-base/robot.toml
+CMD ["python", "-m", "robot_base_sim.supervisor"]
+
+FROM base AS sim
+CMD ["python", "-m", "robot_base_sim"]
