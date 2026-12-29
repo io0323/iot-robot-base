@@ -51,9 +51,10 @@ class MainActivity : ComponentActivity() {
         updateNetworkAccess()
     }
 
-    override fun onStop() {
+    // onStop は、次の画面が落ち着くまで数秒遅れることがある。その間も操縦が続かないよう、先に来る onPause で終える
+    override fun onPause() {
         viewModel.onBackground()
-        super.onStop()
+        super.onPause()
     }
 
     private fun updateNetworkAccess() {
