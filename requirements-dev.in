@@ -7,3 +7,5 @@ ruff==0.17.8
 mypy==2.5.0
 clang-format==23.1.8
 clang-tidy==23.1.8
+gcovr==8.9
+segno==1.6.6

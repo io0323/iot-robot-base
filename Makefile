@@ -5,6 +5,9 @@ PY := .venv/bin/python
 PACKAGES := robot/common:robot/behavior:robot/api:simulator
 MOTIOND := robot/motiond
 MOTIOND_BUILD := $(MOTIOND)/build-dev
+GCOV := $(if $(filter Darwin,$(shell uname)),xcrun llvm-cov gcov,gcov)
+GCOVR := .venv/bin/gcovr --root . --object-directory $(MOTIOND)/build-cov --txt-metric branch \
+	--exclude-throw-branches --gcov-executable "$(GCOV)" $(MOTIOND)/build-cov
 COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain
 CXX_SOURCES = $(shell find $(MOTIOND)/include $(MOTIOND)/src $(MOTIOND)/tests -name '*.?pp')
@@ -16,7 +19,7 @@ export JAVA_HOME ?= $(shell /usr/libexec/java_home -v 17+ -a arm64 2>/dev/null)
 endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
-.PHONY: setup gen gen-check test test-python test-cpp test-kotlin lint lint-python lint-cpp \
+.PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
 	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke android-app ios-framework ios-app
 
 setup: .venv/.stamp
@@ -48,6 +51,15 @@ $(MOTIOND_BUILD)/build.ninja: $(MOTIOND)/CMakeLists.txt
 test-cpp: $(MOTIOND_BUILD)/build.ninja
 	cmake --build $(MOTIOND_BUILD)
 	ctest --test-dir $(MOTIOND_BUILD) --output-on-failure -j4
+
+# core の分岐の網羅率。安全判定は、すべての分岐を通す
+cov-cpp: setup
+	cmake -S $(MOTIOND) -B $(MOTIOND)/build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug -DROBOT_BASE_COVERAGE=ON
+	cmake --build $(MOTIOND)/build-cov
+	find $(MOTIOND)/build-cov -name '*.gcda' -delete
+	ctest --test-dir $(MOTIOND)/build-cov --output-on-failure -j4 >/dev/null
+	$(GCOVR) --filter '$(MOTIOND)/(src|include/robot_base)/core/' --fail-under-branch 90
+	$(GCOVR) --filter '$(MOTIOND)/src/core/safety_supervisor.cpp' --fail-under-branch 100
 
 test-kotlin:
 	$(GRADLE) :domain:testAndroidHostTest :data:testAndroidHostTest

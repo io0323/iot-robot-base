@@ -36,6 +36,13 @@ struct SafetyInputs {
   bool cliff_fl{true}, cliff_fr{true}, cliff_rl{true}, cliff_rr{true};
   double tilt_deg{0}, battery_v{0};
   bool drive_power{false}, sensors_ok{false};
+
+  // ここから下は、設計書の判定に必要なために足した項目
+  std::optional<Clock::time_point> tilt_measured_at;
+  bool api_connected{false}, self_test_passed{false};
+  bool wheels_ok{false};  // 車輪が回っていて、出力も書き込めている
+  bool timing_ok{false};  // 制御ループが周期を守れている
+  double limit_mps{0.0};  // 設定した速度の上限
 };
 
 struct SafetyOutput {
@@ -44,16 +51,38 @@ struct SafetyOutput {
   Allow allow;
 };
 
-// P2 で実装する。P1 では宣言だけを置き、代わりに SafetyLatch を使う
+constexpr std::uint32_t kEstopReasons = AppEstop | DrivePowerOff;
+
 class SafetySupervisor {
  public:
-  SafetyOutput evaluate(const SafetyInputs& in);  // 20 msごとに1回
-  void request_estop();                           // safety.sock から
-  bool acknowledge(std::uint32_t reasons);        // SAFE_STOP の確認
-  bool release();                                 // E_STOP の解除
+  explicit SafetySupervisor(std::uint32_t restored);  // 印から戻した E_STOP の理由。なければ0
+  SafetyOutput evaluate(const SafetyInputs& in);      // 20 msごとに1回
+  void request_estop();                               // safety.sock から
+  bool acknowledge(std::uint32_t reasons);            // SAFE_STOP の確認
+  bool release();                                     // E_STOP の解除
+
+  void report_self_test_failure();
+  // 最後の evaluate の時点で、付いている E_STOP の理由をすべて解除できるか
+  [[nodiscard]] bool releasable() const;
+  // どの方向も許可しない、今の状態。自己診断が終わるまで使う
+  [[nodiscard]] SafetyOutput stopped() const;
 
  private:
-  std::uint32_t latched_{Restarted};
+  using Since = std::optional<Clock::time_point>;
+
+  void check_comm(const SafetyInputs& in);
+  void check_cliff(const SafetyInputs& in);
+  void check_tilt(const SafetyInputs& in);
+  void check_behavior(const SafetyInputs& in);
+  void check_sensors(const SafetyInputs& in);
+  void check_drive_power(const SafetyInputs& in);
+  [[nodiscard]] Allow allow(const SafetyInputs& in) const;
+
+  std::uint32_t latched_;       // Restarted | restored で始める
+  std::uint32_t clearable_{0};  // 確認か解除で消せる理由
+  Since manual_since_, tilted_since_, level_since_, beating_since_, healthy_since_, powered_since_;
+  std::uint32_t cliffs_{0}, acknowledged_cliffs_{0};
+  int power_low_count_{0};
 };
 
 }  // namespace robot_base::core

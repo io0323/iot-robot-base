@@ -3,11 +3,63 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 
 #include "robot_base/core/control_loop.hpp"
 #include "robot_base/hal/slow_bus.hpp"
 
 namespace robot_base::ipc {
+
+// 首の目標。サーボを動かすスレッドが読む
+struct HeadTarget {
+  double pan_deg{0.0}, tilt_deg{0.0}, max_dps{0.0};
+};
+
+struct HeadPosition {
+  std::optional<double> pan_deg, tilt_deg;
+};
+
+// 制御スレッドの遅れの記録
+struct LoopTiming {
+  std::uint64_t cycles{0}, overruns{0};
+  std::int64_t max_wake_delay_us{0}, max_work_us{0};
+};
+
+// 最新の1件を渡す。制御スレッドは待たない try_ の方だけを使う
+template <typename T>
+class Latest {
+ public:
+  void set(const T& value) {
+    const std::lock_guard lock(mutex_);
+    value_ = value;
+  }
+  [[nodiscard]] T get() const {
+    const std::lock_guard lock(mutex_);
+    return value_;
+  }
+  template <typename Change>
+  void update(Change change) {
+    const std::lock_guard lock(mutex_);
+    change(value_);
+  }
+  // 取れなければ何もしない。前の値は時刻が古くなるので、続けば危険側になる
+  void try_set(const T& value) {
+    const std::unique_lock lock(mutex_, std::try_to_lock);
+    if (lock.owns_lock()) {
+      value_ = value;
+    }
+  }
+  void try_get(T& value) const {
+    const std::unique_lock lock(mutex_, std::try_to_lock);
+    if (lock.owns_lock()) {
+      value = value_;
+    }
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  T value_{};
+};
 
 // スレッドの間で渡す最新の値。固定の大きさで、ロックの中では写すだけにする
 class SharedState {
@@ -16,34 +68,27 @@ class SharedState {
   std::uint32_t request_estop() { return estops_.fetch_add(1) + 1; }
   [[nodiscard]] std::uint32_t estops_requested() const { return estops_.load(); }
 
-  // 制御スレッドは待たない。取れなければ、次の周で渡す
-  void publish_loop(const core::LoopOutput& output) {
-    const std::unique_lock lock(loop_mutex_, std::try_to_lock);
-    if (lock.owns_lock()) {
-      loop_ = output;
-    }
-  }
-  [[nodiscard]] core::LoopOutput loop() const {
-    const std::lock_guard lock(loop_mutex_);
-    return loop_;
+  // 制御スレッドが1周の始めに呼ぶ
+  void fill(core::LoopInputs& in) const {
+    // 解除の要求より先に読む。逆にすると、解除の後に来た緊急停止と取り違える
+    in.estops_requested = estops_.load();
+    request.try_get(in.request);
+    command.try_get(in.command);
+    readings.try_get(in.slow);
+    in.api_connected = api_connected.load();
   }
 
-  void publish_readings(const hal::SlowReadings& readings) {
-    const std::lock_guard lock(readings_mutex_);
-    readings_ = readings;
-  }
-  [[nodiscard]] hal::SlowReadings readings() const {
-    const std::lock_guard lock(readings_mutex_);
-    return readings_;
-  }
-
-  std::atomic<std::uint64_t> overruns{0};
+  Latest<core::LoopOutput> loop;
+  Latest<core::BehaviorCommand> command;
+  Latest<core::SafetyRequest> request;
+  Latest<hal::SlowReadings> readings;
+  Latest<HeadTarget> head_target;
+  Latest<HeadPosition> head;
+  Latest<LoopTiming> timing;
+  std::atomic<bool> api_connected{false}, servo_ok{true};
 
  private:
   std::atomic<std::uint32_t> estops_{0};
-  mutable std::mutex loop_mutex_, readings_mutex_;
-  core::LoopOutput loop_;
-  hal::SlowReadings readings_;
 };
 
 }  // namespace robot_base::ipc

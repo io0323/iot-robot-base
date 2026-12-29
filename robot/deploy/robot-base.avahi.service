@@ -1,0 +1,10 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- /etc/avahi/services/robot-base.service に置く -->
+<service-group>
+  <name replace-wildcards="yes">%h</name>
+  <service>
+    <type>_robot-base._tcp</type>
+    <port>8080</port>
+  </service>
+</service-group>

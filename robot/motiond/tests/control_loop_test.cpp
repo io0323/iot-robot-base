@@ -3,56 +3,277 @@
 #include <gtest/gtest.h>
 
 #include "fake_hal.hpp"
+#include "robot_base/core/head_mover.hpp"
 
 namespace robot_base {
 namespace {
 
-TEST(ControlLoop, StartsInSafeStop) {
-  test::FakeHal hal;
-  core::ControlLoop loop(hal);
-  const auto output = loop.tick(0);
-  EXPECT_EQ(output.safety.state, core::Safety::SafeStop);
-  EXPECT_EQ(output.safety.reasons, core::Restarted);
-  EXPECT_FALSE(output.safety.allow.forward);
-  EXPECT_FALSE(output.safety.allow.backward);
-  EXPECT_FALSE(output.safety.allow.rotate);
-  EXPECT_EQ(output.safety.allow.limit_mps, 0.0);
-}
+using core::Mode;
+using core::RequestResult;
+using core::Safety;
+using test::milliseconds;
+using test::Rig;
+using Kind = core::SafetyRequest::Kind;
 
-TEST(ControlLoop, EstopIsAppliedInTheNextCycleAndStays) {
-  test::FakeHal hal;
-  core::ControlLoop loop(hal);
-  loop.tick(0);
-  for (const std::uint32_t requested : {1u, 1u, 3u}) {
-    const auto output = loop.tick(requested);
-    EXPECT_EQ(output.estops_applied, requested);
-    EXPECT_EQ(output.safety.state, core::Safety::EStop);
-    EXPECT_EQ(output.safety.reasons, core::Restarted | core::AppEstop);
+bool idle(const hal::MotorOutput& output) { return output.left == 0.0 && output.right == 0.0; }
+
+TEST(ControlLoop, StaysStoppedWithoutHeartbeatUntilTheSelfTestPasses) {
+  Rig rig;
+  while (!rig.out.self_test_passed) {
+    EXPECT_EQ(rig.hal.heartbeats, 0);
+    rig.tick();
+    EXPECT_EQ(rig.out.safety.state, Safety::SafeStop);
+    EXPECT_EQ(rig.out.safety.reasons, core::Restarted);
+    ASSERT_LT(rig.out.cycles, 100u);
+  }
+  EXPECT_GE(rig.out.cycles, 50u);  // 静止した1秒
+  for (const auto& output : rig.hal.outputs) {
+    EXPECT_TRUE(idle(output) && output.brake);
   }
 }
 
-TEST(ControlLoop, NeverDrivesMotorsNorHeartbeat) {
-  test::FakeHal hal;
-  // 条件がすべて安全側でも、P1 では動かさない
-  hal.inputs = {0, 0, false, false, false, false, true};
-  core::ControlLoop loop(hal);
-  for (std::uint32_t i = 0; i < 100; ++i) {
-    loop.tick(i / 50);
+TEST(ControlLoop, HeartbeatContinuesDuringStops) {
+  Rig rig;
+  rig.run(milliseconds(1200));
+  for (const std::uint32_t estops : {0u, 1u}) {
+    rig.in.estops_requested = estops;
+    const int before = rig.hal.heartbeats;
+    rig.run(milliseconds(200));
+    EXPECT_EQ(rig.hal.heartbeats, before + 10);
+    EXPECT_NE(rig.out.safety.state, Safety::Ok);
   }
-  ASSERT_EQ(hal.outputs.size(), 100u);
-  for (const auto& output : hal.outputs) {
-    EXPECT_EQ(output.left, 0.0);
-    EXPECT_EQ(output.right, 0.0);
-    EXPECT_TRUE(output.brake);
-  }
-  EXPECT_EQ(hal.heartbeats, 0);
 }
 
-TEST(ControlLoop, ReportsOutputFailure) {
-  test::FakeHal hal;
-  hal.write_ok = false;
-  core::ControlLoop loop(hal);
-  EXPECT_FALSE(loop.tick(0).output_ok);
+TEST(ControlLoop, DrivesOnlyAfterAcknowledgeAndWithAMatchingCommand) {
+  Rig rig;
+  rig.in.command.twist = {0.3, 0.0};
+  rig.in.command.mode = Mode::Manual;
+  rig.commanding = true;
+  rig.run(milliseconds(2000));
+  EXPECT_EQ(rig.left_m, 0.0);  // 確認していない
+  ASSERT_EQ(rig.request(Kind::Acknowledge, core::Restarted), RequestResult::Done);
+  rig.run(milliseconds(500));
+  EXPECT_EQ(rig.left_m, 0.0);  // 確認だけで、前から続くモードの指令を使わない
+  EXPECT_EQ(rig.out.safety.state, Safety::Ok);
+  rig.in.command.mode = Mode::Idle;
+  rig.run(milliseconds(1000));
+  EXPECT_EQ(rig.left_m, 0.0);
+  rig.in.command.mode = Mode::Manual;
+  rig.run(milliseconds(3000));
+  EXPECT_GT(rig.left_m, 0.3);
+}
+
+TEST(ControlLoop, ReachesTheTargetSpeedWithinTheTolerances) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  double fastest = 0.0;
+  for (int i = 0; i < 200; ++i) {
+    rig.tick();
+    fastest = std::max(fastest, rig.speed());
+    if (i > 100) {
+      EXPECT_NEAR(rig.speed(), 0.3, 0.3 * 0.05);
+    }
+  }
+  EXPECT_LE(fastest, 0.345);
+  EXPECT_NEAR(*rig.out.speed_mps, rig.speed(), 0.02);
+}
+
+TEST(ControlLoop, BrakesInTheSameCycleAsAnEstop) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  rig.run(milliseconds(1000));
+  ASSERT_FALSE(rig.hal.outputs.back().brake);
+  rig.in.estops_requested = 1;
+  rig.tick();
+  EXPECT_TRUE(rig.hal.outputs.back().brake);
+  EXPECT_EQ(rig.out.estops_applied, 1u);
+  EXPECT_EQ(rig.out.safety.state, Safety::EStop);
+  rig.run(milliseconds(10000));
+  EXPECT_TRUE(rig.hal.outputs.back().brake);
+}
+
+TEST(ControlLoop, EstopIsAcceptedDuringTheSelfTest) {
+  Rig rig;
+  rig.in.estops_requested = 1;
+  EXPECT_EQ(rig.tick().safety.reasons, core::Restarted | core::AppEstop);
+}
+
+TEST(ControlLoop, ExpiredCommandSlowsDownAndStaysStopped) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  rig.run(milliseconds(1000));
+  rig.commanding = false;
+  rig.run(milliseconds(1500));
+  EXPECT_EQ(rig.out.safety.reasons, core::CommLost);
+  EXPECT_FALSE(rig.hal.outputs.back().brake);
+  EXPECT_NEAR(rig.speed(), 0.0, 0.01);
+  // 指令が戻っただけでは動かない
+  rig.commanding = true;
+  const double before = rig.left_m;
+  rig.run(milliseconds(1000));
+  EXPECT_NEAR(rig.left_m, before, 0.002);
+}
+
+TEST(ControlLoop, JammedWheelStops) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  rig.run(milliseconds(1000));
+  rig.jammed = true;
+  rig.run(milliseconds(600));
+  EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+}
+
+TEST(ControlLoop, FiveOverrunsInARowAreAFault) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.overran = true;
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_EQ(rig.tick().safety.reasons, 0u);
+  }
+  rig.in.overran = false;
+  rig.tick();
+  rig.in.overran = true;
+  for (int i = 0; i < 4; ++i) {
+    EXPECT_EQ(rig.tick().safety.reasons, 0u);
+  }
+  EXPECT_EQ(rig.tick().safety.reasons, core::SensorFault);
+}
+
+TEST(ControlLoop, LongPauseIsAFault) {
+  Rig rig;
+  rig.start_manual();
+  rig.tick(milliseconds(120));
+  EXPECT_EQ(rig.out.safety.reasons, 0u);
+  rig.tick(milliseconds(121));
+  EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+}
+
+TEST(ControlLoop, FailedWriteStopsTheHeartbeatAndNeedsAcknowledge) {
+  Rig rig;
+  rig.start_manual();
+  const int before = rig.hal.heartbeats;
+  rig.hal.write_ok = false;
+  EXPECT_FALSE(rig.tick().output_ok);
+  rig.tick();
+  EXPECT_EQ(rig.hal.heartbeats, before);
+  rig.hal.write_ok = true;
+  rig.run(milliseconds(2000));
+  EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+  EXPECT_EQ(rig.request(Kind::Acknowledge, core::SensorFault), RequestResult::Done);
+}
+
+TEST(ControlLoop, StaleSensorsStop) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  rig.sensors_alive = false;
+  rig.run(milliseconds(120));
+  EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+}
+
+TEST(ControlLoop, TurningCommandDrivesTheWheelsInOppositeDirections) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.0, 1.0};
+  rig.run(milliseconds(1500));
+  EXPECT_NEAR(rig.left_mps, -0.075, 0.01);
+  EXPECT_NEAR(rig.right_mps, 0.075, 0.01);
+}
+
+TEST(ControlLoop, StopsBeforeAWallAndCanBackAway) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  const double wall_m = 1.0;
+  for (int i = 0; i < 700; ++i) {
+    rig.in.slow.front_left = {hal::Range::Kind::Measured, wall_m - rig.left_m};
+    rig.tick();
+  }
+  EXPECT_GE(wall_m - rig.left_m, 0.25);
+  EXPECT_EQ(rig.out.safety.reasons, 0u);
+  const double before = rig.left_m;
+  rig.in.command.twist = {-0.15, 0.0};
+  rig.run(milliseconds(1000));
+  EXPECT_LT(rig.left_m, before - 0.05);
+}
+
+TEST(ControlLoop, RequestsAreHandledOnce) {
+  Rig rig;
+  rig.start_manual();
+  EXPECT_EQ(rig.request(Kind::Release), RequestResult::InvalidState);
+  rig.in.estops_requested = 1;
+  rig.tick();
+  EXPECT_EQ(rig.request(Kind::Acknowledge, core::AppEstop), RequestResult::ReasonRemains);
+  EXPECT_EQ(rig.request(Kind::Release), RequestResult::Done);
+  EXPECT_EQ(rig.out.safety.state, Safety::Ok);
+  // 同じ番号の要求が残っていても、次の緊急停止は解除されない
+  rig.in.estops_requested = 2;
+  EXPECT_EQ(rig.tick().safety.state, Safety::EStop);
+  EXPECT_EQ(rig.tick().safety.state, Safety::EStop);
+}
+
+TEST(ControlLoop, ReleaseDecidedBeforeANewerEstopIsRefused) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.estops_requested = 1;
+  rig.tick();
+  rig.in.request = {rig.in.request.id + 1, Kind::Release, 0, 1};
+  rig.in.estops_requested = 2;
+  EXPECT_EQ(rig.tick().request_result, RequestResult::ReasonRemains);
+  EXPECT_EQ(rig.out.safety.state, Safety::EStop);
+}
+
+TEST(ControlLoop, BadConfigurationNeverStarts) {
+  Rig rig(0, "track_m");
+  rig.run(milliseconds(8000));
+  EXPECT_FALSE(rig.out.self_test_passed);
+  EXPECT_STREQ(rig.out.self_test_failure, "track_m");
+  EXPECT_EQ(rig.hal.heartbeats, 0);
+  EXPECT_EQ(rig.request(Kind::Acknowledge, core::Restarted | core::SensorFault),
+            RequestResult::ReasonRemains);
+}
+
+TEST(ControlLoop, RestoredEstopStartsInEstop) {
+  Rig rig(core::DrivePowerOff);
+  rig.run(milliseconds(2000));
+  EXPECT_EQ(rig.out.safety.reasons, core::Restarted | core::DrivePowerOff);
+  EXPECT_EQ(rig.request(Kind::Release), RequestResult::Done);
+  EXPECT_EQ(rig.out.safety.state, Safety::SafeStop);
+}
+
+TEST(ControlLoop, BrakesUntilTheWheelsStopWhenFinishing) {
+  Rig rig;
+  rig.start_manual();
+  rig.in.command.twist = {0.3, 0.0};
+  rig.run(milliseconds(1000));
+  const int before = rig.hal.heartbeats;
+  EXPECT_FALSE(rig.loop.brake_to_stop());
+  EXPECT_TRUE(rig.hal.outputs.back().brake);
+  EXPECT_EQ(rig.hal.heartbeats, before + 1);
+  bool stopped = false;
+  for (int i = 1; i < 10 && !stopped; ++i) {
+    // 位置が変わらなければ、止まったとみなす
+    *rig.hal.inputs.sampled_at += milliseconds(20);
+    stopped = rig.loop.brake_to_stop();
+  }
+  EXPECT_TRUE(stopped);
+  rig.hal.inputs.sampled_at.reset();
+  EXPECT_TRUE(rig.loop.brake_to_stop());
+}
+
+TEST(HeadMover, MovesAtTheGivenSpeedOnlyWhileAllowed) {
+  core::HeadMover head;
+  EXPECT_TRUE(head.step(40, 0, 100, false, 0.02));  // 最初は中央を書く
+  EXPECT_EQ(head.pan_deg(), 0.0);
+  EXPECT_FALSE(head.step(40, 0, 100, false, 0.02));
+  EXPECT_TRUE(head.step(40, -1, 100, true, 0.02));
+  EXPECT_DOUBLE_EQ(head.pan_deg(), 2.0);
+  EXPECT_DOUBLE_EQ(head.tilt_deg(), -1.0);
+  EXPECT_FALSE(head.step(2, -1, 100, true, 0.02));
 }
 
 }  // namespace

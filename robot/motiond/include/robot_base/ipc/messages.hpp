@@ -6,12 +6,13 @@
 #include <string_view>
 #include <variant>
 
+#include "robot_base/core/commands.hpp"
 #include "robot_base/core/safety.hpp"
 #include "robot_base/hal/slow_bus.hpp"
 
 namespace robot_base::ipc {
 
-enum class Mode { Boot, Idle, Manual, Patrol, Action };
+using core::Mode;
 enum class Source { Manual, Patrol, Action };
 
 // behavior → motiond
@@ -44,7 +45,7 @@ using SafetyMessage = std::variant<Estop, Release, Ack>;
 // motiond → behavior
 struct Telemetry {
   core::SafetyOutput safety;
-  std::optional<double> speed_mps;
+  std::optional<double> speed_mps, yaw_deg, pan_deg, tilt_deg;
   hal::SlowReadings readings;
 };
 
@@ -60,6 +61,10 @@ std::optional<SafetyMessage> parse_safety(std::string_view text);
 
 // 不正な内容でも、緊急停止のつもりで送られたものかを調べる
 bool looks_like_estop(std::string_view text);
+
+// 緊急停止の印の中身。E_STOP 以外の理由や、知らない理由があれば空
+std::string encode_mark(std::uint32_t reasons);
+std::optional<std::uint32_t> parse_mark(std::string_view text);
 
 std::string encode(const MotionMessage& message);
 std::string encode(const SafetyMessage& message);

@@ -1,18 +1,231 @@
 #include "robot_base/core/control_loop.hpp"
 
-namespace robot_base::core {
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
-LoopOutput ControlLoop::tick(std::uint32_t estops_requested) {
-  static_cast<void>(hal_.read());
-  if (estops_requested != output_.estops_applied) {
+#include "robot_base/core/constants.hpp"
+
+namespace robot_base::core {
+namespace {
+
+using Seconds = std::chrono::duration<double>;
+using std::chrono::milliseconds;
+
+constexpr milliseconds kPeriod{constants::control_loop::kPeriodMs};
+constexpr double kDegPerRad = 57.29577951308232;
+
+bool is_moving(Mode mode) {
+  return mode == Mode::Manual || mode == Mode::Patrol || mode == Mode::Action;
+}
+
+std::optional<double> distance(const hal::Range& range) {
+  switch (range.kind) {
+    case hal::Range::Kind::Measured:
+      return range.distance_m;
+    case hal::Range::Kind::OutOfRange:
+      return std::numeric_limits<double>::infinity();
+    case hal::Range::Kind::Fault:
+      break;
+  }
+  return std::nullopt;
+}
+
+}  // namespace
+
+ControlLoop::ControlLoop(hal::Hal& hal, const RobotConfig& config, const char* config_error,
+                         std::uint32_t restored)
+    : hal_(hal),
+      config_(config),
+      safety_(restored),
+      self_test_(config_error),
+      diff_drive_(config.track_m),
+      shaper_(config),
+      left_(config),
+      right_(config),
+      left_speed_(config),
+      right_speed_(config) {
+  output_.safety = safety_.stopped();
+}
+
+LoopOutput ControlLoop::tick(const LoopInputs& in) {
+  const hal::FastInputs fast = hal_.read();
+  // 止まっていた時間が長いとき、その分をまとめて加速しない
+  const double dt_s = last_tick_ ? std::clamp(Seconds(in.now - *last_tick_).count(), 0.0,
+                                              2.0 * Seconds(kPeriod).count())
+                                 : 0.0;
+  const bool in_time = timing_ok(in);
+  last_tick_ = in.now;
+
+  if (in.estops_requested != output_.estops_applied) {
     safety_.request_estop();
   }
-  output_.output_ok = hal_.write_motors(hal::MotorOutput{});
-  // 出力を止めた後に、反映済みとして知らせる
-  output_.estops_applied = estops_requested;
-  output_.safety = safety_.output();
+  handle_requests(in);
+
+  hal::MotorOutput motors;  // 初期値は短絡ブレーキ
+  if (self_test_.passed()) {
+    measure(fast, in);
+    SafetyInputs inputs = safety_inputs(fast, in);
+    inputs.timing_ok = in_time;
+    output_.safety = safety_.evaluate(inputs);
+    motors = drive(in, dt_s);
+  } else {
+    self_test_.update(fast, in.slow, in.now);
+    if (self_test_.failure() != nullptr) {
+      safety_.report_self_test_failure();
+    }
+    output_.safety = safety_.stopped();
+  }
+
+  output_.output_ok = write(motors);
+  // 監視回路への心拍は、ここでだけ反転する
+  if (output_.output_ok && self_test_.passed()) {
+    output_.output_ok = hal_.toggle_heartbeat();
+  }
+  output_.estops_applied = in.estops_requested;
+  output_.releasable = safety_.releasable();
+  output_.self_test_passed = self_test_.passed();
+  output_.self_test_failure = self_test_.failure();
   ++output_.cycles;
   return output_;
+}
+
+bool ControlLoop::timing_ok(const LoopInputs& in) {
+  overruns_ = in.overran ? overruns_ + 1 : 0;
+  const auto limit = constants::control_loop::kMaxConsecutiveOverruns;
+  overruns_ = std::min(overruns_, static_cast<int>(limit));
+  // 1周だけでも5周分より長く止まっていたら、監視回路が駆動を切っている。
+  // 黙って走り出さないように、同じ故障として扱う
+  const bool frozen = last_tick_ && in.now - *last_tick_ > kPeriod * (limit + 1);
+  return overruns_ < limit && !frozen;
+}
+
+void ControlLoop::handle_requests(const LoopInputs& in) {
+  const SafetyRequest& request = in.request;
+  if (request.id == output_.request_handled) {
+    return;
+  }
+  output_.request_handled = request.id;
+  if (request.kind == SafetyRequest::Kind::Acknowledge) {
+    output_.request_result =
+        safety_.acknowledge(request.reasons) ? RequestResult::Done : RequestResult::ReasonRemains;
+    return;
+  }
+  if (safety_.stopped().state != Safety::EStop) {
+    output_.request_result = RequestResult::InvalidState;
+  } else if (request.estops_seen != in.estops_requested || !safety_.release()) {
+    output_.request_result = RequestResult::ReasonRemains;
+  } else {
+    output_.request_result = RequestResult::Done;
+  }
+}
+
+void ControlLoop::measure(const hal::FastInputs& fast, const LoopInputs& in) {
+  if (fast.sampled_at) {
+    left_speed_.update(fast.encoder_left, *fast.sampled_at);
+    right_speed_.update(fast.encoder_right, *fast.sampled_at);
+  }
+  output_.speed_mps = (left_speed_.average_mps() + right_speed_.average_mps()) / 2.0;
+
+  const auto& imu_at = in.slow.imu_at;
+  if (imu_at && imu_at != last_imu_at_) {
+    if (!first_imu_at_) {
+      first_imu_at_ = imu_at;
+    }
+    const double elapsed_s = Seconds(*imu_at - *first_imu_at_).count();
+    for (std::size_t axis = 0; axis < integral_.size(); ++axis) {
+      integral_[axis] =
+          in.slow.imu.angle_integral_rad[axis] - self_test_.gyro_bias_rps()[axis] * elapsed_s;
+    }
+    if (last_imu_at_) {
+      tilt_.update(in.slow.imu.accel_mps2, integral_);
+    } else {
+      tilt_.reset(in.slow.imu.accel_mps2, integral_);
+    }
+    last_imu_at_ = imu_at;
+    output_.yaw_deg = std::remainder(integral_[2] * kDegPerRad, 360.0);
+  }
+  if (in.slow.battery_v && in.slow.battery_at) {
+    battery_.update(*in.slow.battery_v, *in.slow.battery_at);
+  }
+}
+
+SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopInputs& in) {
+  SafetyInputs inputs;
+  inputs.now = in.now;
+  inputs.manual = in.command.mode == Mode::Manual;
+  inputs.moving_mode = is_moving(in.command.mode);
+  inputs.drive_expires_at = in.command.expires_at;
+  inputs.behavior_beat_at = in.command.beat_at;
+  inputs.range_front_left_m = distance(in.slow.front_left);
+  inputs.range_front_right_m = distance(in.slow.front_right);
+  inputs.range_rear_m = distance(in.slow.rear);
+  inputs.cliff_fl = fast.cliff_fl;
+  inputs.cliff_fr = fast.cliff_fr;
+  inputs.cliff_rl = fast.cliff_rl;
+  inputs.cliff_rr = fast.cliff_rr;
+  inputs.tilt_deg = tilt_.tilt_deg();
+  inputs.tilt_measured_at = in.slow.imu_at;
+  inputs.battery_v = battery_.volts();
+  inputs.drive_power = fast.drive_power;
+  inputs.sensors_ok = broken_sensor(fast, in.slow, in.now) == nullptr;
+  inputs.api_connected = in.api_connected;
+  inputs.self_test_passed = true;
+  // 平均では止まったことに気づくのが遅れるため、最新の1周の速度で調べる
+  const bool left_stalled = left_stall_.update(written_.left, left_speed_.latest_mps(), in.now);
+  const bool right_stalled = right_stall_.update(written_.right, right_speed_.latest_mps(), in.now);
+  // 書き込みに失敗した後も、直っただけでは走り出さない
+  inputs.wheels_ok = !left_stalled && !right_stalled && output_.output_ok;
+  inputs.limit_mps = config_.forward_mps;
+  return inputs;
+}
+
+hal::MotorOutput ControlLoop::drive(const LoopInputs& in, double dt_s) {
+  const SafetyOutput& safety = output_.safety;
+  if (safety.state != Safety::Ok) {
+    blocked_ = true;
+  } else if (!is_moving(in.command.mode)) {
+    blocked_ = false;
+  }
+  if (safety.state == Safety::EStop || (safety.reasons & (Cliff | DrivePowerOff)) != 0) {
+    shaper_.reset();
+    left_.reset();
+    right_.reset();
+    return {};
+  }
+  const bool valid = in.command.expires_at && in.now < *in.command.expires_at;
+  const Twist target =
+      valid && !blocked_ && is_moving(in.command.mode) ? in.command.twist : Twist{};
+  const auto left_m = distance(in.slow.front_left);
+  const auto right_m = distance(in.slow.front_right);
+  const double front_m = std::min(left_m.value_or(0.0), right_m.value_or(0.0));
+  const WheelSpeeds wheels = diff_drive_.to_wheels(shaper_.update(target, safety, front_m, dt_s));
+  hal::MotorOutput motors;
+  motors.brake = false;
+  motors.left = left_.update(wheels.left_mps, left_speed_.average_mps(), dt_s);
+  motors.right = right_.update(wheels.right_mps, right_speed_.average_mps(), dt_s);
+  return motors;
+}
+
+bool ControlLoop::write(const hal::MotorOutput& output) {
+  written_ = output;
+  return hal_.write_motors(output);
+}
+
+bool ControlLoop::brake_to_stop() {
+  const hal::FastInputs fast = hal_.read();
+  if (fast.sampled_at) {
+    left_speed_.update(fast.encoder_left, *fast.sampled_at);
+    right_speed_.update(fast.encoder_right, *fast.sampled_at);
+  }
+  // 短絡ブレーキにはドライバーが有効である必要があるため、止まるまで心拍を続ける
+  if (write(hal::MotorOutput{}) && self_test_.passed()) {
+    static_cast<void>(hal_.toggle_heartbeat());
+  }
+  const auto still = [](const WheelSpeedMeter& meter) {
+    return std::abs(meter.average_mps()) < constants::safety::kStallSpeedMps;
+  };
+  return still(left_speed_) && still(right_speed_);
 }
 
 }  // namespace robot_base::core
