@@ -17,6 +17,7 @@ from robot_base_api.clients import ClientStore
 from robot_base_api.settings import Settings
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcPeer, IpcServer
+from robot_base_common.messages import Reply
 from websockets.asyncio.client import ClientConnection, connect
 
 TOKEN = "test-value"
@@ -50,6 +51,8 @@ class Backend:
         self.behavior_delay_s = 0.0
         # 操縦を始められない理由。なければ始める
         self.start_code: str | None = None
+        # store.* の要求への応答
+        self.store_reply = Reply()
         self._motiond = IpcServer(directory / "safety.sock", self._on_safety)
         self._behavior = IpcServer(directory / "control.sock", self._on_control)
 
@@ -63,6 +66,9 @@ class Backend:
                 if self.behavior_alive:
                     self._behavior.broadcast(self.state)
                 await asyncio.sleep(0.05)
+
+    def send_event(self, **event: Any) -> None:
+        self._behavior.broadcast({"type": "event", **event})
 
     def set_safety(self, safety: str, *reasons: str) -> None:
         self.safety |= {"safety": safety, "reasons": sorted(reasons)}
@@ -83,13 +89,26 @@ class Backend:
     async def _on_control(self, peer: IpcPeer, message: Message) -> None:
         self.to_behavior.append(message)
         await asyncio.sleep(self.behavior_delay_s)
-        if not self.behavior_alive or message["type"] in ("drive", "head"):
+        if not self.behavior_alive or message["type"] in (
+            "drive",
+            "head",
+            "controller.lost",
+        ):
+            return
+        if message["type"].startswith("store."):
+            reply = self.store_reply
+            ids = {key: message[key] for key in ("client_id", "request_id")}
+            details = {"message": reply.message, "path": reply.path, "body": reply.body}
+            found = {key: value for key, value in details.items() if value is not None}
+            ok = reply.code is None
+            peer.send({"type": "result", **ids, "ok": ok, "code": reply.code, **found})
             return
         code = self.start_code if message["type"] == "mode.start" else None
         if code is None:
             self.state["mode"] = "MANUAL" if message["type"] == "mode.start" else "IDLE"
         ids = {key: message[key] for key in ("client_id", "request_id")}
-        peer.send({"type": "result", **ids, "ok": code is None, "code": code})
+        reason = {"message": "drive[0] too fast"} if code == "ACTION_INVALID" else {}
+        peer.send({"type": "result", **ids, "ok": code is None, "code": code, **reason})
 
 
 class Clock:

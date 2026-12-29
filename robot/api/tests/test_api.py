@@ -299,7 +299,9 @@ async def test_only_a_normal_close_ends_manual(
         else:
             await connection.close(code)
         await asyncio.sleep(0.2)
-        assert [m["type"] for m in robot.backend.to_behavior] == ["mode.stop"] * stops
+        # 切れたことは必ず先に伝え、操縦を終える要求は、正常な切断のときだけ送る
+        expected = ["controller.lost"] + ["mode.stop"] * stops
+        assert [m["type"] for m in robot.backend.to_behavior] == expected
         # watcher は同じ端末なので、待たずに取り直せる
         await receive(watcher, "status", controller="none")
 
@@ -311,7 +313,8 @@ async def test_close_without_the_lease_does_not_stop_the_other(robot: Robot) -> 
         await asyncio.sleep(0.1)
     # 閉じた後の1件は、操縦していた接続の分
     await asyncio.sleep(0.1)
-    assert [message["type"] for message in robot.backend.to_behavior] == ["mode.stop"]
+    kinds = [message["type"] for message in robot.backend.to_behavior]
+    assert kinds == ["controller.lost", "mode.stop"]
 
 
 async def test_lease_is_kept_10_seconds_for_the_same_device(robot: Robot) -> None:

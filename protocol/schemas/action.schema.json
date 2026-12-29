@@ -90,7 +90,7 @@
               },
               "linear_mps": {
                 "type": "number",
-                "x-minimum": "-action.linear_max_mps",
+                "x-minimum": "-action.backward_max_mps",
                 "x-maximum": "action.linear_max_mps"
               },
               "angular_rps": {

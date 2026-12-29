@@ -9,3 +9,4 @@ clang-format==23.1.8
 clang-tidy==23.1.8
 gcovr==8.9
 segno==1.6.6
+pytest-cov==7.1.0

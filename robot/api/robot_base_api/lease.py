@@ -38,10 +38,13 @@ class ControlLease:
             self._connection = None
             self._lost_at = self._now()
 
-    def forget(self, client_id: str) -> None:
-        """登録を解除した端末のために、待たずに空ける。"""
-        if self._client_id == client_id:
-            self._client_id = self._connection = None
+    def forget(self, client_id: str) -> bool:
+        """登録を解除した端末のために、待たずに空ける。操縦している接続があったかを返す。"""
+        if self._client_id != client_id:
+            return False
+        controlling = self._connection is not None
+        self._client_id = self._connection = None
+        return controlling
 
     def holder(self, client_id: str, connection: object) -> Holder:
         """client_id の端末の connection から見た、操縦権の持ち主。"""

@@ -17,7 +17,8 @@
     "ws_close_message_too_big": 4413,
     "video_header_bytes": 16,
     "ws_close_idle": 4408,
-    "ws_close_too_many_clients": 4429
+    "ws_close_too_many_clients": 4429,
+    "http_max_body_bytes": 65536
   },
   "ipc": {
     "reconnect_interval_ms": 200,
@@ -27,6 +28,7 @@
     "peer_timeout_ms": 600,
     "estop_result_timeout_ms": 200,
     "behavior_result_timeout_ms": 1500,
+    "store_result_timeout_ms": 5000,
     "event_queue_max": 100
   },
   "drive": {
@@ -112,7 +114,9 @@
     "max_points_per_track": 200,
     "name_max_chars": 20,
     "linear_max_mps": 0.2,
+    "backward_max_mps": 0.15,
     "angular_max_rps": 1.0,
-    "interpolation_tolerance_deg": 0.001
+    "interpolation_tolerance_deg": 0.001,
+    "custom_max_count": 20
   }
 }

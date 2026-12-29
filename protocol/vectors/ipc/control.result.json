@@ -32,6 +32,70 @@
         "ok": true,
         "code": null
       }
+    },
+    {
+      "name": "不合格の場所と理由",
+      "message": {
+        "type": "result",
+        "client_id": "dev",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "code": "ACTION_INVALID",
+        "message": "head.pan[3] slope 180 deg/s exceeds 120",
+        "path": "tracks.head.pan[3]"
+      }
+    },
+    {
+      "name": "読み出した内容",
+      "message": {
+        "type": "result",
+        "client_id": "dev",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "code": null,
+        "body": {
+          "actions": [
+            {
+              "schema": 1,
+              "id": "nod",
+              "name": "うなずく",
+              "duration_ms": 1200,
+              "tracks": {
+                "head.tilt": [
+                  {
+                    "t": 0,
+                    "deg": 0
+                  },
+                  {
+                    "t": 300,
+                    "deg": -15
+                  },
+                  {
+                    "t": 600,
+                    "deg": 10
+                  },
+                  {
+                    "t": 1200,
+                    "deg": 0
+                  }
+                ],
+                "eyes": [
+                  {
+                    "t": 0,
+                    "pattern": "happy"
+                  }
+                ],
+                "sound": [
+                  {
+                    "t": 300,
+                    "clip": "beep_ok"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
     }
   ],
   "invalid": [
@@ -65,6 +129,18 @@
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "ok": false,
         "code": "NOPE"
+      }
+    },
+    {
+      "name": "bodyが配列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "result",
+        "client_id": "dev",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "code": null,
+        "body": []
       }
     }
   ]

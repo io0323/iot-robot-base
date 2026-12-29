@@ -1,0 +1,61 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "store.actions.delete",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "store.actions.delete",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "action_id": "wave"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "store.actions.delete",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "action_id": "wave",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "action_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.actions.delete",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "action_idが空",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.actions.delete",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "action_id": ""
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "action_id": "wave"
+      }
+    }
+  ]
+}

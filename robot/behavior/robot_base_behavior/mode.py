@@ -3,10 +3,11 @@
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import Protocol
 
 from robot_base_common.constants import Drive
-from robot_base_common.messages import ErrorCode, ModeName, Telemetry
+from robot_base_common.messages import ErrorCode, FinishCode, ModeName, Reply, Telemetry
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,16 @@ class Motion(Protocol):
     def send_head(self, pan_deg: float, tilt_deg: float) -> None: ...
 
 
+class Job(Protocol):
+    """自分で進んで終わる動作。終わったら IDLE に戻る。"""
+
+    async def run(self) -> FinishCode: ...
+
+    def interrupt(self, code: FinishCode) -> None: ...
+
+    def observe(self) -> None: ...
+
+
 class ModeManager:
     def __init__(self, motion: Motion) -> None:
         self._motion = motion
@@ -35,6 +46,8 @@ class ModeManager:
         self._lock = asyncio.Lock()
         # 終了の処理を始めたら、IDLE になるまで新しい指令を使わない
         self._ending = False
+        self._job: Job | None = None
+        self._job_ended = asyncio.Event()
 
     @property
     def mode(self) -> ModeName:
@@ -47,7 +60,7 @@ class ModeManager:
 
     async def start(self, mode: str) -> ErrorCode | None:
         async with self._lock:
-            # アクションは P3、巡回は P4 で足す
+            # アクションは start_action、巡回は P4 で足す
             if mode != "MANUAL" or self._mode != "IDLE":
                 return "INVALID_STATE"
             if not self._safe():
@@ -56,9 +69,46 @@ class ModeManager:
             self._change("MANUAL")
             return None
 
+    async def start_action(
+        self,
+        prepare: Callable[[], Awaitable[Job | Reply]],
+        spawn: Callable[[Coroutine[None, None, None]], object],
+        on_finish: Callable[[FinishCode], None],
+    ) -> Reply:
+        """始めたら、終わりを待たずに返す。on_finish は IDLE に戻った後に呼ぶ。"""
+        async with self._lock:
+            if self._mode != "IDLE":
+                return Reply("INVALID_STATE", f"the mode is {self._mode}")
+            if not self._safe():
+                return Reply("SAFETY_NOT_OK", "the robot is stopped")
+            job = await prepare()
+            if isinstance(job, Reply):
+                return job
+            # 定義を読んでいる間に、止まる理由ができたかもしれない
+            if not self._safe():
+                return Reply("SAFETY_NOT_OK", "the robot is stopped")
+            self._job = job
+            self._job_ended.clear()
+            self._change("ACTION")
+            spawn(self._run_job(job, on_finish))
+            return Reply()
+
+    async def _run_job(self, job: Job, on_finish: Callable[[FinishCode], None]) -> None:
+        # 想定外の例外は止めずに伝え、プロセスごと落とす。motiond が BEHAVIOR_LOST で止める
+        code = await job.run()
+        self._job = None
+        logger.info("mode.left", extra={"mode": self._mode, "why": code})
+        self._change("IDLE")
+        on_finish(code)
+        self._job_ended.set()
+
     async def stop(self) -> ErrorCode | None:
         """速度0を送り、止まるのを待ってから IDLE に戻る。"""
         async with self._lock:
+            if self._job is not None:
+                self._job.interrupt("cancelled")
+                await self._job_ended.wait()
+                return None
             if self._mode != "MANUAL":
                 return "INVALID_STATE"
             self._ending = True
@@ -85,11 +135,19 @@ class ModeManager:
 
     def check_safety(self) -> None:
         """安全状態が OK でないか、分からなければ、すぐに終える。"""
+        if self._job is not None:
+            self._job.observe()
         if not self._safe():
             self._leave("safety")
 
+    def controller_disconnected(self) -> None:
+        """操縦権を持つ接続が切れた。操縦は、motiond の COMM_LOST に任せる。"""
+        if self._job is not None:
+            self._job.interrupt("disconnected")
+
     async def controller_lost(self) -> None:
         """robot-api との接続が切れた。止めるのは motiond の COMM_LOST に任せる。"""
+        self.controller_disconnected()
         if self._mode != "MANUAL":
             return
         # ここで速度0を送ると、通信断が正常な終了に見えてしまう

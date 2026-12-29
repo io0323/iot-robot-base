@@ -5,9 +5,13 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
+from robot_base_behavior.action.service import ActionService
 from robot_base_behavior.control_server import ControlServer
+from robot_base_behavior.media import LogMedia
 from robot_base_behavior.mode import ModeManager
 from robot_base_behavior.motion_client import MotionClient
+from robot_base_behavior.settings import DriveLimits
+from robot_base_behavior.store import RobotStore
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcClient, IpcPeer, IpcServer
 from robot_base_common.messages import ModeName, Telemetry
@@ -18,6 +22,7 @@ TELEMETRY: Message = {
     "reasons": ["RESTARTED"],
     "allow": {"forward": False, "backward": False, "rotate": False, "limit_mps": 0.0},
     "speed_mps": None,
+    "yaw_deg": None,
     "pan_deg": None,
     "tilt_deg": None,
     "battery_v": 7.8,
@@ -235,7 +240,9 @@ async def test_control_requests_reach_motiond(directory: Path) -> None:
     motion = FakeMotion()
     modes = ModeManager(motion)
     motion_client = MotionClient(directory / "motion.sock")
-    server = ControlServer(directory / "control.sock", modes, motion_client)
+    store = RobotStore(directory / "robot.db")
+    actions = ActionService(store, motion_client, LogMedia(), DriveLimits(0.3, 0.15, 1.0))
+    server = ControlServer(directory / "control.sock", modes, motion_client, store, actions)
     client = IpcClient(directory / "control.sock", received.append)
     tasks = [
         asyncio.create_task(server.run(modes.finish_self_check)),
@@ -271,3 +278,4 @@ async def test_control_requests_reach_motiond(directory: Path) -> None:
     await asyncio.sleep(1.2)
     assert mode_of(modes) == "IDLE"
     await cancel(tasks[0])
+    store.close()

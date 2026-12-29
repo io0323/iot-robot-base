@@ -107,6 +107,69 @@
         },
         "future_field": 1
       }
+    },
+    {
+      "name": "走行の上限ちょうど",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": 0.2,
+              "angular_rps": 1.0
+            },
+            {
+              "t": 500,
+              "linear_mps": -0.15,
+              "angular_rps": -1.0
+            },
+            {
+              "t": 1200,
+              "linear_mps": 0,
+              "angular_rps": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "首の傾きの上限ちょうど",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.pan": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 50,
+              "deg": 6
+            },
+            {
+              "t": 1200,
+              "deg": -80
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "帯がない",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {}
+      }
     }
   ],
   "invalid": [
@@ -429,6 +492,198 @@
             {
               "t": 300,
               "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "後退の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": -0.16,
+              "angular_rps": 0
+            },
+            {
+              "t": 1200,
+              "linear_mps": 0,
+              "angular_rps": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "旋回の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": 0,
+              "angular_rps": 1.01
+            },
+            {
+              "t": 1200,
+              "linear_mps": 0,
+              "angular_rps": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "点のない帯",
+      "rejected_by": "schema",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.pan": []
+        }
+      }
+    },
+    {
+      "name": "首の傾きの上限超え",
+      "rejected_by": "rule",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.pan": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 50,
+              "deg": 6.01
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "時刻が増えない",
+      "rejected_by": "rule",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.pan": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 0,
+              "deg": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "時刻が戻る",
+      "rejected_by": "rule",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "eyes": [
+            {
+              "t": 100,
+              "pattern": "happy"
+            },
+            {
+              "t": 50,
+              "pattern": "normal"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "長さより後の点",
+      "rejected_by": "rule",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.pan": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 1250,
+              "deg": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "最後の走行が0でない",
+      "rejected_by": "rule",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": 0.1,
+              "angular_rps": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "最後の旋回が0でない",
+      "rejected_by": "rule",
+      "message": {
+        "schema": 1,
+        "id": "wave",
+        "name": "自作",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": 0,
+              "angular_rps": 0
+            },
+            {
+              "t": 100,
+              "linear_mps": 0,
+              "angular_rps": 0.1
             }
           ]
         }

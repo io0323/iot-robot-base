@@ -10,29 +10,28 @@ from robot_base_common.constants import Protocol
 from robot_base_common.messages import ErrorCode
 
 type Key = tuple[str, str]
-type Outcome = ErrorCode | None
 
 
 @dataclass
-class _Entry:
-    task: asyncio.Task[Outcome]
+class _Entry[T]:
+    task: asyncio.Task[T]
     created_at: float
 
 
-class IdempotencyStore:
+class IdempotencyStore[T = ErrorCode | None]:
     def __init__(self, now: Callable[[], float] = time.monotonic) -> None:
         self._now = now
-        self._entries: OrderedDict[Key, _Entry] = OrderedDict()
+        self._entries: OrderedDict[Key, _Entry[T]] = OrderedDict()
 
     def __len__(self) -> int:
         return len(self._entries)
 
-    async def run(self, key: Key, execute: Callable[[], Awaitable[Outcome]]) -> Outcome:
+    async def run(self, key: Key, execute: Callable[[], Awaitable[T]]) -> T:
         self._expire()
         entry = self._entries.get(key)
         if entry is None:
 
-            async def call() -> Outcome:
+            async def call() -> T:
                 return await execute()
 
             entry = _Entry(asyncio.create_task(call()), self._now())

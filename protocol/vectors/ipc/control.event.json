@@ -1,0 +1,82 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_api",
+  "type": "event",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "action.finished",
+        "code": "completed",
+        "detail": "nod"
+      }
+    },
+    {
+      "name": "codeとdetailがnull",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "action.finished",
+        "code": null,
+        "detail": null
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "action.finished",
+        "code": "completed",
+        "detail": "nod",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "detailがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "action.finished",
+        "code": "completed"
+      }
+    },
+    {
+      "name": "知らないkind",
+      "rejected_by": "schema",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "other",
+        "code": "completed",
+        "detail": "nod"
+      }
+    },
+    {
+      "name": "安全状態はmotiondが知らせる",
+      "rejected_by": "schema",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "safety.changed",
+        "code": "completed",
+        "detail": "nod"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "at_ms": 1798542000000,
+        "kind": "action.finished",
+        "code": "completed",
+        "detail": "nod"
+      }
+    }
+  ]
+}

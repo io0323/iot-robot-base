@@ -22,6 +22,7 @@ inline constexpr std::int64_t kWsCloseMessageTooBig = 4413;
 inline constexpr std::int64_t kVideoHeaderBytes = 16;
 inline constexpr std::int64_t kWsCloseIdle = 4408;
 inline constexpr std::int64_t kWsCloseTooManyClients = 4429;
+inline constexpr std::int64_t kHttpMaxBodyBytes = 65536;
 }  // namespace robot_base::core::constants::protocol
 
 namespace robot_base::core::constants::ipc {
@@ -32,6 +33,7 @@ inline constexpr std::int64_t kStateHz = 5;
 inline constexpr std::int64_t kPeerTimeoutMs = 600;
 inline constexpr std::int64_t kEstopResultTimeoutMs = 200;
 inline constexpr std::int64_t kBehaviorResultTimeoutMs = 1500;
+inline constexpr std::int64_t kStoreResultTimeoutMs = 5000;
 inline constexpr std::int64_t kEventQueueMax = 100;
 }  // namespace robot_base::core::constants::ipc
 
@@ -126,6 +128,8 @@ inline constexpr std::int64_t kTimeStepMs = 50;
 inline constexpr std::int64_t kMaxPointsPerTrack = 200;
 inline constexpr std::int64_t kNameMaxChars = 20;
 inline constexpr double kLinearMaxMps = 0.2;
+inline constexpr double kBackwardMaxMps = 0.15;
 inline constexpr double kAngularMaxRps = 1.0;
 inline constexpr double kInterpolationToleranceDeg = 0.001;
+inline constexpr std::int64_t kCustomMaxCount = 20;
 }  // namespace robot_base::core::constants::action

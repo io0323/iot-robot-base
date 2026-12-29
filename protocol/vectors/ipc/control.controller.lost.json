@@ -1,0 +1,42 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "controller.lost",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "controller.lost",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "controller.lost",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "client_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "controller.lost",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    }
+  ]
+}

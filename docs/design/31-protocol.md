@@ -63,6 +63,8 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 `safety.changed`の`code`は新しい安全状態、`detail`は理由をコンマでつないだ文字列です。
 
+`action.finished`の`code`は`completed`、`cancelled`、`disconnected`、`safety_stop`、`blocked`のどれか、`detail`はアクションの`id`です。
+
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
 
 ## エラーコード
@@ -105,9 +107,11 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `DELETE /v1/runs` | - | 消した件数。巡回中は409 |
 | `GET /v1/photos/{id}` | `Range`に対応 | JPEG |
 | `GET /v1/actions` | - | 定義の一覧 |
-| `PUT /v1/actions/{id}` | アクション定義 | 保存した定義 |
+| `PUT /v1/actions/{id}` | アクション定義。パスと本文の`id`が違えば422 | 保存した定義。自作が20件を超える追加、警告に使用中の定義への走行の追加は409 |
 | `DELETE /v1/actions/{id}` | - | 204。地点の警告に使用中なら409 |
 | `DELETE /v1/clients/self` | - | 204。ペアリングを解除 |
+
+本文は65,536バイトまでです。超えたら、読み切る前に`INVALID_REQUEST`で断ります。
 
 `PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。
 
@@ -154,7 +158,9 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 ### control.sockとvideo.sock（behaviorが待ち受け）
 
 - `control.sock`は、WebSocketの要求に`client_id`と`recv_mono_ns`を付けて渡します。ルート、履歴、アクションの読み書きは`store.*`の要求で行います。
-- behaviorは、要求の結果を`result`（`client_id`、`request_id`、`ok`、`code`）、状態を5 Hzの`state`（`mode`、`speed_mps`、`pan_deg`、`tilt_deg`、`battery_v`、`patrol`）で返します。`safety`は含めません。
+- アクションの要求は、`store.actions.list`、`store.actions.put`（`definition`）、`store.actions.delete`（`action_id`）です。robot-apiは結果を最長5秒待ちます。
+- `controller.lost`（`client_id`、`recv_mono_ns`）は、操縦権を持つ接続が切れたことの知らせです。応答はありません。
+- behaviorは、要求の結果を`result`（`client_id`、`request_id`、`ok`、`code`。必要なときだけ`message`、`path`、`body`）、出来事を`event`（WebSocketと同じ項目。`v`はない）、状態を5 Hzの`state`（`mode`、`speed_mps`、`pan_deg`、`tilt_deg`、`battery_v`、`patrol`）で返します。`safety`は含めません。
 - `video.sock`は、WebSocketと同じ16バイトの見出しを使います。robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。
 
 ## 二重実行の防止
