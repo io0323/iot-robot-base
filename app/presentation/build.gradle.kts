@@ -25,7 +25,13 @@ kotlin {
             libs.versions.android.minSdk
                 .get()
                 .toInt()
+        // 文字列リソースを、アプリに含めるため
+        androidResources {
+            enable = true
+        }
     }
+    // 端末やエミュレーターなしで画面を試験するための対象。配るものには含まない
+    jvm()
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
             baseName = "RobotBasePresentation"
@@ -41,6 +47,18 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.resources)
+        }
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.compose.ui.test)
+            implementation(compose.desktop.currentOs)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.io.iot.robot.base.presentation.resources"
+    generateResClass = always
 }

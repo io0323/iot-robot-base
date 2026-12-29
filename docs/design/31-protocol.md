@@ -49,9 +49,15 @@
 | `mode` | `BOOT`、`IDLE`、`MANUAL`、`PATROL`、`ACTION`、`UNKNOWN`（behaviorが応答しない） |
 | `safety` | `OK`、`SAFE_STOP`、`E_STOP`、`UNKNOWN`（motiondが応答しない） |
 | `battery_level` | `normal`、`low`（7.0 V未満）、`critical`（6.8 V未満）、`unknown`（分からない） |
-| `controller` | `self`、`other`、`none` |
+| `controller` | `self`（この接続が持つ）、`other`（ほかの接続が持つ）、`none`（誰も持たない） |
 | `patrol` | 巡回中だけ。`run_id`、`phase`（`outbound`、`returning`）、`index`、`total`、`waypoint_name` |
 | `event.kind` | `patrol.visit`、`patrol.finished`、`action.finished`、`safety.changed` |
+
+`controller`は、同じ状態でも接続ごとに値が違います。
+
+- 操縦権を持つ接続が生きている間は、同じ端末の別の接続にも`other`を返します。
+- 操縦権を持つ接続が切れてから10秒の間は、同じ端末には`none`、ほかの端末には`other`を返します。取り直せるのが同じ端末だけだからです。
+- `none`は「取れる」という意味です。取り直すまで、操縦権の必要な要求は`NOT_CONTROLLER`になります。
 
 behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt_deg`は`null`です。0にすると「止まっている」と誤って読めるためです。
 

@@ -23,7 +23,7 @@ endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-qr android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-qr app-e2e android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -65,7 +65,8 @@ cov-cpp: setup
 	$(GCOVR) --filter '$(MOTIOND)/src/core/safety_supervisor.cpp' --fail-under-branch 100
 
 test-kotlin:
-	$(GRADLE) :domain:testAndroidHostTest :data:testAndroidHostTest
+	$(GRADLE) :domain:testAndroidHostTest :data:testAndroidHostTest :domain:jvmTest :data:jvmTest \
+		:presentation:jvmTest :domain:koverVerify
 
 lint: lint-python lint-cpp lint-kotlin deps-check
 
@@ -107,6 +108,15 @@ sim-smoke: setup sim-build
 sim-faults: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/fault_tests.py $(FAULTS)
 
+# アプリの通信の部品で、シミュレーターのロボットを操縦する。端末もエミュレーターも使わない
+app-e2e: sim-build
+	$(COMPOSE) down --volumes
+	$(COMPOSE) up --detach
+	status=0; (export ROBOT_BASE_PAIRING_SECRET_FILE=$(CURDIR)/simulator/.pairing.secret; \
+		$(GRADLE) :data:jvmTest -Pe2e) || status=$$?; \
+		if [ $$status -ne 0 ]; then mkdir -p $(CURDIR)/simulator/build; $(COMPOSE) logs --no-color > $(CURDIR)/simulator/build/app-e2e.log; fi; \
+		$(COMPOSE) down --volumes; exit $$status
+
 # スマホで読み取る QR コードを端末に出す。HOST は、スマホから見た開発機の名前か IP アドレス
 sim-qr: setup simulator/.pairing.secret
 	@PYTHONPATH=$(PACKAGES) $(PY) tools/pairing_qr.py --secret-file simulator/.pairing.secret $(if $(HOST),--host $(HOST))
@@ -115,7 +125,7 @@ android-app:
 	$(GRADLE) :androidApp:assembleDebug
 
 ios-framework:
-	$(GRADLE) :presentation:linkDebugFrameworkIosSimulatorArm64
+	$(GRADLE) :data:compileKotlinIosSimulatorArm64 :presentation:linkDebugFrameworkIosSimulatorArm64
 	test -d $(IOS_FRAMEWORK)
 
 ios-app:

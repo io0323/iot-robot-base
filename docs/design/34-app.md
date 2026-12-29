@@ -26,6 +26,8 @@ data class RobotStatus(
     val allow: Allow,
     val batteryLevel: BatteryLevel,
     val batteryVolts: Double?,                // 分からなければ null。「—」と表示する
+    val headPanDeg: Double?,                  // 首の操作を、今の角度から始めるため
+    val headTiltDeg: Double?,
     val controller: Controller,
     val patrol: PatrolProgress?,
     val maxLinearMps: Double,
@@ -58,6 +60,20 @@ interface RobotGateway {
 - 映像だけが切れた場合は、映像だけを張り直します。
 - 再接続したら、状態を受け取るまで前の値を灰色で表示し、操作を無効にします。
 - 再接続後に操縦を自動で再開しません。操縦者がもう一度「操縦を始める」を押します。
+
+## 操縦権を取る順番
+
+| 操作 | 送る順番 |
+| --- | --- |
+| 「操縦を始める」 | `control.acquire` → `mode.start` |
+| 「確認しました」 | `control.acquire` → `safety.ack` |
+| 「解除する」 | `control.acquire` → `safety.release` |
+| 緊急停止 | `safety.estop`だけ。操縦権を取らずに、すぐ送る |
+
+- `status`の`controller`が`self`なら、`control.acquire`は送りません。
+- `control.acquire`の成功の応答を待ってから、本来の要求を送ります。
+- `CONTROL_BUSY`なら「ほかの端末が操縦中です」と表示し、本来の要求は送りません。
+- 自動では取りません。接続したとき、つなぎ直したとき、状態が変わったときには送らず、必ず人の操作をきっかけにします。
 
 ## 操縦の送信
 
@@ -96,12 +112,16 @@ class DriveSessionUseCase(private val gateway: RobotGateway) {
 | 履歴 | 巡回の一覧、取り込み中の件数 | 「まだ巡回の記録がありません」 |
 | 設定 | 速度の上限、保存容量、版 | - |
 
+Androidでは、背面に回ったことを`onPause`で受けて操縦を終えます。`onStop`は、次の画面が落ち着くまで数秒遅れることがあるためです。
+
 各画面は`UiState`を1つ持ち、操作は`Intent`で受けます。1回だけ出す案内は、状態の中に「未表示の案内」として持ち、表示したら消します。
 
 ### 緊急停止ボタン
 
 - 画面の右上に、直径64 dp以上の赤い丸で常に表示します。文字は「停止」です。
 - 接続中は必ず押せます。操縦権がなくても、ほかの処理の途中でも無効にしません。
+- 指を離したときではなく、触れた時点で送ります。押した後に指がずれても、送信は取り消しません。
+- 送信の状況（「届いていません」など）は、停止理由の案内に重ねず、場所を取って表示します。
 - E\_STOP中は、同じ位置を「解除」に変えません。押し間違いを防ぐため、解除は中央の案内から行います。
 
 ## 停止理由の文言

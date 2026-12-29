@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ミマワリ</string>
+    <string name="scan_start">カメラで読み取る</string>
+    <string name="scan_preview">QRコードを写してください</string>
+    <string name="scan_denied">カメラの許可がないため、読み取れません。設定画面で「カメラ」を許可してください</string>
+    <string name="scan_failed">カメラを使えません</string>
+    <string name="open_settings">設定画面を開く</string>
 </resources>

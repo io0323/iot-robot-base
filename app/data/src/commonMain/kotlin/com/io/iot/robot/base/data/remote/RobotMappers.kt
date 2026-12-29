@@ -9,11 +9,13 @@ import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.PatrolPhase
 import com.io.iot.robot.base.domain.robot.PatrolProgress
 import com.io.iot.robot.base.domain.robot.RobotConstants
+import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.RobotEvent
 import com.io.iot.robot.base.domain.robot.RobotRequest
 import com.io.iot.robot.base.domain.robot.RobotStatus
 import com.io.iot.robot.base.domain.robot.SafetyState
 import com.io.iot.robot.base.domain.robot.StopReason
+import com.io.iot.robot.base.domain.robot.robotFailure
 
 private const val VERSION = RobotConstants.Protocol.VERSION
 
@@ -30,6 +32,8 @@ internal fun StatusDto.toDomain() =
         allow = Allow(allow.forward, allow.backward, allow.rotate, allow.limitMps),
         batteryLevel = parse(batteryLevel.uppercase(), BatteryLevel.UNKNOWN),
         batteryVolts = batteryV,
+        headPanDeg = panDeg,
+        headTiltDeg = tiltDeg,
         // 知らない値を「自分が操縦中」とみなさない
         controller = parse(controller.uppercase(), Controller.OTHER),
         patrol = patrol?.toDomain(),
@@ -46,6 +50,11 @@ private fun PatrolDto.toDomain() =
     )
 
 internal fun EventDto.toDomain() = RobotEvent(atMs = atMs, kind = kind, code = code, detail = detail)
+
+internal fun ErrorDto.toRobotError(): RobotError = parse(code, RobotError.UNKNOWN)
+
+internal fun AckDto.toResult(): Result<Unit> =
+    if (ok) Result.success(Unit) else robotFailure(error?.toRobotError() ?: RobotError.UNKNOWN)
 
 internal fun DriveCommand.toDto(seq: Long) =
     DriveDto(

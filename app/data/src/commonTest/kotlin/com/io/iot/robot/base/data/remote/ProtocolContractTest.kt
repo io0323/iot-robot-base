@@ -80,6 +80,8 @@ class ProtocolContractTest {
     fun httpBodiesKeepTheirMeaning() {
         checkRoundTrip("http/info.response", InfoDto.serializer())
         checkRoundTrip("http/error", ErrorDto.serializer())
+        checkRoundTrip("http/pair.request", PairRequestDto.serializer())
+        checkRoundTrip("http/pair.response", PairResponseDto.serializer())
     }
 
     @Test

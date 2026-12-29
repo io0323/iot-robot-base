@@ -151,7 +151,7 @@ class ControlSession:
         seq = 0
         while True:
             seq += 1
-            controller = self._lease.holder(self)
+            controller = self._lease.holder(self._client_id, self)
             status = {**self._gateway.status(), "controller": controller}
             self._outbox.put_status({"type": "status", "seq": seq, **status})
             await asyncio.sleep(1 / Protocol.STATUS_HZ)

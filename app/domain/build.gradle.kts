@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.kover)
 }
 
 kotlin {
@@ -25,6 +26,8 @@ kotlin {
                 .toInt()
         withHostTest {}
     }
+    // 端末やエミュレーターなしで試験するための対象。配るものには含まない
+    jvm()
     iosArm64()
     iosSimulatorArm64()
 
@@ -34,6 +37,17 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+        }
+    }
+}
+
+kover {
+    reports {
+        verify {
+            rule {
+                minBound(85)
+            }
         }
     }
 }

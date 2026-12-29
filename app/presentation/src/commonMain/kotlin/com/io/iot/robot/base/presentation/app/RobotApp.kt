@@ -1,0 +1,107 @@
+package com.io.iot.robot.base.presentation.app
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import com.io.iot.robot.base.domain.robot.SafetyState
+import com.io.iot.robot.base.presentation.common.DeviceEffects
+import com.io.iot.robot.base.presentation.common.EmergencyStopButton
+import com.io.iot.robot.base.presentation.common.EmergencyStopNotice
+import com.io.iot.robot.base.presentation.common.PairingInputs
+import com.io.iot.robot.base.presentation.connect.ConnectScreen
+import com.io.iot.robot.base.presentation.drive.DriveScreen
+import com.io.iot.robot.base.presentation.pairing.PairingScreen
+import com.io.iot.robot.base.presentation.settings.SettingsScreen
+
+private val LightColors = lightColorScheme(primary = Color(0xFF00695C))
+private val DarkColors = darkColorScheme(primary = Color(0xFF80CBC4), onPrimary = Color(0xFF00332E))
+
+@Composable
+fun RobotApp(
+    viewModel: AppViewModel,
+    effects: DeviceEffects,
+    inputs: PairingInputs,
+) {
+    val app by viewModel.state.collectAsState()
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors) {
+        Surface(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                val stop by viewModel.emergencyStop.state.collectAsState()
+                Column(Modifier.fillMaxSize()) {
+                    if (app.robot != null) {
+                        EmergencyStopNotice(stop)
+                    }
+                    Box(Modifier.weight(1f)) { CurrentScreen(app.screen, viewModel, effects, inputs) }
+                }
+                if (app.robot != null) {
+                    // 最後に描き、どの画面でも、どの案内よりも上に置く
+                    EmergencyStopButton(viewModel::stopNow, Modifier.align(Alignment.TopEnd))
+                }
+            }
+        }
+    }
+    Effects(app, viewModel, effects)
+}
+
+@Composable
+private fun CurrentScreen(
+    screen: Screen,
+    viewModel: AppViewModel,
+    effects: DeviceEffects,
+    inputs: PairingInputs,
+) {
+    when (screen) {
+        Screen.CONNECT -> {
+            val state by viewModel.connect.state.collectAsState()
+            ConnectScreen(state, viewModel.connect, effects, { viewModel.openPairing() }, viewModel::openSettings)
+        }
+
+        Screen.PAIRING -> {
+            val state by viewModel.pairing.state.collectAsState()
+            PairingScreen(state, viewModel.pairing, inputs, viewModel::back)
+        }
+
+        Screen.DRIVE -> {
+            val state by viewModel.drive.state.collectAsState()
+            DriveScreen(state, viewModel.drive::handle, viewModel::back, viewModel::openSettings)
+        }
+
+        Screen.SETTINGS -> {
+            val state by viewModel.settings.state.collectAsState()
+            SettingsScreen(state, viewModel.settings, viewModel.version, viewModel::back)
+        }
+    }
+}
+
+@Composable
+private fun Effects(
+    app: AppUiState,
+    viewModel: AppViewModel,
+    effects: DeviceEffects,
+) {
+    val driving = app.screen == Screen.DRIVE
+    LaunchedEffect(driving) {
+        effects.setLandscape(driving)
+        effects.setKeepScreenOn(driving)
+    }
+    val drive by viewModel.drive.state.collectAsState()
+    val safety = drive.status?.safety
+    LaunchedEffect(safety) {
+        if (safety == SafetyState.SAFE_STOP || safety == SafetyState.E_STOP) {
+            effects.vibrate()
+        }
+    }
+}
