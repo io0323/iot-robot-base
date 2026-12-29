@@ -90,7 +90,7 @@ TEST(Vectors, Motion) {
 }
 
 TEST(Vectors, Safety) {
-  for (const char* name : {"safety.estop", "safety.release", "safety.ack"}) {
+  for (const char* name : {"safety.beat", "safety.estop", "safety.release", "safety.ack"}) {
     ASSERT_EQ(files(name).size(), 1u);
     check_incoming(files(name).front(), parse_safety);
   }

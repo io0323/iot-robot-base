@@ -185,6 +185,7 @@ P2では0.3 m/sで走行中に起こし、記録した時刻から測ります�
 | F-09 | S-09 | `range.fault`、`wheel.jam`、`battery.set 6.7` | それぞれ200 ms、600 ms、1.2秒以内に減速を始める。減速の開始から350 ms以内に停止 |
 | F-10 | S-06、S-07、S-08 | `E_STOP`中に`proc.kill motiond`。`power.restore`の後でも行う | 再起動後も`E_STOP`。確認だけでは動けず、解除と確認の後に動ける。印を壊した場合も`E_STOP` |
 | F-11 | S-05、S-06 | motiondの再起動後に`proc.kill behavior` | behaviorが戻っても`RESTARTED`が残り、操縦者の確認まで動けない |
+| F-12 | S-07 | ACTIONとPATROLで`proc.stop api` | 540 ms以内に減速を始め、理由は`API_LOST`。`make sim-actions`と`make sim-patrol`で確かめる |
 
 どの試験でも、停止後に人の確認なしで動き出したら不合格です。
 

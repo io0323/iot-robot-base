@@ -67,6 +67,8 @@ inline constexpr std::int64_t kPeriodMs = 20;
 inline constexpr std::int64_t kMaxConsecutiveOverruns = 5;
 inline constexpr std::int64_t kBehaviorBeatIntervalMs = 100;
 inline constexpr std::int64_t kBehaviorBeatTimeoutMs = 300;
+inline constexpr std::int64_t kApiBeatIntervalMs = 100;
+inline constexpr std::int64_t kApiBeatTimeoutMs = 500;
 }  // namespace robot_base::core::constants::control_loop
 
 namespace robot_base::core::constants::safety {
@@ -134,4 +136,5 @@ inline constexpr double kBackwardMaxMps = 0.15;
 inline constexpr double kAngularMaxRps = 1.0;
 inline constexpr double kInterpolationToleranceDeg = 0.001;
 inline constexpr std::int64_t kCustomMaxCount = 20;
+inline constexpr std::int64_t kControllerSilentMs = 2000;
 }  // namespace robot_base::core::constants::action

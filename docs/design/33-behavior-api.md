@@ -171,7 +171,7 @@ t_ms,deg
 | --- | --- |
 | 最後まで再生し、首を戻し終えた | `completed` |
 | `mode.stop`、操縦権の返却 | `cancelled` |
-| 操縦権を持つ接続が切れた、robot-apiとの接続が切れた | `disconnected` |
+| 操縦権を持つ接続が切れた、または2秒黙った。robot-apiとの接続が切れた | `disconnected` |
 | 安全状態が`OK`でなくなった、分からなくなった | `safety_stop` |
 | 走行したい向きが`allow`で許可されていない。または`limit_mps`が定義の速度より低い | `blocked` |
 
@@ -194,9 +194,11 @@ t_ms,deg
 - QRコードの中身は`robot-base://pair?id=<機体ID>&host=<ホスト名>&port=8080&s=<秘密の値>`です。URLに見えますが、読み取りにだけ使い、通信には載せません。
 - 操縦権を持つ端末がMANUAL中に正常に切断した（1000）ときだけ、behaviorへ`mode.stop`を渡します。それ以外の切断では指令が途絶え、motiondが`COMM_LOST`で止めます。通信断を「操縦の終了」と取り違えないためです。
 - 操縦権を持つ接続が切れたら、切れ方によらず、behaviorへ`controller.lost`を渡します。どう扱うかは、モードを知っているbehaviorが決めます。MANUALでは何もせず、ACTIONは中断し、PATROLは続けます。登録の解除で切った場合も同じです。
+- 操縦権を持つ接続から2秒何も届かなければ、切る前でも`controller.lost`を渡します。ACTIONは中断し、MANUALとPATROLには影響しません。接続は、今までどおり5秒で切ります。
 - 同じ端末の新しい接続が操縦権を引き継いだ後は、古い接続が切れても`controller.lost`を渡しません。
 - 操縦権は端末ごとに持ちます。切断から10秒の間は、同じ端末だけが取り直せます。同じ端末の新しい接続が`control.acquire`を送ったら、新しい接続へ移します。
 - MANUALかACTIONの間に`control.release`を受けたら、先に`mode.stop`を行います。
 - トークンは、robot-apiだけが使う`clients.db`に保存します。
+- 緊急停止と同じ接続とループから、motiondへ100 msごとに心拍を送ります。ループが固まったら心拍も止まり、motiondが`API_LOST`で止めます。
 - 緊急停止は`safety.sock`へ直接渡し、200 ms以内に結果がなければ`BACKEND_UNAVAILABLE`を返します。
 - motiondとの接続が切れたら`safety`を`UNKNOWN`にし、再接続を200 msごとに試みます。

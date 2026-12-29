@@ -69,6 +69,10 @@ internal val StopReason.text: StopText
                 )
             }
 
+            StopReason.API_LOST -> {
+                StopText(Res.string.reason_api_lost_title, Res.string.reason_api_lost_guide, StopAction.ACKNOWLEDGE)
+            }
+
             StopReason.UNKNOWN -> {
                 StopText(Res.string.reason_unknown_title, Res.string.reason_unknown_guide, StopAction.NONE)
             }

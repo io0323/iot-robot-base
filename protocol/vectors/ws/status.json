@@ -140,6 +140,33 @@
         "patrol": null,
         "max_linear_mps": 0.3
       }
+    },
+    {
+      "name": "robot-apiの心拍が途絶えた",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "API_LOST"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
     }
   ],
   "invalid": [

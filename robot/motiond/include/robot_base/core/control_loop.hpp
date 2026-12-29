@@ -22,6 +22,7 @@ struct LoopInputs {
   hal::SlowReadings slow;
   // 1つ前の周が、周期までに終わらなかった
   bool overran{true};
+  std::optional<Clock::time_point> api_beat_at;
 };
 
 enum class RequestResult { Done, InvalidState, ReasonRemains };

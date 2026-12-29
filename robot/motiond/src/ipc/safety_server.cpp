@@ -132,6 +132,10 @@ void SafetyServer::on_message(ConnectionId connection, std::string_view body) {
     }
     return;
   }
+  if (std::holds_alternative<ApiBeat>(*message)) {
+    shared_.api_beat_at.set(core::Clock::now());
+    return;
+  }
   if (const auto* estop = std::get_if<Estop>(&*message)) {
     stopping_.push_back({connection, estop->request_id, shared_.request_estop()});
     return;

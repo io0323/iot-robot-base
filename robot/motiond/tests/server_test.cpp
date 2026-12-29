@@ -235,6 +235,20 @@ TEST_F(Servers, ReportsWhetherTheApiIsConnected) {
   EXPECT_FALSE(shared.api_connected);
 }
 
+TEST_F(Servers, PassesTheApiBeatToTheLoop) {
+  test::Client client(dir.path + "/safety.sock");
+  communicate();
+  EXPECT_FALSE(shared.api_beat_at.get());
+  const auto before = Clock::now();
+  client.send(R"({"type":"beat"})");
+  communicate();
+  ASSERT_TRUE(shared.api_beat_at.get());
+  EXPECT_GE(*shared.api_beat_at.get(), before);
+  core::LoopInputs inputs;
+  shared.fill(inputs);
+  EXPECT_EQ(inputs.api_beat_at, shared.api_beat_at.get());
+}
+
 std::string velocity(const std::string& source, double linear, double angular,
                      Clock::time_point expires) {
   return nlohmann::json{

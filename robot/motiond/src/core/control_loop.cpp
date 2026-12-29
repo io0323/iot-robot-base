@@ -179,6 +179,8 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   const char* broken = broken_sensor(fast, in.slow, in.now);
   inputs.sensors_ok = broken == nullptr;
   inputs.api_connected = in.api_connected;
+  inputs.api_beat_at = in.api_beat_at;
+  inputs.autonomous = in.command.mode == Mode::Patrol || in.command.mode == Mode::Action;
   inputs.self_test_passed = true;
   // 平均では止まったことに気づくのが遅れるため、最新の1周の速度で調べる
   const bool left_stalled = left_stall_.update(written_.left, left_speed_.latest_mps(), in.now);

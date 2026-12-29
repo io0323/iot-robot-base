@@ -47,6 +47,7 @@ enum Reason : std::uint32_t {
   Restarted     = 1u << 6,
   AppEstop      = 1u << 7,
   DrivePowerOff = 1u << 8,
+  ApiLost       = 1u << 9,
 };
 
 struct Allow { bool forward{false}, backward{false}, rotate{false}; double limit_mps{0.0}; };
@@ -59,6 +60,8 @@ struct SafetyInputs {
   bool cliff_fl{true}, cliff_fr{true}, cliff_rl{true}, cliff_rr{true};
   double tilt_deg{0}, battery_v{0};
   bool drive_power{false}, sensors_ok{false};
+  bool autonomous{false}, api_connected{false};  // ACTION か PATROL、safety.sock の接続
+  std::optional<Clock::time_point> api_beat_at;
 };
 
 struct SafetyOutput { Safety state; std::uint32_t reasons; Allow allow; };
@@ -90,6 +93,12 @@ class SafetySupervisor {
 | `Restarted` | motiondの起動時 | 自己診断に合格している |
 | `AppEstop` | 緊急停止を受けた | 解除操作 |
 | `DrivePowerOff` | 駆動電源の検知が2周続けてLow | Highが500 ms続いた後の解除操作 |
+| `ApiLost` | ACTIONかPATROLの間に、robot-apiの心拍が500 ms来ない。または`safety.sock`の接続が切れた | 心拍が1秒続いている |
+
+`ApiLost`は、アプリからの緊急停止が届かないまま動き続けないためのものです。
+
+- 接続が切れたときは、500 msを待ちません。待つ間にbehaviorが再生を中断して`IDLE`になり、止まった理由が残らなくなるためです。
+- `MANUAL`は、指令の途絶えを`CommLost`で見ます。`IDLE`では付けません。robot-apiの起動が遅いだけで、確認が必要な状態にしないためです。
 
 ### 確認と解除
 

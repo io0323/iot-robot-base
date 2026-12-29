@@ -211,6 +211,8 @@
     <string name="reason_app_estop_guide">安全を確認してから解除してください</string>
     <string name="reason_drive_power_off_title">非常停止ボタンが押されています</string>
     <string name="reason_drive_power_off_guide">安全を確認し、ボタンを戻してから解除してください</string>
+    <string name="reason_api_lost_title">本体の受付が止まったため、動きを止めました</string>
+    <string name="reason_api_lost_guide">その間は緊急停止が届きません。周りを確認してから再開してください。繰り返すときは、電源を入れ直してください</string>
     <string name="reason_unknown_title">このアプリが知らない理由で止まりました</string>
     <string name="reason_unknown_guide">アプリを新しい版にしてください</string>
     <string name="reason_acknowledge">確認しました</string>

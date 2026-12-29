@@ -150,6 +150,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 | 向き | `type` | 項目 |
 | --- | --- | --- |
+| robot-api → motiond | `beat` | なし。100 msごと。緊急停止と同じ接続とループから送る |
 | robot-api → motiond | `estop`、`release` | `request_id` |
 | robot-api → motiond | `ack` | `request_id`、`reasons` |
 | motiond → robot-api | `result` | `request_id`、`ok`、`code` |

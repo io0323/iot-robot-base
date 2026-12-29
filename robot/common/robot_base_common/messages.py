@@ -20,6 +20,7 @@ type Reason = Literal[
     "RESTARTED",
     "APP_ESTOP",
     "DRIVE_POWER_OFF",
+    "API_LOST",
 ]
 type ErrorCode = Literal[
     "INVALID_REQUEST",

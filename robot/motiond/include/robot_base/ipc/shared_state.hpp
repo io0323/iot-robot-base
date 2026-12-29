@@ -76,6 +76,7 @@ class SharedState {
     command.try_get(in.command);
     readings.try_get(in.slow);
     in.api_connected = api_connected.load();
+    api_beat_at.try_get(in.api_beat_at);
   }
 
   Latest<core::LoopOutput> loop;
@@ -85,6 +86,7 @@ class SharedState {
   Latest<HeadTarget> head_target;
   Latest<HeadPosition> head;
   Latest<LoopTiming> timing;
+  Latest<std::optional<core::Clock::time_point>> api_beat_at;
   std::atomic<bool> api_connected{false}, servo_ok{true};
 
  private:

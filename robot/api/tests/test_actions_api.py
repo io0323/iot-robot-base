@@ -1,5 +1,6 @@
 import asyncio
 import json
+from itertools import pairwise
 
 import httpx
 from harness import SECRET, TOKEN, Robot, ask, receive, send
@@ -29,6 +30,31 @@ async def test_losing_the_controller_is_reported_only_for_the_current_connection
         await ask(second, "control.release")
     await asyncio.sleep(0.1)
     assert lost(robot) == 0  # 手放した後の切断
+
+
+async def test_a_silent_controller_is_reported_before_it_is_closed(robot: Robot) -> None:
+    async with robot.connect() as quiet, robot.connect() as watcher:
+        await ask(quiet, "control.acquire")
+        for _ in range(3):
+            await asyncio.sleep(0.8)
+            for connection in (quiet, watcher):
+                await send(connection, {"type": "ping", "t": 1})
+        assert lost(robot) == 0
+        await asyncio.sleep(1.8)
+        assert lost(robot) == 0
+        await asyncio.sleep(0.4)
+        # 操縦していない端末が黙っても、伝えない
+        assert lost(robot) == 1
+        # 接続は残っていて、操縦権も失わない
+        assert await ask(quiet, "mode.stop") == "OK"
+
+
+async def test_the_api_beats_to_motiond_even_when_idle(robot: Robot) -> None:
+    robot.backend.api_beats.clear()
+    await asyncio.sleep(1.05)
+    beats = robot.backend.api_beats
+    assert len(beats) >= 9
+    assert max(after - before for before, after in pairwise(beats)) < 0.2
 
 
 async def test_unpairing_the_controller_is_reported(robot: Robot) -> None:

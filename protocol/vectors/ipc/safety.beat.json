@@ -1,0 +1,33 @@
+{
+  "schema": "ipc.schema.json#/$defs/safety_to_motiond",
+  "type": "beat",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "beat"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "beat",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "typeがない",
+      "rejected_by": "schema",
+      "message": {}
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type"
+      }
+    }
+  ]
+}

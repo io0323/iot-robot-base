@@ -36,6 +36,17 @@
           "TILT"
         ]
       }
+    },
+    {
+      "name": "robot-apiの心拍が途絶えた",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "API_LOST"
+        ]
+      }
     }
   ],
   "invalid": [

@@ -49,6 +49,9 @@ LONG = driving("long", 10_000, SPEED_MPS)
 # 目標を送る周期と、首が目標に追いつくまでの遅れ
 HEAD_LAG_MS = 150
 HEAD_ERROR_DEG = 0.5
+API_LOST_LIMIT_MS = 540  # F-12。心拍の途絶えの 500 ms と、制御の2周
+API_WATCHDOG_S = 10  # 固まった robot-api を、監視が落とすまで
+SILENT_LIMIT_MS = 2600  # OQ-23。途絶えたとみなす 2 秒と、中断して減速を始めるまで
 DISCONNECT_LIMIT_MS = 500
 BEAT_LIMIT_MS = 200
 
@@ -281,15 +284,14 @@ async def disconnected(bench: Bench, result: Measured, how: str) -> None:
         bench.pilot.quiet = True
         await asyncio.sleep(1)
         silent_ns = (await bench.room.trace(2**62)).last_from_app_ns
-        await asyncio.sleep(Protocol.ROBOT_DISCONNECT_AFTER_MS / 1000)
+        await asyncio.sleep(SILENT_LIMIT_MS / 1000)
     await asyncio.sleep(1.5)
     trace = await bench.room.trace()
     if how == "silent":
         assert silent_ns is not None  # noqa: S101
         at_ns = silent_ns
         slowing = trace.slowing_ms(at_ns)
-        limit = Protocol.ROBOT_DISCONNECT_AFTER_MS + DISCONNECT_LIMIT_MS
-        result.at_most("最後の通信から減速の開始", slowing, limit)
+        result.at_most("最後の通信から減速の開始", slowing, SILENT_LIMIT_MS)
     else:
         at_ns = (
             start_ns
@@ -302,10 +304,18 @@ async def disconnected(bench: Bench, result: Measured, how: str) -> None:
     check([entry["code"] for entry in ended] == ["disconnected"], ended)
     if how == "api":
         await wait_for_start(time.monotonic(), bench.token, bench.http)
+    if how == "silent":
+        # 接続を切るまでの 5 秒は変えていない
+        closed_after_s = Protocol.ROBOT_DISCONNECT_AFTER_MS / 1000
+        async with asyncio.timeout(closed_after_s + 1):
+            await bench.pilot.connection.wait_closed()
+        check(bench.pilot.connection.close_code == Protocol.WS_CLOSE_IDLE, "closed otherwise")
     # つなぎ直して操縦権を取り直しても、続きは始まらない
     bench.pilot = await Pilot.open(bench.token)
     await bench.pilot.must("control.acquire")
     check("COMM_LOST" not in bench.pilot.status["reasons"], bench.pilot.status)
+    # robot-api が落ちたときは、再生の中断と、motiond の理由の両方が残る
+    check(("API_LOST" in bench.pilot.status["reasons"]) == (how == "api"), bench.pilot.status)
     result.note(await bench.nothing_restarts(at_ns))
 
 
@@ -369,6 +379,28 @@ async def stuck_behavior(bench: Bench, result: Measured) -> None:
     await bench.pilot.wait_safety("SAFE_STOP", "BEHAVIOR_LOST")
     # 監視で落とされて、起動し直すのを待つ
     await bench.pilot.wait_status(lambda status: status["mode"] == "UNKNOWN")
+    result.note(await bench.nothing_restarts(at_ns))
+
+
+async def stuck_api(bench: Bench, result: Measured) -> None:
+    """F-12。アプリの緊急停止が届かない間は、動かさない。"""
+    await bench.prepare(START_X_M)
+    await bench.run_up()
+    await bench.room.fault("proc.stop api")
+    await asyncio.sleep(1.2)
+    trace = await bench.room.trace()
+    at_ns = trace.signal_ns("proc.stop api")
+    slowing_ms = trace.slowing_ms(at_ns)
+    result.at_most("減速の開始", slowing_ms, API_LOST_LIMIT_MS)
+    result.note(trace.signal_delay("proc.stop api", slowing_ms))
+    result.note(f"停止 {trace.stop_ms(at_ns):.0f} ms、{trace.distance_m(at_ns):.3f} m")
+    # 監視で落とされて、起動し直すのを待つ
+    await bench.pilot.close()
+    await asyncio.sleep(API_WATCHDOG_S)
+    await wait_for_start(time.monotonic(), bench.token, bench.http)
+    bench.pilot = await Pilot.open(bench.token)
+    await bench.pilot.must("control.acquire")
+    check("API_LOST" in bench.pilot.status["reasons"], bench.pilot.status)
     result.note(await bench.nothing_restarts(at_ns))
 
 
@@ -481,6 +513,7 @@ CASES: list[tuple[str, str, Case]] = [
     ("P3a-07", "再生中の緊急停止", with_option(estop, False)),
     ("P3a-07", "操縦権のない端末の緊急停止", with_option(estop, True)),
     ("P3a-08", "再生中の behavior の固まり", stuck_behavior),
+    ("F-12", "再生中の robot-api の固まり", stuck_api),
     ("P3a-09", "上限の大きさの20件", twenty_largest),
     ("P3a-10", "保存中の強制終了", killed_while_saving),
 ]

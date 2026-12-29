@@ -9,7 +9,7 @@ from collections import deque
 from typing import Any
 
 from pydantic import ValidationError
-from robot_base_common.constants import Ipc, Protocol
+from robot_base_common.constants import Action, Ipc, Protocol
 from robot_base_common.framing import Message, parse_object
 from robot_base_common.messages import (
     CLIENT_TYPES,
@@ -120,6 +120,7 @@ class ControlSession:
         self._rate = RateLimiter()
         self._sequence = SequenceGate()
         self._tasks: asyncio.TaskGroup | None = None
+        self._silence: asyncio.TimerHandle | None = None
 
     async def run(self) -> None:
         close_code: int | None = None
@@ -131,11 +132,14 @@ class ControlSession:
                 group.create_task(self._publish_status())
                 try:
                     while True:
+                        self._watch_silence()
                         self._handle(await receive_text(self._websocket))
                 except WebSocketDisconnect as error:
                     close_code = error.code
                     raise
         finally:
+            if self._silence is not None:
+                self._silence.cancel()
             self._gateway.remove_listener(self._outbox.put_event)
             controlling = self._lease.holds(self)
             self._lease.disconnected(self)
@@ -144,6 +148,18 @@ class ControlSession:
             # 通信断を「操縦の終了」と取り違えない。1000 以外は motiond の COMM_LOST に任せる
             if controlling and close_code == WS_NORMAL_CLOSURE:
                 await self._stop_manual(f"disconnect-{uuid.uuid4()}")
+
+    def _watch_silence(self) -> None:
+        if self._silence is not None:
+            self._silence.cancel()
+        delay_s = Action.CONTROLLER_SILENT_MS / 1000
+        self._silence = asyncio.get_running_loop().call_later(delay_s, self._silent)
+
+    def _silent(self) -> None:
+        """接続を残したまま黙った。切れるのを待つ間も、見ている人のいない再生を続けさせない。"""
+        if self._lease.holds(self):
+            logger.warning("ws.controller_silent", extra={"client_id": self._client_id})
+            self._gateway.controller_lost(self._client_id)
 
     async def _send(self) -> None:
         while True:

@@ -46,6 +46,7 @@ SafetyOutput SafetySupervisor::evaluate(const SafetyInputs& in) {
   check_cliff(in);
   check_tilt(in);
   check_behavior(in);
+  check_api(in);
   check_sensors(in);
   check_drive_power(in);
   check_obstacles(in);
@@ -129,6 +130,19 @@ void SafetySupervisor::check_behavior(const SafetyInputs& in) {
   }
   if (lasted(beating_since_, beating, in.now, limits::kClearAfterMs)) {
     clearable_ |= BehaviorLost;
+  }
+}
+
+void SafetySupervisor::check_api(const SafetyInputs& in) {
+  // 接続が切れたら、心拍の時間を待たない。待つ間に再生が中断されて、止まった理由が残らなくなる
+  const bool beating =
+      in.api_connected && in.api_beat_at &&
+      in.now - *in.api_beat_at < milliseconds(constants::control_loop::kApiBeatTimeoutMs);
+  if (in.autonomous && !beating) {
+    latched_ |= ApiLost;
+  }
+  if (lasted(api_beating_since_, beating, in.now, limits::kClearAfterMs)) {
+    clearable_ |= ApiLost;
   }
 }
 

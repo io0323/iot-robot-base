@@ -67,6 +67,9 @@ class Rig {
     if (beating) {
       in.command.beat_at = in.now;
     }
+    if (api_beating) {
+      in.api_beat_at = in.now;
+    }
     if (commanding) {
       in.command.expires_at = in.now + milliseconds(300);
     }
@@ -96,10 +99,10 @@ class Rig {
 
   FakeHal hal;
   core::LoopInputs in{
-      core::Clock::time_point(std::chrono::seconds(100)), {}, false, 0, {}, {}, true};
+      core::Clock::time_point(std::chrono::seconds(100)), {}, false, 0, {}, {}, true, {}};
   core::ControlLoop loop;
   core::LoopOutput out;
-  bool sensors_alive{true}, beating{true}, commanding{false}, jammed{false};
+  bool sensors_alive{true}, beating{true}, api_beating{true}, commanding{false}, jammed{false};
   double left_mps{0}, right_mps{0}, left_m{0}, right_m{0};
 
  private:

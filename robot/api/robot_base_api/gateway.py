@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
-from robot_base_common.constants import Battery, Ipc
+from robot_base_common.constants import Battery, ControlLoop, Ipc
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcClient
 from robot_base_common.messages import (
@@ -135,6 +135,7 @@ class Gateway:
             group.create_task(self._motiond.run())
             group.create_task(self._behavior.run())
             group.create_task(self._watch_safety())
+            group.create_task(self._beat())
 
     @property
     def mode(self) -> str:
@@ -147,6 +148,12 @@ class Gateway:
 
     def remove_listener(self, listener: Callable[[Message], None]) -> None:
         self._listeners.discard(listener)
+
+    async def _beat(self) -> None:
+        # 緊急停止を渡すのと同じ接続とループから送る。別のスレッドにすると、固まっても心拍が続く
+        while True:
+            self._motiond.send({"type": "beat"})
+            await asyncio.sleep(ControlLoop.API_BEAT_INTERVAL_MS / 1000)
 
     async def _watch_safety(self) -> None:
         # 黙って応答しなくなったときは、受信では気づけない

@@ -18,6 +18,7 @@ enum class StopReason {
     RESTARTED,
     APP_ESTOP,
     DRIVE_POWER_OFF,
+    API_LOST,
     UNKNOWN,
 }
 

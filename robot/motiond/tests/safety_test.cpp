@@ -17,7 +17,7 @@ constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
 SafetyInputs healthy(Clock::time_point now) {
   SafetyInputs in;
   in.now = now;
-  in.behavior_beat_at = now;
+  in.behavior_beat_at = in.api_beat_at = now;
   in.range_front_left_m = in.range_front_right_m = in.range_rear_m = 2.0;
   in.cliff_fl = in.cliff_fr = in.cliff_rl = in.cliff_rr = false;
   in.battery_v = 7.8;
@@ -231,6 +231,51 @@ TEST_F(SafetyTable, BehaviorLostOnlyWhileMoving) {
     in.behavior_beat_at.reset();
   });
   expect_stopped(BehaviorLost);
+}
+
+TEST_F(SafetyTable, ApiLostOnlyWhileMovingByItself) {
+  make_ok();
+  const auto beat = now;
+  const auto silent = [&](SafetyInputs& in) { in.api_beat_at = beat; };
+  // 操縦と待機では、心拍がなくても止めない。操縦の指令の途絶えは CommLost が見る
+  EXPECT_EQ(run(milliseconds(300), silent).reasons, 0u);
+  const auto alone = [&](SafetyInputs& in) {
+    silent(in);
+    in.moving_mode = in.autonomous = true;
+  };
+  EXPECT_EQ(run(milliseconds(180), alone).reasons, 0u);
+  run(milliseconds(20), alone);
+  expect_stopped(ApiLost);
+  EXPECT_FALSE(safety.acknowledge(ApiLost));
+  run(milliseconds(1000));
+  EXPECT_FALSE(safety.acknowledge(ApiLost));
+  run(milliseconds(20));
+  expect_stopped(ApiLost);  // 心拍が戻っただけでは消えない
+  EXPECT_TRUE(safety.acknowledge(ApiLost));
+  EXPECT_EQ(run(milliseconds(20)).state, Safety::Ok);
+}
+
+TEST_F(SafetyTable, ApiLostAtOnceWhenDisconnected) {
+  make_ok();
+  run(milliseconds(2000), [](SafetyInputs& in) {
+    in.api_connected = false;
+    in.api_beat_at.reset();
+  });
+  EXPECT_EQ(out.reasons, 0u);  // 待機中は、確認が必要な状態にしない
+  run(milliseconds(1100));
+  run(milliseconds(20), [](SafetyInputs& in) {
+    in.autonomous = true;
+    in.api_connected = false;  // 最後の心拍は新しい
+  });
+  expect_stopped(ApiLost);
+  run(milliseconds(1100));
+  EXPECT_TRUE(safety.acknowledge(ApiLost));
+  // つながっていても、心拍を一度も受け取っていなければ動かさない
+  run(milliseconds(20), [](SafetyInputs& in) {
+    in.autonomous = true;
+    in.api_beat_at.reset();
+  });
+  expect_stopped(ApiLost);
 }
 
 TEST_F(SafetyTable, LowBatteryCannotBeCleared) {

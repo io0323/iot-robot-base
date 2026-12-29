@@ -637,7 +637,8 @@
         "SENSOR_FAULT",
         "RESTARTED",
         "APP_ESTOP",
-        "DRIVE_POWER_OFF"
+        "DRIVE_POWER_OFF",
+        "API_LOST"
       ]
     },
     "allow": {

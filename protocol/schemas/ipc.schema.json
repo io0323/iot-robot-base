@@ -47,6 +47,9 @@
     "safety_to_motiond": {
       "oneOf": [
         {
+          "$ref": "#/$defs/safety.beat"
+        },
+        {
           "$ref": "#/$defs/safety.estop"
         },
         {
@@ -304,6 +307,17 @@
         "temp_c",
         "humid_pct",
         "ranges_m"
+      ]
+    },
+    "safety.beat": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "beat"
+        }
+      },
+      "required": [
+        "type"
       ]
     },
     "safety.estop": {
@@ -969,7 +983,8 @@
         "SENSOR_FAULT",
         "RESTARTED",
         "APP_ESTOP",
-        "DRIVE_POWER_OFF"
+        "DRIVE_POWER_OFF",
+        "API_LOST"
       ]
     },
     "error_code": {
