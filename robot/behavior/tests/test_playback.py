@@ -426,6 +426,14 @@ class Service:
                 await asyncio.sleep(0.01)
         return self.events
 
+    async def saved_events(self) -> list[tuple[str, str, str]]:
+        """終わりの記録は IDLE に戻った後に別のスレッドで書くので、書かれるまで待つ。"""
+        query = "SELECT kind, code, detail FROM events"
+        async with asyncio.timeout(2):
+            while not (rows := self.store._db.execute(query).fetchall()):
+                await asyncio.sleep(0.01)
+        return rows
+
     @property
     def events(self) -> list[Message]:
         return [message for message in self.received if message["type"] == "event"]
@@ -464,9 +472,7 @@ async def test_an_action_runs_and_returns_to_idle(service: Service) -> None:
     before_event = service.received[: service.received.index(service.events[0])]
     states = [message["mode"] for message in before_event if message["type"] == "state"]
     assert states[-1] == "IDLE"
-    await asyncio.sleep(0.05)
-    rows = service.store._db.execute("SELECT kind, code, detail FROM events").fetchall()
-    assert rows == [("action.finished", "completed", "nod")]
+    assert await service.saved_events() == [("action.finished", "completed", "nod")]
 
 
 async def test_reasons_not_to_start(service: Service) -> None:
@@ -545,8 +551,7 @@ async def test_losing_robot_api_interrupts(service: Service) -> None:
     while service.mode() == "ACTION":
         await asyncio.sleep(0.01)
     assert time.monotonic() - started < 0.5
-    rows = service.store._db.execute("SELECT code FROM events").fetchall()
-    assert rows == [("disconnected",)]
+    assert await service.saved_events() == [("action.finished", "disconnected", "joy")]
 
 
 async def test_safety_stop_is_not_resumed_after_acknowledging(service: Service) -> None:
