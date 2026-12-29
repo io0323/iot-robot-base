@@ -11,7 +11,21 @@
     "robot_disconnect_after_ms": 5000,
     "idempotency_ttl_ms": 300000,
     "idempotency_max_entries": 256,
-    "status_hz": 5
+    "status_hz": 5,
+    "ws_close_unauthorized": 4401,
+    "ws_close_version_mismatch": 4409,
+    "ws_close_message_too_big": 4413,
+    "video_header_bytes": 16
+  },
+  "ipc": {
+    "reconnect_interval_ms": 200,
+    "telemetry_hz": 20,
+    "safety_hz": 5,
+    "state_hz": 5,
+    "peer_timeout_ms": 600,
+    "estop_result_timeout_ms": 200,
+    "behavior_result_timeout_ms": 1000,
+    "event_queue_max": 100
   },
   "drive": {
     "period_ms": 100,
@@ -81,7 +95,9 @@
     "marker_lost_ms": 1000,
     "return_timeout_ms": 480000,
     "arrive_distance_m": 0.53,
-    "arrive_bearing_deg": 5
+    "arrive_bearing_deg": 5,
+    "name_max_chars": 20,
+    "runs_page_max": 50
   },
   "action": {
     "duration_min_ms": 100,

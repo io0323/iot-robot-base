@@ -1,0 +1,51 @@
+{
+  "schema": "ws.schema.json#/$defs/client_message",
+  "type": "ping",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "ping",
+        "t": 123456
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "ping",
+        "t": 123456,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "tがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "ping"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "t": 123456
+      }
+    },
+    {
+      "name": "tが文字列",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "ping",
+        "t": "1"
+      }
+    }
+  ]
+}

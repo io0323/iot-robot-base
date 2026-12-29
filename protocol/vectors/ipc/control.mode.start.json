@@ -1,0 +1,82 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "mode.start",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "アクション",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "ACTION",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "action_id": "nod"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.start",
+        "mode": "MANUAL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "client_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "ACTIONでaction_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "ACTION",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    }
+  ]
+}

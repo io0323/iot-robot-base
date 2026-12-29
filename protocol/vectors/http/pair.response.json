@@ -1,0 +1,38 @@
+{
+  "schema": "http.schema.json#/$defs/pair.response",
+  "type": "pair.response",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "client_id": "01JG7Q7B2C0000000000000001",
+        "token": "example"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "client_id": "01JG7Q7B2C0000000000000001",
+        "token": "example",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "client_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "token": "example"
+      }
+    },
+    {
+      "name": "tokenが空",
+      "rejected_by": "schema",
+      "message": {
+        "client_id": "a",
+        "token": ""
+      }
+    }
+  ]
+}

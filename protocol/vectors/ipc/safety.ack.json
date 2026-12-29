@@ -1,0 +1,70 @@
+{
+  "schema": "ipc.schema.json#/$defs/safety_to_motiond",
+  "type": "ack",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "RESTARTED"
+        ]
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "ack",
+        "reasons": [
+          "RESTARTED"
+        ]
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "RESTARTED"
+        ]
+      }
+    },
+    {
+      "name": "知らない理由",
+      "rejected_by": "schema",
+      "message": {
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "NOPE"
+        ]
+      }
+    },
+    {
+      "name": "理由が空",
+      "rejected_by": "schema",
+      "message": {
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": []
+      }
+    }
+  ]
+}

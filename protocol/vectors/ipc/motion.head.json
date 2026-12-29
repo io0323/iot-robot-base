@@ -1,0 +1,96 @@
+{
+  "schema": "ipc.schema.json#/$defs/motion_to_motiond",
+  "type": "head",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "head",
+        "pan_deg": 10.0,
+        "tilt_deg": -5.0,
+        "max_dps": 120
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "head",
+        "pan_deg": 10.0,
+        "tilt_deg": -5.0,
+        "max_dps": 120,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "pan_degがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "head",
+        "tilt_deg": -5.0,
+        "max_dps": 120
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "pan_deg": 10.0,
+        "tilt_deg": -5.0,
+        "max_dps": 120
+      }
+    },
+    {
+      "name": "左右の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "head",
+        "pan_deg": 81,
+        "tilt_deg": -5.0,
+        "max_dps": 120
+      }
+    },
+    {
+      "name": "上下の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "head",
+        "pan_deg": 10.0,
+        "tilt_deg": 46,
+        "max_dps": 120
+      }
+    },
+    {
+      "name": "速さの上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "head",
+        "pan_deg": 10.0,
+        "tilt_deg": -5.0,
+        "max_dps": 121
+      }
+    },
+    {
+      "name": "速さが0",
+      "rejected_by": "schema",
+      "message": {
+        "type": "head",
+        "pan_deg": 10.0,
+        "tilt_deg": -5.0,
+        "max_dps": 0
+      }
+    },
+    {
+      "name": "上下がnull",
+      "rejected_by": "schema",
+      "message": {
+        "type": "head",
+        "pan_deg": 10.0,
+        "tilt_deg": null,
+        "max_dps": 120
+      }
+    }
+  ]
+}

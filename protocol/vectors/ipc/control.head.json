@@ -1,0 +1,78 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "head",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "head",
+        "seq": 1,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "head",
+        "seq": 1,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "seqがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "head",
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "seq": 1,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "head",
+        "seq": 1,
+        "pan_deg": 81,
+        "tilt_deg": 0.0,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "角度が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "head",
+        "seq": 1,
+        "pan_deg": "0",
+        "tilt_deg": 0.0,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    }
+  ]
+}

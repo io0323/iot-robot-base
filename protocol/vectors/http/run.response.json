@@ -1,0 +1,145 @@
+{
+  "schema": "http.schema.json#/$defs/run.response",
+  "type": "run.response",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "id": "01JG7Q7B2C0000000000000002",
+        "started_at": 1798542000000,
+        "ended_at": 1798542300000,
+        "duration_ms": 300000,
+        "result": "completed",
+        "early_return": false,
+        "clock_synced": true,
+        "visits": [
+          {
+            "id": "01JG7Q7B2C0000000000000003",
+            "seq": 0,
+            "waypoint_name": "玄関",
+            "marker_id": 1,
+            "result": "reached",
+            "reason": null,
+            "temp_c": 24.1,
+            "humid_pct": 48.0,
+            "abnormal": false,
+            "photo_id": null,
+            "visited_at": 1798542100000
+          }
+        ]
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "id": "01JG7Q7B2C0000000000000002",
+        "started_at": 1798542000000,
+        "ended_at": 1798542300000,
+        "duration_ms": 300000,
+        "result": "completed",
+        "early_return": false,
+        "clock_synced": true,
+        "visits": [
+          {
+            "id": "01JG7Q7B2C0000000000000003",
+            "seq": 0,
+            "waypoint_name": "玄関",
+            "marker_id": 1,
+            "result": "reached",
+            "reason": null,
+            "temp_c": 24.1,
+            "humid_pct": 48.0,
+            "abnormal": false,
+            "photo_id": null,
+            "visited_at": 1798542100000
+          }
+        ],
+        "future_field": 1
+      }
+    },
+    {
+      "name": "未到達",
+      "message": {
+        "id": "01JG7Q7B2C0000000000000002",
+        "started_at": 1798542000000,
+        "ended_at": 1798542300000,
+        "duration_ms": 300000,
+        "result": "completed",
+        "early_return": false,
+        "clock_synced": true,
+        "visits": [
+          {
+            "id": "01JG7Q7B2C0000000000000003",
+            "seq": 0,
+            "waypoint_name": "玄関",
+            "marker_id": 1,
+            "result": "unreached",
+            "reason": "not_found",
+            "temp_c": null,
+            "humid_pct": null,
+            "abnormal": false,
+            "photo_id": null,
+            "visited_at": 1798542100000
+          }
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "idがない",
+      "rejected_by": "schema",
+      "message": {
+        "started_at": 1798542000000,
+        "ended_at": 1798542300000,
+        "duration_ms": 300000,
+        "result": "completed",
+        "early_return": false,
+        "clock_synced": true,
+        "visits": [
+          {
+            "id": "01JG7Q7B2C0000000000000003",
+            "seq": 0,
+            "waypoint_name": "玄関",
+            "marker_id": 1,
+            "result": "reached",
+            "reason": null,
+            "temp_c": 24.1,
+            "humid_pct": 48.0,
+            "abnormal": false,
+            "photo_id": null,
+            "visited_at": 1798542100000
+          }
+        ]
+      }
+    },
+    {
+      "name": "未到達なのに理由がない",
+      "rejected_by": "schema",
+      "message": {
+        "id": "01JG7Q7B2C0000000000000002",
+        "started_at": 1798542000000,
+        "ended_at": 1798542300000,
+        "duration_ms": 300000,
+        "result": "completed",
+        "early_return": false,
+        "clock_synced": true,
+        "visits": [
+          {
+            "id": "01JG7Q7B2C0000000000000003",
+            "seq": 0,
+            "waypoint_name": "玄関",
+            "marker_id": 1,
+            "result": "unreached",
+            "reason": null,
+            "temp_c": 24.1,
+            "humid_pct": 48.0,
+            "abnormal": false,
+            "photo_id": null,
+            "visited_at": 1798542100000
+          }
+        ]
+      }
+    }
+  ]
+}

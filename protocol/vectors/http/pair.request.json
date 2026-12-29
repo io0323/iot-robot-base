@@ -1,0 +1,38 @@
+{
+  "schema": "http.schema.json#/$defs/pair.request",
+  "type": "pair.request",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "secret": "example",
+        "device_name": "リビングのスマホ"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "secret": "example",
+        "device_name": "リビングのスマホ",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "secretがない",
+      "rejected_by": "schema",
+      "message": {
+        "device_name": "リビングのスマホ"
+      }
+    },
+    {
+      "name": "名前が数値",
+      "rejected_by": "schema",
+      "message": {
+        "secret": "example",
+        "device_name": 1
+      }
+    }
+  ]
+}

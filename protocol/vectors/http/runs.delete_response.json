@@ -1,0 +1,33 @@
+{
+  "schema": "http.schema.json#/$defs/runs.delete_response",
+  "type": "runs.delete_response",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "deleted": 3
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "deleted": 3,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "deletedがない",
+      "rejected_by": "schema",
+      "message": {}
+    },
+    {
+      "name": "件数が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "deleted": "3"
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "schema": "ipc.schema.json#/$defs/safety_to_motiond",
+  "type": "estop",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "estop",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "estop",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "estop"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+      }
+    },
+    {
+      "name": "request_idが数値",
+      "rejected_by": "schema",
+      "message": {
+        "type": "estop",
+        "request_id": 5
+      }
+    }
+  ]
+}

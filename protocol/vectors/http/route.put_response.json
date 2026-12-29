@@ -1,0 +1,33 @@
+{
+  "schema": "http.schema.json#/$defs/route.put_response",
+  "type": "route.put_response",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "revision": 4
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "revision": 4,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "revisionがない",
+      "rejected_by": "schema",
+      "message": {}
+    },
+    {
+      "name": "負の値",
+      "rejected_by": "schema",
+      "message": {
+        "revision": -1
+      }
+    }
+  ]
+}

@@ -1,0 +1,884 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://robot-base.invalid/schemas/ipc.schema.json",
+  "title": "プロセス間通信（motion.sock、safety.sock、control.sock）",
+  "$comment": "x-minimum、x-maximum、x-equals、x-max-items、x-max-length は constants.json の値を名前で指す（先頭の - は符号の反転）。数値はここに書かない",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/motion_to_motiond"
+    },
+    {
+      "$ref": "#/$defs/motion_to_behavior"
+    },
+    {
+      "$ref": "#/$defs/safety_to_motiond"
+    },
+    {
+      "$ref": "#/$defs/safety_to_api"
+    },
+    {
+      "$ref": "#/$defs/control_to_behavior"
+    },
+    {
+      "$ref": "#/$defs/control_to_api"
+    }
+  ],
+  "$defs": {
+    "motion_to_motiond": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/motion.beat"
+        },
+        {
+          "$ref": "#/$defs/motion.velocity"
+        },
+        {
+          "$ref": "#/$defs/motion.head"
+        },
+        {
+          "$ref": "#/$defs/motion.boot_ack"
+        }
+      ]
+    },
+    "motion_to_behavior": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/motion.telemetry"
+        }
+      ]
+    },
+    "safety_to_motiond": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/safety.estop"
+        },
+        {
+          "$ref": "#/$defs/safety.release"
+        },
+        {
+          "$ref": "#/$defs/safety.ack"
+        }
+      ]
+    },
+    "safety_to_api": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/safety.result"
+        },
+        {
+          "$ref": "#/$defs/safety.safety"
+        }
+      ]
+    },
+    "control_to_behavior": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/control.mode.start"
+        },
+        {
+          "$ref": "#/$defs/control.mode.stop"
+        },
+        {
+          "$ref": "#/$defs/control.drive"
+        },
+        {
+          "$ref": "#/$defs/control.head"
+        }
+      ]
+    },
+    "control_to_api": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/control.result"
+        },
+        {
+          "$ref": "#/$defs/control.state"
+        }
+      ]
+    },
+    "motion.beat": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "beat"
+        },
+        "mode": {
+          "enum": [
+            "BOOT",
+            "IDLE",
+            "MANUAL",
+            "PATROL",
+            "ACTION"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "mode"
+      ]
+    },
+    "motion.velocity": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "velocity"
+        },
+        "source": {
+          "enum": [
+            "MANUAL",
+            "PATROL",
+            "ACTION"
+          ]
+        },
+        "linear_mps": {
+          "type": "number",
+          "x-minimum": "-drive.backward_max_mps",
+          "x-maximum": "drive.forward_max_mps"
+        },
+        "angular_rps": {
+          "type": "number",
+          "x-minimum": "-drive.angular_max_rps",
+          "x-maximum": "drive.angular_max_rps"
+        },
+        "expires_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "linear_mps",
+        "angular_rps",
+        "expires_mono_ns"
+      ]
+    },
+    "motion.head": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "head"
+        },
+        "pan_deg": {
+          "type": "number",
+          "x-minimum": "head.pan_min_deg",
+          "x-maximum": "head.pan_max_deg"
+        },
+        "tilt_deg": {
+          "type": "number",
+          "x-minimum": "head.tilt_min_deg",
+          "x-maximum": "head.tilt_max_deg"
+        },
+        "max_dps": {
+          "type": "number",
+          "x-maximum": "head.max_dps",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "pan_deg",
+        "tilt_deg",
+        "max_dps"
+      ]
+    },
+    "motion.boot_ack": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "boot_ack"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    "motion.telemetry": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "telemetry"
+        },
+        "safety": {
+          "enum": [
+            "OK",
+            "SAFE_STOP",
+            "E_STOP"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          },
+          "uniqueItems": true
+        },
+        "allow": {
+          "$ref": "#/$defs/allow"
+        },
+        "speed_mps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "yaw_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pan_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tilt_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "battery_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "temp_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "humid_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ranges_m": {
+          "$ref": "#/$defs/ranges"
+        }
+      },
+      "required": [
+        "type",
+        "safety",
+        "reasons",
+        "allow",
+        "speed_mps",
+        "yaw_deg",
+        "pan_deg",
+        "tilt_deg",
+        "battery_v",
+        "temp_c",
+        "humid_pct",
+        "ranges_m"
+      ]
+    },
+    "safety.estop": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "estop"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id"
+      ]
+    },
+    "safety.release": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "release"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id"
+      ]
+    },
+    "safety.ack": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ack"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "reasons"
+      ]
+    },
+    "safety.result": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "result"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/error_code"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "ok",
+        "code"
+      ],
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "safety.safety": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "safety"
+        },
+        "safety": {
+          "enum": [
+            "OK",
+            "SAFE_STOP",
+            "E_STOP"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reason"
+          },
+          "uniqueItems": true
+        },
+        "allow": {
+          "$ref": "#/$defs/allow"
+        }
+      },
+      "required": [
+        "type",
+        "safety",
+        "reasons",
+        "allow"
+      ]
+    },
+    "control.mode.start": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "mode.start"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "MANUAL",
+            "PATROL",
+            "ACTION"
+          ]
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "mode",
+        "client_id",
+        "recv_mono_ns"
+      ],
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "ACTION"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "action_id"
+        ]
+      }
+    },
+    "control.mode.stop": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "mode.stop"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.drive": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "drive"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "linear_mps": {
+          "type": "number",
+          "x-minimum": "-drive.backward_max_mps",
+          "x-maximum": "drive.forward_max_mps"
+        },
+        "angular_rps": {
+          "type": "number",
+          "x-minimum": "-drive.angular_max_rps",
+          "x-maximum": "drive.angular_max_rps"
+        },
+        "ttl_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "x-maximum": "drive.ttl_max_ms"
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "linear_mps",
+        "angular_rps",
+        "ttl_ms",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.head": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "head"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pan_deg": {
+          "type": "number",
+          "x-minimum": "head.pan_min_deg",
+          "x-maximum": "head.pan_max_deg"
+        },
+        "tilt_deg": {
+          "type": "number",
+          "x-minimum": "head.tilt_min_deg",
+          "x-maximum": "head.tilt_max_deg"
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "seq",
+        "pan_deg",
+        "tilt_deg",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.result": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "result"
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/error_code"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "client_id",
+        "request_id",
+        "ok",
+        "code"
+      ],
+      "if": {
+        "properties": {
+          "ok": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "control.state": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "state"
+        },
+        "mode": {
+          "enum": [
+            "BOOT",
+            "IDLE",
+            "MANUAL",
+            "PATROL",
+            "ACTION"
+          ]
+        },
+        "speed_mps": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pan_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tilt_deg": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "battery_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "patrol": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/patrol"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "mode",
+        "speed_mps",
+        "pan_deg",
+        "tilt_deg",
+        "battery_v",
+        "patrol"
+      ]
+    },
+    "allow": {
+      "type": "object",
+      "properties": {
+        "forward": {
+          "type": "boolean"
+        },
+        "backward": {
+          "type": "boolean"
+        },
+        "rotate": {
+          "type": "boolean"
+        },
+        "limit_mps": {
+          "type": "number",
+          "x-maximum": "drive.forward_max_mps",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "forward",
+        "backward",
+        "rotate",
+        "limit_mps"
+      ]
+    },
+    "patrol": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "phase": {
+          "enum": [
+            "outbound",
+            "returning"
+          ]
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "x-maximum": "patrol.max_waypoints"
+        },
+        "waypoint_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "phase",
+        "index",
+        "total",
+        "waypoint_name"
+      ]
+    },
+    "reason": {
+      "enum": [
+        "COMM_LOST",
+        "CLIFF",
+        "TILT",
+        "BEHAVIOR_LOST",
+        "LOW_BATTERY",
+        "SENSOR_FAULT",
+        "RESTARTED",
+        "APP_ESTOP",
+        "DRIVE_POWER_OFF"
+      ]
+    },
+    "error_code": {
+      "enum": [
+        "INVALID_REQUEST",
+        "UNAUTHORIZED",
+        "PAIRING_CLOSED",
+        "PAIRING_FAILED",
+        "NOT_CONTROLLER",
+        "CONTROL_BUSY",
+        "INVALID_STATE",
+        "SAFETY_NOT_OK",
+        "REASON_REMAINS",
+        "ROUTE_INCOMPLETE",
+        "BATTERY_LOW",
+        "ACTION_INVALID",
+        "BUILTIN_READONLY",
+        "NOT_FOUND",
+        "BACKEND_UNAVAILABLE"
+      ]
+    },
+    "ranges": {
+      "type": "object",
+      "properties": {
+        "front_left": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "const": "OUT_OF_RANGE"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "front_right": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "const": "OUT_OF_RANGE"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rear": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "const": "OUT_OF_RANGE"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "front_left",
+        "front_right",
+        "rear"
+      ],
+      "$comment": "数値は測定値、OUT_OF_RANGE は範囲外（障害物なし）、null は故障か未取得"
+    }
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "schema": "ipc.schema.json#/$defs/motion_to_motiond",
+  "type": "beat",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "beat",
+        "mode": "IDLE"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "beat",
+        "mode": "IDLE",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "modeがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "beat"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "mode": "IDLE"
+      }
+    },
+    {
+      "name": "知らないmode",
+      "rejected_by": "schema",
+      "message": {
+        "type": "beat",
+        "mode": "UNKNOWN"
+      }
+    },
+    {
+      "name": "modeが数値",
+      "rejected_by": "schema",
+      "message": {
+        "type": "beat",
+        "mode": 1
+      }
+    }
+  ]
+}

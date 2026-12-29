@@ -1,0 +1,61 @@
+{
+  "schema": "http.schema.json#/$defs/info.response",
+  "type": "info.response",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "robot_id": "robot-base-01",
+        "name": "ミマワリ",
+        "version": "0.1.0",
+        "protocol": 1,
+        "pairing_open": false
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "robot_id": "robot-base-01",
+        "name": "ミマワリ",
+        "version": "0.1.0",
+        "protocol": 1,
+        "pairing_open": false,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "robot_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "name": "ミマワリ",
+        "version": "0.1.0",
+        "protocol": 1,
+        "pairing_open": false
+      }
+    },
+    {
+      "name": "版が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "robot_id": "robot-base-01",
+        "name": "ミマワリ",
+        "version": "0.1.0",
+        "protocol": "1",
+        "pairing_open": false
+      }
+    },
+    {
+      "name": "版が違う",
+      "rejected_by": "limit",
+      "message": {
+        "robot_id": "robot-base-01",
+        "name": "ミマワリ",
+        "version": "0.1.0",
+        "protocol": 2,
+        "pairing_open": false
+      }
+    }
+  ]
+}

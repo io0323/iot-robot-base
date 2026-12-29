@@ -1,0 +1,265 @@
+{
+  "schema": "ipc.schema.json#/$defs/motion_to_behavior",
+  "type": "telemetry",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "telemetry",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        }
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "telemetry",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        },
+        "future_field": 1
+      }
+    },
+    {
+      "name": "計測値がない",
+      "message": {
+        "type": "telemetry",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": null,
+        "yaw_deg": null,
+        "pan_deg": null,
+        "tilt_deg": null,
+        "battery_v": null,
+        "temp_c": null,
+        "humid_pct": null,
+        "ranges_m": {
+          "front_left": null,
+          "front_right": null,
+          "rear": null
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "safetyがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "telemetry",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        }
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        }
+      }
+    },
+    {
+      "name": "電圧が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "telemetry",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": "7.8",
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        }
+      }
+    },
+    {
+      "name": "知らないsafety",
+      "rejected_by": "schema",
+      "message": {
+        "type": "telemetry",
+        "safety": "UNKNOWN",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        }
+      }
+    },
+    {
+      "name": "距離の後ろがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "telemetry",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1,
+          "front_right": 1
+        }
+      }
+    },
+    {
+      "name": "上限の超過",
+      "rejected_by": "limit",
+      "message": {
+        "type": "telemetry",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.6
+        },
+        "speed_mps": 0.0,
+        "yaw_deg": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "temp_c": 24.0,
+        "humid_pct": 45.0,
+        "ranges_m": {
+          "front_left": 1.4,
+          "front_right": "OUT_OF_RANGE",
+          "rear": null
+        }
+      }
+    }
+  ]
+}

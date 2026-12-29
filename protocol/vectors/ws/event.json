@@ -1,0 +1,78 @@
+{
+  "schema": "ws.schema.json#/$defs/robot_message",
+  "type": "event",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "safety.changed",
+        "code": "E_STOP",
+        "detail": null
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "safety.changed",
+        "code": "E_STOP",
+        "detail": null,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "at_msがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "kind": "safety.changed",
+        "code": "E_STOP",
+        "detail": null
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "at_ms": 1798542000000,
+        "kind": "safety.changed",
+        "code": "E_STOP",
+        "detail": null
+      }
+    },
+    {
+      "name": "時刻が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "at_ms": "now",
+        "kind": "safety.changed",
+        "code": "E_STOP",
+        "detail": null
+      }
+    },
+    {
+      "name": "知らないkind",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "other",
+        "code": "E_STOP",
+        "detail": null
+      }
+    }
+  ]
+}

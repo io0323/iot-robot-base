@@ -1,0 +1,146 @@
+{
+  "schema": "ipc.schema.json#/$defs/motion_to_motiond",
+  "type": "velocity",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "上限ちょうど",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": 0.5,
+        "angular_rps": 1.5,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "下限ちょうど",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": -0.15,
+        "angular_rps": -1.5,
+        "expires_mono_ns": 123456789000
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "sourceがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "velocity",
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "source": "MANUAL",
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "速度が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": "0.3",
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "速度が真偽値",
+      "rejected_by": "schema",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": true,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "前進の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": 0.51,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "後退の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": -0.16,
+        "angular_rps": 0.0,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "旋回の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": 0.3,
+        "angular_rps": -1.51,
+        "expires_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "期限が負",
+      "rejected_by": "schema",
+      "message": {
+        "type": "velocity",
+        "source": "MANUAL",
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "expires_mono_ns": -1
+      }
+    },
+    {
+      "name": "NaN",
+      "rejected_by": "parser",
+      "raw": "{\"type\":\"velocity\",\"source\":\"MANUAL\",\"linear_mps\":NaN,\"angular_rps\":0,\"expires_mono_ns\":1}"
+    },
+    {
+      "name": "表せない大きさ",
+      "rejected_by": "parser",
+      "raw": "{\"type\":\"velocity\",\"source\":\"MANUAL\",\"linear_mps\":1e999,\"angular_rps\":0,\"expires_mono_ns\":1}"
+    }
+  ]
+}

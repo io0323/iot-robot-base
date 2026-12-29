@@ -1,0 +1,75 @@
+{
+  "schema": "ipc.schema.json#/$defs/safety_to_api",
+  "type": "result",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "result",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "result",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "code": null,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "失敗",
+      "message": {
+        "type": "result",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "code": "INVALID_STATE"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "result",
+        "ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "code": null
+      }
+    },
+    {
+      "name": "失敗なのにcodeがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "result",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "code": null
+      }
+    },
+    {
+      "name": "okが数値",
+      "rejected_by": "schema",
+      "message": {
+        "type": "result",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": 1,
+        "code": null
+      }
+    }
+  ]
+}

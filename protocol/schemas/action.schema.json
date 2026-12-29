@@ -1,0 +1,242 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://robot-base.invalid/schemas/action.schema.json",
+  "title": "アクション定義",
+  "$comment": "x-minimum、x-maximum、x-equals、x-max-items、x-max-length は constants.json の値を名前で指す（先頭の - は符号の反転）。数値はここに書かない",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "x-max-length": "action.name_max_chars"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "x-minimum": "action.duration_min_ms",
+      "x-maximum": "action.duration_max_ms"
+    },
+    "tracks": {
+      "type": "object",
+      "properties": {
+        "head.pan": {
+          "type": "array",
+          "minItems": 1,
+          "x-max-items": "action.max_points_per_track",
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0,
+                "x-maximum": "action.duration_max_ms",
+                "x-multiple-of": "action.time_step_ms"
+              },
+              "deg": {
+                "type": "number",
+                "x-minimum": "head.pan_min_deg",
+                "x-maximum": "head.pan_max_deg"
+              }
+            },
+            "required": [
+              "t",
+              "deg"
+            ]
+          }
+        },
+        "head.tilt": {
+          "type": "array",
+          "minItems": 1,
+          "x-max-items": "action.max_points_per_track",
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0,
+                "x-maximum": "action.duration_max_ms",
+                "x-multiple-of": "action.time_step_ms"
+              },
+              "deg": {
+                "type": "number",
+                "x-minimum": "head.tilt_min_deg",
+                "x-maximum": "head.tilt_max_deg"
+              }
+            },
+            "required": [
+              "t",
+              "deg"
+            ]
+          }
+        },
+        "drive": {
+          "type": "array",
+          "minItems": 1,
+          "x-max-items": "action.max_points_per_track",
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0,
+                "x-maximum": "action.duration_max_ms",
+                "x-multiple-of": "action.time_step_ms"
+              },
+              "linear_mps": {
+                "type": "number",
+                "x-minimum": "-action.linear_max_mps",
+                "x-maximum": "action.linear_max_mps"
+              },
+              "angular_rps": {
+                "type": "number",
+                "x-minimum": "-action.angular_max_rps",
+                "x-maximum": "action.angular_max_rps"
+              }
+            },
+            "required": [
+              "t",
+              "linear_mps",
+              "angular_rps"
+            ]
+          }
+        },
+        "eyes": {
+          "type": "array",
+          "minItems": 1,
+          "x-max-items": "action.max_points_per_track",
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0,
+                "x-maximum": "action.duration_max_ms",
+                "x-multiple-of": "action.time_step_ms"
+              },
+              "pattern": {
+                "enum": [
+                  "normal",
+                  "happy",
+                  "alert",
+                  "sleepy",
+                  "blink",
+                  "off"
+                ]
+              }
+            },
+            "required": [
+              "t",
+              "pattern"
+            ]
+          }
+        },
+        "sound": {
+          "type": "array",
+          "minItems": 1,
+          "x-max-items": "action.max_points_per_track",
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0,
+                "x-maximum": "action.duration_max_ms",
+                "x-multiple-of": "action.time_step_ms"
+              },
+              "clip": {
+                "enum": [
+                  "beep_ok",
+                  "beep_alert",
+                  "beep_error",
+                  "melody_happy",
+                  "melody_sleep"
+                ]
+              }
+            },
+            "required": [
+              "t",
+              "clip"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "schema",
+    "id",
+    "name",
+    "duration_ms",
+    "tracks"
+  ],
+  "$defs": {
+    "interpolation_vector": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "track": {
+          "enum": [
+            "head.pan",
+            "head.tilt"
+          ]
+        },
+        "points": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0,
+                "x-maximum": "action.duration_max_ms",
+                "x-multiple-of": "action.time_step_ms"
+              },
+              "deg": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "t",
+              "deg"
+            ]
+          }
+        },
+        "expected": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "t": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "deg": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "t",
+              "deg"
+            ]
+          }
+        }
+      },
+      "required": [
+        "description",
+        "track",
+        "points",
+        "expected"
+      ]
+    }
+  }
+}

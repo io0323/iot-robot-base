@@ -1,0 +1,438 @@
+{
+  "schema": "action.schema.json",
+  "type": "action",
+  "valid": [
+    {
+      "name": "うなずく",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "走行を含む",
+      "message": {
+        "schema": 1,
+        "id": "joy",
+        "name": "喜ぶ",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": 0.0,
+              "angular_rps": 1.0
+            },
+            {
+              "t": 600,
+              "linear_mps": 0.0,
+              "angular_rps": 0.0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        },
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "idがない",
+      "rejected_by": "schema",
+      "message": {
+        "schema": 1,
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "長さが文字列",
+      "rejected_by": "schema",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": "1200",
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "長さの上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 30001,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "長さの下限超え",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 99,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "名前が長すぎる",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "あああああああああああああああああああああ",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "角度の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 46
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "走行の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "drive": [
+            {
+              "t": 0,
+              "linear_mps": 0.21,
+              "angular_rps": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "時刻が50の倍数でない",
+      "rejected_by": "limit",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 10,
+              "deg": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "知らない目",
+      "rejected_by": "schema",
+      "message": {
+        "schema": 1,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "angry"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "知らない版",
+      "rejected_by": "schema",
+      "message": {
+        "schema": 2,
+        "id": "nod",
+        "name": "うなずく",
+        "duration_ms": 1200,
+        "tracks": {
+          "head.tilt": [
+            {
+              "t": 0,
+              "deg": 0
+            },
+            {
+              "t": 300,
+              "deg": -15
+            },
+            {
+              "t": 600,
+              "deg": 10
+            },
+            {
+              "t": 1200,
+              "deg": 0
+            }
+          ],
+          "eyes": [
+            {
+              "t": 0,
+              "pattern": "happy"
+            }
+          ],
+          "sound": [
+            {
+              "t": 300,
+              "clip": "beep_ok"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
