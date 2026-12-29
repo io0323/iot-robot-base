@@ -71,9 +71,11 @@ async def test_web_reports_failure_of_the_supervisor() -> None:
         ]
         assert trace["last_from_app_ns"] is None
         assert (await client.get(f"/trace?since_ns={trace['now_ns']}")).json()["faults"] == []
-        assert (await client.post("/reset")).status_code == 200
+        assert (await client.post("/reset", json={"x_m": 0.9})).status_code == 200
+        assert simulation.world.x_m == 0.9
+        assert (await client.post("/reset", json={"x_m": 9})).status_code == 422
         simulation.world.left_mps = 0.1
-        assert (await client.post("/reset")).status_code == 409
+        assert (await client.post("/reset", json={"x_m": 0.9})).status_code == 409
     assert commands == ["proc.kill api", "proc.kill motiond"]
 
 

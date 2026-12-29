@@ -3,11 +3,11 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from robot_base_common.framing import FramingError, encode, read_message
 
 from . import faults
@@ -19,6 +19,10 @@ SUPERVISOR_TIMEOUT_S = 1.0
 
 class FaultRequest(BaseModel):
     command: str
+
+
+class ResetRequest(BaseModel):
+    x_m: Annotated[float, Field(ge=-1.5, le=1.5)] = 0.0
 
 
 async def ask_supervisor(socket: Path, command: str) -> bool:
@@ -52,8 +56,8 @@ def create_app(
         return {**simulation.trace(since_ns), "last_from_app_ns": proxy.last_from_app_ns}
 
     @app.post("/reset")
-    async def post_reset() -> JSONResponse:
-        ok = simulation.reset_position()
+    async def post_reset(request: ResetRequest) -> JSONResponse:
+        ok = simulation.reset_position(request.x_m)
         return JSONResponse({"ok": ok}, status_code=200 if ok else 409)
 
     @app.post("/faults")

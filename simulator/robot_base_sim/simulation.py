@@ -203,11 +203,11 @@ class Simulation:
             case _:
                 raise ValueError(fault)
 
-    def reset_position(self) -> bool:
-        """試験の合間に出発点へ置き直す。走っている間は断る。"""
+    def reset_position(self, x_m: float = 0.0) -> bool:
+        """試験の合間に、部屋の中心線の上へ、前の壁に向けて置き直す。走っている間は断る。"""
         if max(abs(self.world.left_mps), abs(self.world.right_mps)) > STILL_MPS:
             return False
-        self.world.place(0.0, 0.0, 0.0)
+        self.world.place(x_m, 0.0, 0.0)
         return True
 
     def trace(self, since_ns: int = 0) -> dict[str, Any]:
