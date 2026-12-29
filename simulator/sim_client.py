@@ -129,6 +129,25 @@ class Trace:
         check(bool(times), f"no record of {command}")
         return times[-1]
 
+    def signal_ns(self, command: str) -> int:
+        """プロセスへ信号を送る直前の時刻。"""
+        [*_, fault] = [f for f in self.faults if f["command"] == command] or [{}]
+        check(bool(fault.get("signal")), f"no signal for {command}")
+        before_ns: int = fault["signal"]["before_ns"]
+        return before_ns
+
+    def signal_delay(self, command: str, measured_ms: float) -> str:
+        """頼んだ時刻から測った値と、信号を送り終えるまでの時間。遅れの原因を見分けるための記録。"""
+        before_ns = self.signal_ns(command)
+        requested_ns = self.fault_ns(command)
+        [*_, fault] = [f for f in self.faults if f["command"] == command]
+        waited_ms = (before_ns - requested_ns) / 1e6
+        sent_ms = (fault["signal"]["after_ns"] - before_ns) / 1e6
+        return (
+            f"頼んだ時刻からは {measured_ms + waited_ms:.0f} ms"
+            f"（信号まで {waited_ms:.1f} ms、送るのに {sent_ms:.1f} ms）"
+        )
+
     def since(self, at_ns: int) -> list[Message]:
         return [row for row in self.rows if row["at_ns"] >= at_ns]
 

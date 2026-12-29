@@ -175,8 +175,10 @@ class Simulation:
 
     # --- 故障と記録 ---
 
-    def record_fault(self, command: str) -> None:
-        self._faults.append({"at_ns": time.monotonic_ns(), "command": command})
+    def record_fault(self, command: str) -> dict[str, Any]:
+        record = {"at_ns": time.monotonic_ns(), "command": command}
+        self._faults.append(record)
+        return record
 
     def cause(self, fault: WorldFault) -> None:
         match fault:

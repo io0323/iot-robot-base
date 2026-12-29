@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from robot_base_common.framing import FramingError, encode, read_message
+from robot_base_common.framing import FramingError, Message, encode, read_message
 
 from . import faults
 from .proxy import Proxy
@@ -25,7 +25,8 @@ class ResetRequest(BaseModel):
     x_m: Annotated[float, Field(ge=-1.5, le=1.5)] = 0.0
 
 
-async def ask_supervisor(socket: Path, command: str) -> bool:
+async def ask_supervisor(socket: Path, command: str) -> Message | None:
+    """信号を送った時刻を返す。送れなければ None。"""
     try:
         async with asyncio.timeout(SUPERVISOR_TIMEOUT_S):
             reader, writer = await asyncio.open_unix_connection(socket)
@@ -35,14 +36,16 @@ async def ask_supervisor(socket: Path, command: str) -> bool:
             finally:
                 writer.close()
     except (OSError, TimeoutError, FramingError):
-        return False
-    return reply is not None and reply.get("ok") is True
+        return None
+    if reply is None or reply.get("ok") is not True:
+        return None
+    return {name: reply[name] for name in ("before_ns", "after_ns")}
 
 
 def create_app(
     simulation: Simulation,
     proxy: Proxy,
-    control_process: Callable[[str], Awaitable[bool]],
+    control_process: Callable[[str], Awaitable[Message | None]],
 ) -> FastAPI:
     app = FastAPI(title="robot-base simulator")
 
@@ -67,13 +70,14 @@ def create_app(
         except faults.FaultError as error:
             return JSONResponse({"ok": False, "message": str(error)}, status_code=422)
         # 起こす前の時刻にする。起こす処理にかかった時間を、停止が早かったことにしない
-        simulation.record_fault(request.command)
+        record = simulation.record_fault(request.command)
         if isinstance(fault, faults.NetDrop):
             return JSONResponse({"ok": True, "dropped": proxy.drop()})
         if isinstance(fault, faults.WorldFault):
             simulation.cause(fault)
             return JSONResponse({"ok": True})
-        ok = await control_process(request.command)
-        return JSONResponse({"ok": ok}, status_code=200 if ok else 503)
+        signaled = await control_process(request.command)
+        record["signal"] = signaled
+        return JSONResponse({"ok": bool(signaled)}, status_code=200 if signaled else 503)
 
     return app

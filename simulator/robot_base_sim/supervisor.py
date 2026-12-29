@@ -6,7 +6,8 @@ import logging
 import os
 import signal
 import sys
-from dataclasses import dataclass
+import time
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from robot_base_common import jsonlog
@@ -38,6 +39,17 @@ SERVICES = (
 )
 
 
+@dataclass(frozen=True)
+class Signaled:
+    """信号を送る直前と直後の時刻。
+
+    頼んだ時刻から測ると、頼みが届くまでの遅れが、本体の遅れに見える。
+    """
+
+    before_ns: int
+    after_ns: int
+
+
 class Unit:
     def __init__(self, service: Service) -> None:
         self.service = service
@@ -62,14 +74,15 @@ class Unit:
             logger.warning("supervisor.exited", extra={"service": name, "code": code})
             await asyncio.sleep(self.service.restart_after_s)
 
-    def kill(self) -> bool:
+    def kill(self) -> Signaled | None:
         return self._signal(signal.SIGKILL)
 
-    def stop(self) -> bool:
+    def stop(self) -> Signaled | None:
         """固まらせる。実機と同じく、監視の時間が過ぎたら落として再起動する。"""
         process = self._process
-        if not self._signal(signal.SIGSTOP):
-            return False
+        signaled = self._signal(signal.SIGSTOP)
+        if signaled is None:
+            return None
 
         def expire() -> None:
             if self._process is process:
@@ -77,13 +90,14 @@ class Unit:
                 self.kill()
 
         asyncio.get_running_loop().call_later(self.service.watchdog_s, expire)
-        return True
+        return signaled
 
-    def _signal(self, number: signal.Signals) -> bool:
+    def _signal(self, number: signal.Signals) -> Signaled | None:
         if self._process is None or self._process.returncode is not None:
-            return False
+            return None
+        before_ns = time.monotonic_ns()
         self._process.send_signal(number)
-        return True
+        return Signaled(before_ns, time.monotonic_ns())
 
     @staticmethod
     async def _terminate(process: asyncio.subprocess.Process) -> None:
@@ -106,15 +120,19 @@ async def run(socket: Path) -> None:
             fault = faults.parse(str(message.get("command")))
         except faults.FaultError:
             fault = None
-        ok = False
+        signaled = None
         if isinstance(fault, faults.ProcessFault):
             unit = units[fault.process]
-            ok = unit.stop() if fault.action == "stop" else unit.kill()
+            signaled = unit.stop() if fault.action == "stop" else unit.kill()
             logger.warning(
                 "supervisor.fault",
-                extra={"action": fault.action, "service": fault.process, "ok": ok},
+                extra={
+                    "action": fault.action,
+                    "service": fault.process,
+                    "ok": signaled is not None,
+                },
             )
-        peer.send({"ok": ok})
+        peer.send({"ok": signaled is not None, **(asdict(signaled) if signaled else {})})
 
     main = asyncio.current_task()
     assert main is not None  # noqa: S101

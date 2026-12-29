@@ -361,8 +361,10 @@ async def stuck_behavior(bench: Bench, result: Measured) -> None:
     await bench.room.fault("proc.stop behavior")
     await asyncio.sleep(1)
     trace = await bench.room.trace()
-    at_ns = trace.fault_ns("proc.stop behavior")
-    result.at_most("減速の開始", trace.slowing_ms(at_ns), 340)
+    at_ns = trace.signal_ns("proc.stop behavior")
+    slowing_ms = trace.slowing_ms(at_ns)
+    result.at_most("減速の開始", slowing_ms, 340)
+    result.note(trace.signal_delay("proc.stop behavior", slowing_ms))
     result.note(f"停止 {trace.stop_ms(at_ns):.0f} ms、{trace.distance_m(at_ns):.3f} m")
     await bench.pilot.wait_safety("SAFE_STOP", "BEHAVIOR_LOST")
     # 監視で落とされて、起動し直すのを待つ
