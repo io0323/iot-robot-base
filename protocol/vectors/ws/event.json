@@ -24,6 +24,17 @@
         "detail": null,
         "future_field": 1
       }
+    },
+    {
+      "name": "理由をコンマでつなぐ",
+      "message": {
+        "v": 1,
+        "type": "event",
+        "at_ms": 1798542000000,
+        "kind": "safety.changed",
+        "code": "E_STOP",
+        "detail": "RESTARTED,APP_ESTOP"
+      }
     }
   ],
   "invalid": [

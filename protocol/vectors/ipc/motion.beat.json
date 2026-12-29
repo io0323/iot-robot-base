@@ -49,6 +49,18 @@
         "type": "beat",
         "mode": 1
       }
+    },
+    {
+      "name": "廃止したboot_ack",
+      "rejected_by": "schema",
+      "message": {
+        "type": "boot_ack"
+      }
+    },
+    {
+      "name": "オブジェクトでない",
+      "rejected_by": "parser",
+      "raw": "[\"beat\"]"
     }
   ]
 }

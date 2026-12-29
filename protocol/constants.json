@@ -15,7 +15,9 @@
     "ws_close_unauthorized": 4401,
     "ws_close_version_mismatch": 4409,
     "ws_close_message_too_big": 4413,
-    "video_header_bytes": 16
+    "video_header_bytes": 16,
+    "ws_close_idle": 4408,
+    "ws_close_too_many_clients": 4429
   },
   "ipc": {
     "reconnect_interval_ms": 200,
@@ -24,7 +26,7 @@
     "state_hz": 5,
     "peer_timeout_ms": 600,
     "estop_result_timeout_ms": 200,
-    "behavior_result_timeout_ms": 1000,
+    "behavior_result_timeout_ms": 1500,
     "event_queue_max": 100
   },
   "drive": {
@@ -39,7 +41,9 @@
     "angular_default_rps": 1.0,
     "accel_mps2": 0.5,
     "decel_mps2": 1.0,
-    "emergency_decel_mps2": 2.0
+    "emergency_decel_mps2": 2.0,
+    "stop_wait_ms": 1000,
+    "stop_speed_mps": 0.02
   },
   "head": {
     "pan_min_deg": -80,
@@ -58,6 +62,7 @@
     "obstacle_slow_m": 0.6,
     "obstacle_stop_m": 0.25,
     "cliff_recovery_max_mps": 0.1,
+    "cliff_recovery_command_max_mps": 0.08,
     "tilt_stop_deg": 30,
     "tilt_stop_after_ms": 100,
     "tilt_clear_deg": 10,
@@ -70,7 +75,8 @@
     "imu_stale_ms": 100,
     "env_stale_ms": 5000,
     "hardware_watchdog_nominal_ms": 150,
-    "hardware_watchdog_max_ms": 200
+    "hardware_watchdog_max_ms": 200,
+    "battery_stale_ms": 1000
   },
   "battery": {
     "average_ms": 1000,

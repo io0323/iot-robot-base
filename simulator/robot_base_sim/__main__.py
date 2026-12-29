@@ -1,5 +1,6 @@
 import asyncio
 import os
+import time
 from functools import partial
 from pathlib import Path
 
@@ -17,11 +18,9 @@ WEB_PORT = 8090
 
 async def run() -> None:
     directory = Path(os.environ.get("ROBOT_BASE_SIM_DIR", "/run/robot-base-sim"))
-    simulation = Simulation()
+    simulation = Simulation(time.monotonic())
     proxy = Proxy(os.environ.get("ROBOT_BASE_ROBOT_HOST", "robot"), Protocol.PORT)
-    app = create_app(
-        simulation.state, proxy.drop, partial(ask_supervisor, directory / "supervisor.sock")
-    )
+    app = create_app(simulation, proxy, partial(ask_supervisor, directory / "supervisor.sock"))
     config = uvicorn.Config(app, host=ANY_HOST, port=WEB_PORT, log_config=None, access_log=False)
     async with asyncio.TaskGroup() as group:
         background = [

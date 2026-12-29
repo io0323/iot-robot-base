@@ -34,9 +34,6 @@
         },
         {
           "$ref": "#/$defs/motion.head"
-        },
-        {
-          "$ref": "#/$defs/motion.boot_ack"
         }
       ]
     },
@@ -180,17 +177,6 @@
         "pan_deg",
         "tilt_deg",
         "max_dps"
-      ]
-    },
-    "motion.boot_ack": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "const": "boot_ack"
-        }
-      },
-      "required": [
-        "type"
       ]
     },
     "motion.telemetry": {

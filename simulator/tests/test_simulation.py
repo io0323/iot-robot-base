@@ -1,6 +1,9 @@
+from typing import Any
+
 import pytest
 from robot_base_common.framing import Message
-from robot_base_sim.simulation import Simulation
+from robot_base_sim.faults import WorldFault, parse
+from robot_base_sim.simulation import TRACE_COLUMNS, Simulation
 from robot_base_sim.watchdog import HeartbeatWatchdog
 from robot_base_sim.world import STEP_S
 
@@ -36,7 +39,8 @@ def test_toggling_every_20_ms_keeps_it_enabled() -> None:
 
 
 def command(heartbeat: bool, brake: bool = False) -> Message:
-    return {"left": 0.5, "right": 0.5, "brake": brake, "heartbeat": heartbeat}
+    output = {"left": 0.5, "right": 0.5, "brake": brake, "heartbeat": heartbeat}
+    return {**output, "pan_deg": 10.0, "tilt_deg": 0.0}
 
 
 def run(simulation: Simulation, heartbeat: bool, brake: bool = False) -> None:
@@ -61,3 +65,83 @@ def test_output_with_heartbeat_moves_unless_braked() -> None:
     run(braked, heartbeat=True, brake=True)
     assert moving.world.x_m > 0.3
     assert braked.world.x_m == 0.0
+
+
+def cause(simulation: Simulation, command: str) -> None:
+    fault = parse(command)
+    assert isinstance(fault, WorldFault)
+    simulation.cause(fault)
+
+
+def last_row(simulation: Simulation) -> dict[str, Any]:
+    return dict(zip(TRACE_COLUMNS, simulation.trace()["rows"][-1], strict=True))
+
+
+def test_last_output_stays_until_the_watchdog_cuts_the_drive() -> None:
+    simulation = Simulation()
+    run(simulation, heartbeat=True)
+    row = last_row(simulation)
+    assert (row["output"], row["drive_enabled"], row["pan_deg"]) == ("drive", True, 10.0)
+    # 100周目は心拍が Low。立ち上がりは 40 ms 前なので、残りは 110 ms
+    now = 100 * 4 * STEP_S
+    for _ in range(21):
+        now += STEP_S
+        simulation.step(now)
+    assert last_row(simulation)["output"] == "drive"
+    simulation.step(now + 2 * STEP_S)
+    row = last_row(simulation)
+    assert (row["output"], row["drive_enabled"]) == ("coast", False)
+
+
+def test_power_cut_coasts_even_while_braking() -> None:
+    simulation = Simulation()
+    run(simulation, heartbeat=True)
+    cause(simulation, "power.cut")
+    simulation.apply(command(True, brake=True), 2.0)
+    assert simulation.drive(2.0) == "coast"
+    assert simulation.sensors()["drive_power"] is False
+    cause(simulation, "power.restore")
+    assert simulation.drive(2.0) == "brake"
+
+
+def test_world_faults_and_their_restoration() -> None:
+    simulation = Simulation()
+    now = 0.0
+
+    def after(*commands: str) -> Message:
+        nonlocal now
+        for text in commands:
+            cause(simulation, text)
+        for _ in range(30):
+            now += STEP_S
+            simulation.step(now)
+        return simulation.sensors()
+
+    assert not any(after()["cliff"].values())
+    sensors = after("cliff.set front_left", "tilt.set 35", "range.fault rear", "battery.set 6.7")
+    assert [name for name, on in sensors["cliff"].items() if on] == ["front_left"]
+    assert sensors["accel_mps2"][0] < -5
+    assert sensors["ranges_m"]["rear"] is None
+    assert sensors["ranges_m"]["front_left"] == pytest.approx(1.88, abs=0.02)
+    assert sensors["battery_v"] == 6.7
+    sensors = after("cliff.clear", "tilt.set 0", "range.clear", "battery.set 7.8")
+    assert not any(sensors["cliff"].values())
+    assert sensors["ranges_m"]["rear"] is not None
+    after("wheel.jam left")
+    assert simulation.world.jammed == {"left"}
+    after("wheel.free")
+    assert simulation.world.jammed == set()
+
+
+def test_same_inputs_give_the_same_noise() -> None:
+    first, second = Simulation(), Simulation()
+    assert first.sensors() == second.sensors()
+
+
+def test_trace_keeps_60_seconds() -> None:
+    simulation = Simulation()
+    for i in range(12100):
+        simulation.step(i * STEP_S)
+    rows = simulation.trace()["rows"]
+    assert len(rows) == 12000
+    assert len(simulation.trace(rows[-1][0])["rows"]) == 1

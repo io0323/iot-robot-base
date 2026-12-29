@@ -43,10 +43,14 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(entry, ensure_ascii=False, default=str)
 
 
+def quiet_libraries() -> None:
+    """接続のたびの記録を止める。DEBUG では、トークンの入った見出しも書いてしまう。"""
+    for name in ("uvicorn", "websockets", "httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 def configure(process: str) -> None:
     handler = logging.StreamHandler(sys.stdout)
     handler.setFormatter(JsonFormatter(process))
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
-    # 接続のたびに、同じ内容を文章でも出してしまう
-    for name in ("uvicorn", "httpx"):
-        logging.getLogger(name).setLevel(logging.WARNING)
+    quiet_libraries()

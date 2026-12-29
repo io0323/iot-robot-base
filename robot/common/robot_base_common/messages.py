@@ -105,6 +105,13 @@ class Ping(ClientModel):
     t: float
 
 
+class PairRequest(Model):
+    """POST /v1/pair の本文。"""
+
+    secret: Annotated[str, Field(min_length=1)] = Field(repr=False)
+    device_name: Annotated[str, Field(min_length=1)]
+
+
 type ClientRequest = SimpleRequest | ModeStart | SafetyAck
 type ClientMessage = Annotated[
     DriveMessage | HeadMessage | SimpleRequest | ModeStart | SafetyAck | Ping,
@@ -196,6 +203,55 @@ class State(Model):
     tilt_deg: float | None
     battery_v: float | None
     patrol: PatrolProgress | None
+
+
+class ControlRequest(Model):
+    client_id: Annotated[str, Field(min_length=1)]
+    recv_mono_ns: Annotated[int, Field(ge=0)]
+
+
+class ControlDrive(ControlRequest):
+    type: Literal["drive"]
+    seq: Seq
+    linear_mps: LinearMps
+    angular_rps: AngularRps
+    ttl_ms: TtlMs
+
+
+class ControlHead(ControlRequest):
+    type: Literal["head"]
+    seq: Seq
+    pan_deg: PanDeg
+    tilt_deg: TiltDeg
+
+
+class ControlStart(ControlRequest):
+    type: Literal["mode.start"]
+    request_id: RequestId
+    mode: Literal["MANUAL", "PATROL", "ACTION"]
+    action_id: Annotated[str, Field(min_length=1)] | None = None
+
+    @model_validator(mode="after")
+    def _action_needs_id(self) -> Self:
+        if self.mode == "ACTION" and self.action_id is None:
+            raise ValueError("action_id is required for ACTION")
+        return self
+
+
+class ControlStop(ControlRequest):
+    type: Literal["mode.stop"]
+    request_id: RequestId
+
+
+type ControlMessage = Annotated[
+    ControlDrive | ControlHead | ControlStart | ControlStop, Field(discriminator="type")
+]
+_CONTROL: TypeAdapter[ControlMessage] = TypeAdapter(ControlMessage)
+
+
+def parse_control(message: Message) -> ControlMessage:
+    """robot-api から behavior への要求。不正なら ValidationError。"""
+    return _CONTROL.validate_python(message)
 
 
 class ControlResult(Model):

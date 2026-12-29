@@ -10,7 +10,7 @@ iOS は、共通のコードがビルドできる状態を保つ。画面を仕�
 ## 始める前に
 
 1. P2a が `origin/main` に入っていることを確かめる。入っていなければ、作業を始めずに報告する。
-2. `origin/main` から `phase/p2b-app-drive` を切る。
+2. `git switch --no-track -c phase/p2b-app-drive origin/main` でブランチを切る。push は `git push -u origin phase/p2b-app-drive` のように、相手を必ず書く。
 3. `make check` と `make sim-faults` が、変更前の状態で通ることを確かめる。
 
 ## 最初に読むもの

@@ -118,6 +118,14 @@ class ProtocolContractTest {
     }
 
     @Test
+    fun unknownBatteryIsNotZero() {
+        val text = status("battery_v" to JsonNull, "battery_level" to JsonPrimitive("unknown"))
+        val status = assertIs<StatusDto>(assertNotNull(decodeRobotMessage(text))).toDomain()
+        assertNull(status.batteryVolts)
+        assertEquals(BatteryLevel.UNKNOWN, status.batteryLevel)
+    }
+
+    @Test
     fun knownValuesAreMapped() {
         val status = assertIs<StatusDto>(assertNotNull(decodeRobotMessage(status()))).toDomain()
         assertEquals(Mode.IDLE, status.mode)

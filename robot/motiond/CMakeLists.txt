@@ -10,6 +10,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(ROBOT_BASE_SANITIZE "AddressSanitizer と UBSan を有効にする" OFF)
+option(ROBOT_BASE_COVERAGE "網羅率を測る" OFF)
 option(ROBOT_BASE_TESTS "テストを作る" ON)
 
 include(FetchContent)
@@ -17,7 +18,11 @@ FetchContent_Declare(nlohmann_json
   URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
   URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
   SYSTEM)
-FetchContent_MakeAvailable(nlohmann_json)
+FetchContent_Declare(tomlplusplus
+  URL https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.5.2.tar.gz
+  URL_HASH SHA256=d1fda591467cdf06f61ccf977cafca726c23a383445cbf3c41c1ba2457d6af17
+  SYSTEM)
+FetchContent_MakeAvailable(nlohmann_json tomlplusplus)
 find_package(Threads REQUIRED)
 
 add_library(robot_base_options INTERFACE)
@@ -30,16 +35,24 @@ if(ROBOT_BASE_SANITIZE)
   target_link_options(robot_base_options INTERFACE -fsanitize=address,undefined)
 endif()
 
+if(ROBOT_BASE_COVERAGE)
+  target_compile_options(robot_base_options INTERFACE --coverage -fprofile-update=atomic)
+  target_link_options(robot_base_options INTERFACE --coverage)
+endif()
+
 # core は、ほかのどのライブラリにもつながない。hal はヘッダーのインターフェースだけを使う
-add_library(robot_base_core STATIC src/core/control_loop.cpp src/core/safety_latch.cpp)
+add_library(robot_base_core STATIC 
+  src/core/control_loop.cpp src/core/head_mover.cpp src/core/motion.cpp
+  src/core/robot_config.cpp src/core/safety_supervisor.cpp src/core/self_test.cpp)
 target_include_directories(robot_base_core PUBLIC include)
 target_link_libraries(robot_base_core PRIVATE robot_base_options)
 
 add_library(robot_base_ipc STATIC
-  src/ipc/framing.cpp src/ipc/log.cpp src/ipc/messages.cpp src/ipc/motion_server.cpp
+  src/ipc/config_file.cpp src/ipc/estop_mark.cpp src/ipc/framing.cpp src/ipc/log.cpp src/ipc/messages.cpp src/ipc/motion_server.cpp
   src/ipc/safety_server.cpp src/ipc/socket_server.cpp)
 target_link_libraries(robot_base_ipc
-  PUBLIC robot_base_core nlohmann_json::nlohmann_json PRIVATE robot_base_options)
+  PUBLIC robot_base_core nlohmann_json::nlohmann_json
+  PRIVATE tomlplusplus::tomlplusplus robot_base_options)
 
 add_library(robot_base_hal_sim STATIC src/hal/sim_hal.cpp)
 target_link_libraries(robot_base_hal_sim
@@ -58,12 +71,14 @@ if(ROBOT_BASE_TESTS)
   set(INSTALL_GTEST OFF)
   FetchContent_MakeAvailable(googletest)
   add_executable(motiond_tests
-    tests/control_loop_test.cpp tests/framing_test.cpp tests/server_test.cpp
-    tests/sim_hal_test.cpp tests/vectors_test.cpp)
+    tests/config_test.cpp tests/control_loop_test.cpp tests/estop_mark_test.cpp
+    tests/framing_test.cpp tests/motion_test.cpp tests/safety_test.cpp tests/self_test_test.cpp
+    tests/server_test.cpp tests/sim_hal_test.cpp tests/vectors_test.cpp)
   target_link_libraries(motiond_tests PRIVATE
     robot_base_core robot_base_ipc robot_base_hal_sim robot_base_options GTest::gtest_main)
   target_compile_definitions(motiond_tests PRIVATE
-    ROBOT_BASE_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/vectors")
+    ROBOT_BASE_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/vectors"
+    ROBOT_BASE_CONFIG_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../deploy/robot.toml")
   include(GoogleTest)
   gtest_discover_tests(motiond_tests)
 endif()

@@ -141,10 +141,19 @@ MotionMessage motion_from(const json& object) {
     }
     return head;
   }
-  if (type == "boot_ack") {
-    return BootAck{};
-  }
   throw std::invalid_argument("type");
+}
+
+std::uint32_t reasons_from(const json& object) {
+  const json& names = object.at("reasons");
+  if (!names.is_array() || names.empty()) {
+    throw std::invalid_argument("reasons");
+  }
+  std::uint32_t reasons = 0;
+  for (const json& name : names) {
+    reasons |= value_of(kReasons, name);
+  }
+  return reasons;
 }
 
 SafetyMessage safety_from(const json& object) {
@@ -157,13 +166,7 @@ SafetyMessage safety_from(const json& object) {
   }
   if (type == "ack") {
     Ack ack{request_id(object), 0};
-    const json& reasons = object.at("reasons");
-    if (!reasons.is_array() || reasons.empty()) {
-      throw std::invalid_argument("reasons");
-    }
-    for (const json& reason : reasons) {
-      ack.reasons |= value_of(kReasons, reason);
-    }
+    ack.reasons = reasons_from(object);
     return ack;
   }
   throw std::invalid_argument("type");
@@ -202,6 +205,15 @@ std::optional<SafetyMessage> parse_safety(std::string_view text) {
   return parse(text, safety_from);
 }
 
+std::string encode_mark(std::uint32_t reasons) {
+  return json{{"reasons", reason_names(reasons)}}.dump();
+}
+
+std::optional<std::uint32_t> parse_mark(std::string_view text) {
+  const auto reasons = parse(text, reasons_from);
+  return reasons && (*reasons & ~core::kEstopReasons) == 0 ? reasons : std::nullopt;
+}
+
 bool looks_like_estop(std::string_view text) {
   const json object = json::parse(text, nullptr, false);
   if (!object.is_object()) {
@@ -228,8 +240,7 @@ std::string encode(const MotionMessage& message) {
                                           {"pan_deg", head.pan_deg},
                                           {"tilt_deg", head.tilt_deg},
                                           {"max_dps", head.max_dps}};
-                            },
-                            [](const BootAck&) { return json{{"type", "boot_ack"}}; }},
+                            }},
                  message);
   return object.dump();
 }
@@ -256,9 +267,9 @@ std::string encode(const Telemetry& message) {
   json object = safety_fields(message.safety);
   object["type"] = "telemetry";
   object["speed_mps"] = optional_number(message.speed_mps);
-  object["yaw_deg"] = optional_number(readings.yaw_deg);
-  object["pan_deg"] = optional_number(readings.pan_deg);
-  object["tilt_deg"] = optional_number(readings.tilt_deg);
+  object["yaw_deg"] = optional_number(message.yaw_deg);
+  object["pan_deg"] = optional_number(message.pan_deg);
+  object["tilt_deg"] = optional_number(message.tilt_deg);
   object["battery_v"] = optional_number(readings.battery_v);
   object["temp_c"] = optional_number(readings.temp_c);
   object["humid_pct"] = optional_number(readings.humid_pct);

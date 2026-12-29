@@ -1,0 +1,172 @@
+#include <cmath>
+
+#include "robot_base/core/constants.hpp"
+#include "robot_base/core/safety.hpp"
+
+namespace robot_base::core {
+namespace {
+
+namespace limits = constants::safety;
+using std::chrono::milliseconds;
+
+constexpr std::uint32_t kFrontCliffs = 0b0011;
+constexpr std::uint32_t kRearCliffs = 0b1100;
+constexpr int kPowerLowCycles = 2;
+
+// 条件が続いている時間。途切れたら数え直す
+bool lasted(std::optional<Clock::time_point>& since, bool condition, Clock::time_point now,
+            std::int64_t duration_ms) {
+  if (!condition) {
+    since.reset();
+    return false;
+  }
+  if (!since) {
+    since = now;
+  }
+  return now - *since >= milliseconds(duration_ms);
+}
+
+}  // namespace
+
+SafetySupervisor::SafetySupervisor(std::uint32_t restored)
+    : latched_(Restarted | (restored & kEstopReasons)) {}
+
+void SafetySupervisor::request_estop() { latched_ |= AppEstop; }
+
+void SafetySupervisor::report_self_test_failure() { latched_ |= SensorFault; }
+
+SafetyOutput SafetySupervisor::evaluate(const SafetyInputs& in) {
+  clearable_ = AppEstop | Cliff;
+  if (in.self_test_passed) {
+    clearable_ |= Restarted;
+  }
+  check_comm(in);
+  check_cliff(in);
+  check_tilt(in);
+  check_behavior(in);
+  check_sensors(in);
+  check_drive_power(in);
+  // 消す条件はない。NaN も低いとみなす
+  if (!(in.battery_v >= constants::battery::kCriticalV)) {
+    latched_ |= LowBattery;
+  }
+  SafetyOutput output = stopped();
+  if (latched_ == 0) {
+    output.state = Safety::Ok;
+    output.allow = allow(in);
+  }
+  return output;
+}
+
+SafetyOutput SafetySupervisor::stopped() const {
+  return {(latched_ & kEstopReasons) != 0 ? Safety::EStop : Safety::SafeStop, latched_, Allow{}};
+}
+
+bool SafetySupervisor::acknowledge(std::uint32_t reasons) {
+  const std::uint32_t cleared = reasons & clearable_ & ~kEstopReasons;
+  if ((cleared & latched_ & Cliff) != 0) {
+    // 今ある段差は確認済み。離れてからもう一度検出したら、また止まる
+    acknowledged_cliffs_ = cliffs_;
+  }
+  latched_ &= ~cleared;
+  return (latched_ & reasons) == 0;
+}
+
+bool SafetySupervisor::releasable() const { return (latched_ & kEstopReasons & ~clearable_) == 0; }
+
+bool SafetySupervisor::release() {
+  if ((latched_ & kEstopReasons) == 0 || !releasable()) {
+    return false;
+  }
+  latched_ &= ~kEstopReasons;
+  return true;
+}
+
+void SafetySupervisor::check_comm(const SafetyInputs& in) {
+  const bool waited =
+      lasted(manual_since_, in.manual, in.now, constants::drive::kFirstCommandTimeoutMs);
+  const bool expired = in.manual && (in.drive_expires_at ? in.now >= *in.drive_expires_at : waited);
+  if (expired) {
+    latched_ |= CommLost;
+  } else if (in.api_connected) {
+    clearable_ |= CommLost;
+  }
+}
+
+void SafetySupervisor::check_cliff(const SafetyInputs& in) {
+  cliffs_ = (in.cliff_fl ? 1u : 0u) | (in.cliff_fr ? 2u : 0u) | (in.cliff_rl ? 4u : 0u) |
+            (in.cliff_rr ? 8u : 0u);
+  acknowledged_cliffs_ &= cliffs_;
+  if ((cliffs_ & ~acknowledged_cliffs_) != 0) {
+    latched_ |= Cliff;
+  }
+}
+
+void SafetySupervisor::check_tilt(const SafetyInputs& in) {
+  // 比較の向きは、NaN を「傾いている」とみなすように選ぶ
+  const bool tilted = !(std::abs(in.tilt_deg) <= limits::kTiltStopDeg);
+  if (tilted && !tilted_since_) {
+    tilted_since_ = in.tilt_measured_at.value_or(in.now);
+  }
+  if (lasted(tilted_since_, tilted, in.now, limits::kTiltStopAfterMs)) {
+    latched_ |= Tilt;
+  }
+  const bool level = std::abs(in.tilt_deg) <= limits::kTiltClearDeg;
+  if (lasted(level_since_, level, in.now, limits::kClearAfterMs)) {
+    clearable_ |= Tilt;
+  }
+}
+
+void SafetySupervisor::check_behavior(const SafetyInputs& in) {
+  const bool beating =
+      in.behavior_beat_at &&
+      in.now - *in.behavior_beat_at < milliseconds(constants::control_loop::kBehaviorBeatTimeoutMs);
+  if (in.moving_mode && !beating) {
+    latched_ |= BehaviorLost;
+  }
+  if (lasted(beating_since_, beating, in.now, limits::kClearAfterMs)) {
+    clearable_ |= BehaviorLost;
+  }
+}
+
+void SafetySupervisor::check_sensors(const SafetyInputs& in) {
+  const bool healthy = in.sensors_ok && in.wheels_ok && in.timing_ok;
+  if (!healthy) {
+    latched_ |= SensorFault;
+  }
+  if (lasted(healthy_since_, healthy, in.now, limits::kClearAfterMs)) {
+    clearable_ |= SensorFault;
+  }
+}
+
+void SafetySupervisor::check_drive_power(const SafetyInputs& in) {
+  power_low_count_ = in.drive_power ? 0 : power_low_count_ + 1;
+  if (power_low_count_ >= kPowerLowCycles) {
+    latched_ |= DrivePowerOff;
+    power_low_count_ = kPowerLowCycles;
+  }
+  if (lasted(powered_since_, in.drive_power, in.now, limits::kDrivePowerRestoreMs)) {
+    clearable_ |= DrivePowerOff;
+  }
+}
+
+Allow SafetySupervisor::allow(const SafetyInputs& in) const {
+  const auto open = [](const std::optional<double>& distance_m) {
+    return distance_m && *distance_m > limits::kObstacleStopM;
+  };
+  const bool front_cliff = (cliffs_ & kFrontCliffs) != 0;
+  const bool rear_cliff = (cliffs_ & kRearCliffs) != 0;
+  if (front_cliff && rear_cliff) {
+    return {};
+  }
+  Allow result;
+  result.forward = !front_cliff && open(in.range_front_left_m) && open(in.range_front_right_m);
+  result.backward = !rear_cliff && open(in.range_rear_m);
+  result.rotate = !front_cliff && !rear_cliff;
+  // 走り始めの行き過ぎを含めた実際の速度を、復帰の上限に収めるため、指令はそれより低くする
+  result.limit_mps =
+      result.rotate ? in.limit_mps : std::fmin(in.limit_mps, limits::kCliffRecoveryCommandMaxMps);
+  return result;
+}
+
+}  // namespace robot_base::core

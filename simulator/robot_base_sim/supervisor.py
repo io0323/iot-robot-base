@@ -18,6 +18,7 @@ from . import faults
 logger = logging.getLogger(__name__)
 
 STOP_TIMEOUT_S = 3.0
+API_ONLY = ("ROBOT_BASE_DEV_TOKEN", "ROBOT_BASE_PAIRING_SECRET_FILE")
 
 
 @dataclass(frozen=True)
@@ -45,11 +46,11 @@ class Unit:
     async def run(self) -> None:
         name = self.service.name
         while True:
-            # 開発用トークンを使うのは api だけ。ほかのプロセスには渡さない
+            # トークンと秘密の値を使うのは api だけ。ほかのプロセスには渡さない
             env = {
                 key: value
                 for key, value in os.environ.items()
-                if name == "api" or key != "ROBOT_BASE_DEV_TOKEN"
+                if name == "api" or key not in API_ONLY
             }
             self._process = await asyncio.create_subprocess_exec(*self.service.command, env=env)
             logger.info("supervisor.started", extra={"service": name, "pid": self._process.pid})

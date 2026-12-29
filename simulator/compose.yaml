@@ -7,11 +7,21 @@ services:
       dockerfile: simulator/Dockerfile
       target: robot
     init: true
+    user: "${ROBOT_BASE_UID:-1000}:${ROBOT_BASE_GID:-1000}"
     environment:
       ROBOT_BASE_HAL: sim
       ROBOT_BASE_DEV_TOKEN: ${ROBOT_BASE_DEV_TOKEN:?make sim-up で起動する}
+      ROBOT_BASE_PAIRING_SECRET_FILE: /etc/robot-base/pairing.secret
     volumes:
       - sim-run:/run/robot-base-sim
+      - sim-data:/var/lib/robot-base
+      - ./.pairing.secret:/etc/robot-base/pairing.secret:ro
+    # 実機と同じく、コンテナを作り直すと緊急停止の印が消える
+    tmpfs:
+      - /run/robot-base:mode=0700,uid=${ROBOT_BASE_UID:-1000},gid=${ROBOT_BASE_GID:-1000}
+    # 制御スレッドを、実機と同じリアルタイムの優先度で動かす
+    ulimits:
+      rtprio: 60
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
@@ -21,6 +31,7 @@ services:
       dockerfile: simulator/Dockerfile
       target: sim
     init: true
+    user: "${ROBOT_BASE_UID:-1000}:${ROBOT_BASE_GID:-1000}"
     volumes:
       - sim-run:/run/robot-base-sim
     ports:
@@ -33,3 +44,4 @@ services:
 
 volumes:
   sim-run:
+  sim-data:

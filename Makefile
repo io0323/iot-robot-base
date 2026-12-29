@@ -5,10 +5,16 @@ PY := .venv/bin/python
 PACKAGES := robot/common:robot/behavior:robot/api:simulator
 MOTIOND := robot/motiond
 MOTIOND_BUILD := $(MOTIOND)/build-dev
+GCOV := $(if $(filter Darwin,$(shell uname)),xcrun llvm-cov gcov,gcov)
+GCOVR := .venv/bin/gcovr --root . --object-directory $(MOTIOND)/build-cov --txt-metric branch \
+	--exclude-throw-branches --gcov-executable "$(GCOV)" $(MOTIOND)/build-cov
 COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain
 CXX_SOURCES = $(shell find $(MOTIOND)/include $(MOTIOND)/src $(MOTIOND)/tests -name '*.?pp')
 
+# 秘密の値のファイルを、コンテナの中でも本人だけが読めるようにする
+export ROBOT_BASE_UID := $(shell id -u)
+export ROBOT_BASE_GID := $(shell id -g)
 export ANDROID_HOME ?= $(HOME)/Library/Android/sdk
 ifeq ($(shell uname),Darwin)
 # Intel 版の JDK では、Kotlin/Native が iOS のビルドを警告だけで飛ばす
@@ -16,8 +22,8 @@ export JAVA_HOME ?= $(shell /usr/libexec/java_home -v 17+ -a arm64 2>/dev/null)
 endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
-.PHONY: setup gen gen-check test test-python test-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke android-app ios-framework ios-app
+.PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-qr android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -49,6 +55,15 @@ test-cpp: $(MOTIOND_BUILD)/build.ninja
 	cmake --build $(MOTIOND_BUILD)
 	ctest --test-dir $(MOTIOND_BUILD) --output-on-failure -j4
 
+# core の分岐の網羅率。安全判定は、すべての分岐を通す
+cov-cpp: setup
+	cmake -S $(MOTIOND) -B $(MOTIOND)/build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug -DROBOT_BASE_COVERAGE=ON
+	cmake --build $(MOTIOND)/build-cov
+	find $(MOTIOND)/build-cov -name '*.gcda' -delete
+	ctest --test-dir $(MOTIOND)/build-cov --output-on-failure -j4 >/dev/null
+	$(GCOVR) --filter '$(MOTIOND)/(src|include/robot_base)/core/' --fail-under-branch 90
+	$(GCOVR) --filter '$(MOTIOND)/src/core/safety_supervisor.cpp' --fail-under-branch 100
+
 test-kotlin:
 	$(GRADLE) :domain:testAndroidHostTest :data:testAndroidHostTest
 
@@ -74,10 +89,13 @@ check: gen-check lint test
 simulator/.env:
 	umask 077; echo "ROBOT_BASE_DEV_TOKEN=$$(openssl rand -hex 32)" > $@
 
-sim-build: simulator/.env
+simulator/.pairing.secret:
+	umask 077; openssl rand -hex 32 > $@
+
+sim-build: simulator/.env simulator/.pairing.secret
 	$(COMPOSE) build
 
-sim-up: simulator/.env
+sim-up: simulator/.env simulator/.pairing.secret
 	$(COMPOSE) up --build --detach
 
 sim-down: simulator/.env
@@ -85,6 +103,13 @@ sim-down: simulator/.env
 
 sim-smoke: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/smoke.py
+
+sim-faults: setup sim-build
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/fault_tests.py $(FAULTS)
+
+# スマホで読み取る QR コードを端末に出す。HOST は、スマホから見た開発機の名前か IP アドレス
+sim-qr: setup simulator/.pairing.secret
+	@PYTHONPATH=$(PACKAGES) $(PY) tools/pairing_qr.py --secret-file simulator/.pairing.secret $(if $(HOST),--host $(HOST))
 
 android-app:
 	$(GRADLE) :androidApp:assembleDebug

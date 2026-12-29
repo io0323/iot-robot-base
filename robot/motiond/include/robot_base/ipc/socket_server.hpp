@@ -31,6 +31,7 @@ class SocketServer {
 
   void send(ConnectionId connection, std::string_view body);
   void broadcast(std::string_view body);
+  [[nodiscard]] bool connected() const { return !connections_.empty(); }
   [[nodiscard]] const std::string& path() const { return path_; }
 
  private:

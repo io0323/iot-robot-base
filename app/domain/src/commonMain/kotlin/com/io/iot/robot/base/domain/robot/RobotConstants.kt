@@ -19,6 +19,8 @@ object RobotConstants {
         const val WS_CLOSE_VERSION_MISMATCH: Int = 4409
         const val WS_CLOSE_MESSAGE_TOO_BIG: Int = 4413
         const val VIDEO_HEADER_BYTES: Int = 16
+        const val WS_CLOSE_IDLE: Int = 4408
+        const val WS_CLOSE_TOO_MANY_CLIENTS: Int = 4429
     }
 
     object Ipc {
@@ -28,7 +30,7 @@ object RobotConstants {
         const val STATE_HZ: Int = 5
         const val PEER_TIMEOUT_MS: Int = 600
         const val ESTOP_RESULT_TIMEOUT_MS: Int = 200
-        const val BEHAVIOR_RESULT_TIMEOUT_MS: Int = 1000
+        const val BEHAVIOR_RESULT_TIMEOUT_MS: Int = 1500
         const val EVENT_QUEUE_MAX: Int = 100
     }
 
@@ -45,6 +47,8 @@ object RobotConstants {
         const val ACCEL_MPS2: Double = 0.5
         const val DECEL_MPS2: Double = 1.0
         const val EMERGENCY_DECEL_MPS2: Double = 2.0
+        const val STOP_WAIT_MS: Int = 1000
+        const val STOP_SPEED_MPS: Double = 0.02
     }
 
     object Head {
@@ -66,6 +70,7 @@ object RobotConstants {
         const val OBSTACLE_SLOW_M: Double = 0.6
         const val OBSTACLE_STOP_M: Double = 0.25
         const val CLIFF_RECOVERY_MAX_MPS: Double = 0.1
+        const val CLIFF_RECOVERY_COMMAND_MAX_MPS: Double = 0.08
         const val TILT_STOP_DEG: Double = 30.0
         const val TILT_STOP_AFTER_MS: Int = 100
         const val TILT_CLEAR_DEG: Double = 10.0
@@ -79,6 +84,7 @@ object RobotConstants {
         const val ENV_STALE_MS: Int = 5000
         const val HARDWARE_WATCHDOG_NOMINAL_MS: Int = 150
         const val HARDWARE_WATCHDOG_MAX_MS: Int = 200
+        const val BATTERY_STALE_MS: Int = 1000
     }
 
     object Battery {

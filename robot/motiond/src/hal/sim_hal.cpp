@@ -5,7 +5,9 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <nlohmann/json.hpp>
 #include <stdexcept>
@@ -20,7 +22,7 @@ namespace {
 using nlohmann::json;
 
 // 心拍の反転（20 ms）を取りこぼさない間隔
-constexpr std::chrono::milliseconds kExchangeInterval{10};
+constexpr std::chrono::milliseconds kExchangeInterval{5};
 
 #ifdef MSG_NOSIGNAL
 constexpr int kSendFlags = MSG_NOSIGNAL;
@@ -42,6 +44,33 @@ std::optional<double> optional_number(const json& value) {
   return value.is_number() ? std::optional(value.get<double>()) : std::nullopt;
 }
 
+// 部屋は同じ機械で動き、同じ単調時計を使う
+SlowReadings::Time time_from(const json& input, const char* key) {
+  return std::chrono::steady_clock::time_point(
+      std::chrono::nanoseconds(input.at(key).get<std::int64_t>()));
+}
+
+constexpr double kOutputScale = 1e6;
+constexpr std::uint64_t kOutputMask = 0xFFFFFFu;
+constexpr std::uint64_t kBrakeBit = 1ull << 48u;
+
+std::uint64_t pack_output(double output) {
+  const auto scaled = static_cast<std::int64_t>(std::llround((output + 1.0) * kOutputScale));
+  return static_cast<std::uint64_t>(scaled) & kOutputMask;
+}
+
+std::uint64_t pack(const MotorOutput& output) {
+  return pack_output(output.left) | (pack_output(output.right) << 24u) |
+         (output.brake ? kBrakeBit : 0u);
+}
+
+MotorOutput unpack(std::uint64_t packed) {
+  const auto output = [](std::uint64_t bits) {
+    return static_cast<double>(bits & kOutputMask) / kOutputScale - 1.0;
+  };
+  return {output(packed), output(packed >> 24u), (packed & kBrakeBit) != 0};
+}
+
 bool send_all(int fd, const std::string& frame) {
   std::size_t sent = 0;
   while (sent < frame.size()) {
@@ -56,7 +85,8 @@ bool send_all(int fd, const std::string& frame) {
 
 }  // namespace
 
-SimHal::SimHal(std::string socket_path) : socket_path_(std::move(socket_path)) {
+SimHal::SimHal(std::string socket_path)
+    : socket_path_(std::move(socket_path)), motors_(pack(MotorOutput{})) {
   if (socket_path_.size() >= sizeof(sockaddr_un::sun_path)) {
     throw std::invalid_argument("socket path is too long: " + socket_path_);
   }
@@ -69,31 +99,34 @@ SimHal::~SimHal() {
 }
 
 FastInputs SimHal::read() {
-  return {encoder_left_, encoder_right_, cliff_fl_, cliff_fr_, cliff_rl_, cliff_rr_, drive_power_};
+  // 取れなければ前の値を使う。続けば時刻が古くなり、故障として扱われる
+  const std::unique_lock lock(fast_mutex_, std::try_to_lock);
+  if (lock.owns_lock()) {
+    last_read_ = fast_;
+  }
+  return last_read_;
 }
 
 bool SimHal::write_motors(const MotorOutput& output) {
-  left_ = output.left;
-  right_ = output.right;
-  brake_ = output.brake;
-  return true;
+  motors_ = pack(output);
+  return connected_;
 }
 
 bool SimHal::toggle_heartbeat() {
   heartbeat_ = !heartbeat_;
-  return true;
+  return connected_;
 }
 
-SlowReadings SimHal::read(std::chrono::steady_clock::time_point /*now*/) {
+SlowReadings SimHal::read_slow() {
   const std::lock_guard lock(slow_mutex_);
   return slow_;
 }
 
 bool SimHal::write_servo(double pan_deg, double tilt_deg) {
   const std::lock_guard lock(slow_mutex_);
-  slow_.pan_deg = pan_deg;
-  slow_.tilt_deg = tilt_deg;
-  return true;
+  pan_deg_ = pan_deg;
+  tilt_deg_ = tilt_deg;
+  return connected_;
 }
 
 void SimHal::run() {
@@ -121,22 +154,24 @@ int SimHal::connect() const {
   return fd;
 }
 
+std::string SimHal::command() {
+  // 心拍を先に読む。後にすると、古い出力に新しい心拍を付けて送ることがある
+  const bool heartbeat = heartbeat_;
+  const MotorOutput motors = unpack(motors_);
+  const std::lock_guard lock(slow_mutex_);
+  return json{{"left", motors.left},    {"right", motors.right}, {"brake", motors.brake},
+              {"heartbeat", heartbeat}, {"pan_deg", pan_deg_},   {"tilt_deg", tilt_deg_}}
+      .dump();
+}
+
 void SimHal::exchange(int fd) {
   ipc::FrameDecoder decoder;
   std::array<char, 4096> buffer{};
   auto next = std::chrono::steady_clock::now();
-  while (!stopping_) {
-    json command{{"left", left_.load()},
-                 {"right", right_.load()},
-                 {"brake", brake_.load()},
-                 {"heartbeat", heartbeat_.load()}};
-    {
-      const std::lock_guard lock(slow_mutex_);
-      command["pan_deg"] = slow_.pan_deg.value_or(0.0);
-      command["tilt_deg"] = slow_.tilt_deg.value_or(0.0);
-    }
-    const auto frame = ipc::encode_frame(command.dump());
-    if (!frame || !send_all(fd, *frame)) {
+  while (true) {
+    const bool last = stopping_;
+    const auto frame = ipc::encode_frame(command());
+    if (!frame || !send_all(fd, *frame) || last) {
       return;
     }
     pollfd waiting{fd, POLLIN, 0};
@@ -157,7 +192,7 @@ void SimHal::exchange(int fd) {
     if (decoder.broken()) {
       return;
     }
-    next += kExchangeInterval;
+    next = std::max(next + kExchangeInterval, std::chrono::steady_clock::now());
     std::this_thread::sleep_until(next);
   }
 }
@@ -165,29 +200,47 @@ void SimHal::exchange(int fd) {
 void SimHal::apply(const std::string& body) {
   const json input = json::parse(body);
   const json& cliff = input.at("cliff");
-  const json& ranges = input.at("ranges_m");
-  encoder_left_ = input.at("encoder_left").get<std::int64_t>();
-  encoder_right_ = input.at("encoder_right").get<std::int64_t>();
-  cliff_fl_ = cliff.at("front_left").get<bool>();
-  cliff_fr_ = cliff.at("front_right").get<bool>();
-  cliff_rl_ = cliff.at("rear_left").get<bool>();
-  cliff_rr_ = cliff.at("rear_right").get<bool>();
-  drive_power_ = input.at("drive_power").get<bool>();
+  FastInputs fast;
+  fast.sampled_at = time_from(input, "fast_ns");
+  fast.encoder_left = input.at("encoder_left").get<std::int64_t>();
+  fast.encoder_right = input.at("encoder_right").get<std::int64_t>();
+  fast.cliff_fl = cliff.at("front_left").get<bool>();
+  fast.cliff_fr = cliff.at("front_right").get<bool>();
+  fast.cliff_rl = cliff.at("rear_left").get<bool>();
+  fast.cliff_rr = cliff.at("rear_right").get<bool>();
+  fast.drive_power = input.at("drive_power").get<bool>();
 
-  const std::lock_guard lock(slow_mutex_);
-  slow_.read_at = std::chrono::steady_clock::now();
-  slow_.front_left = range_from(ranges.at("front_left"));
-  slow_.front_right = range_from(ranges.at("front_right"));
-  slow_.rear = range_from(ranges.at("rear"));
-  slow_.yaw_deg = optional_number(input.at("yaw_deg"));
-  slow_.battery_v = optional_number(input.at("battery_v"));
-  slow_.temp_c = optional_number(input.at("temp_c"));
-  slow_.humid_pct = optional_number(input.at("humid_pct"));
+  const json& ranges = input.at("ranges_m");
+  SlowReadings slow;
+  slow.imu_at = time_from(input, "imu_ns");
+  slow.ranges_at = time_from(input, "ranges_ns");
+  slow.battery_at = time_from(input, "battery_ns");
+  slow.env_at = time_from(input, "env_ns");
+  slow.imu.accel_mps2 = input.at("accel_mps2").get<std::array<double, 3>>();
+  slow.imu.angle_integral_rad = input.at("angle_integral_rad").get<std::array<double, 3>>();
+  slow.front_left = range_from(ranges.at("front_left"));
+  slow.front_right = range_from(ranges.at("front_right"));
+  slow.rear = range_from(ranges.at("rear"));
+  slow.battery_v = optional_number(input.at("battery_v"));
+  slow.temp_c = optional_number(input.at("temp_c"));
+  slow.humid_pct = optional_number(input.at("humid_pct"));
+  {
+    const std::lock_guard lock(fast_mutex_);
+    fast_ = fast;
+  }
+  {
+    const std::lock_guard lock(slow_mutex_);
+    slow_ = slow;
+  }
+  connected_ = true;
 }
 
 void SimHal::reset_inputs() {
-  cliff_fl_ = cliff_fr_ = cliff_rl_ = cliff_rr_ = true;
-  drive_power_ = false;
+  connected_ = false;
+  {
+    const std::lock_guard lock(fast_mutex_);
+    fast_ = FastInputs{};
+  }
   const std::lock_guard lock(slow_mutex_);
   slow_ = SlowReadings{};
 }

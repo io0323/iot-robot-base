@@ -86,7 +86,7 @@ TEST(Vectors, Motion) {
       ++count;
     }
   }
-  EXPECT_EQ(count, 4);
+  EXPECT_EQ(count, 3);
 }
 
 TEST(Vectors, Safety) {
@@ -104,9 +104,9 @@ TEST(Vectors, TelemetryIsWrittenAsSpecified) {
     Telemetry telemetry;
     telemetry.safety = safety(message);
     telemetry.speed_mps = number(message.at("speed_mps"));
-    telemetry.readings.yaw_deg = number(message.at("yaw_deg"));
-    telemetry.readings.pan_deg = number(message.at("pan_deg"));
-    telemetry.readings.tilt_deg = number(message.at("tilt_deg"));
+    telemetry.yaw_deg = number(message.at("yaw_deg"));
+    telemetry.pan_deg = number(message.at("pan_deg"));
+    telemetry.tilt_deg = number(message.at("tilt_deg"));
     telemetry.readings.battery_v = number(message.at("battery_v"));
     telemetry.readings.temp_c = number(message.at("temp_c"));
     telemetry.readings.humid_pct = number(message.at("humid_pct"));
