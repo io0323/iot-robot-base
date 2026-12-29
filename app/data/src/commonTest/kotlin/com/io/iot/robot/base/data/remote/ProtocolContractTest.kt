@@ -32,7 +32,12 @@ class ProtocolContractTest {
     private fun cases(
         name: String,
         kind: String,
-    ): List<JsonObject> = vectors.getValue(name).getValue(kind).jsonArray.map { it.jsonObject }
+    ): List<JsonObject> =
+        vectors
+            .getValue(name)
+            .getValue(kind)
+            .jsonArray
+            .map { it.jsonObject }
 
     private fun names(definition: String) =
         vectors.filterValues { it["schema"]?.jsonPrimitive?.content == "ws.schema.json#/defs/$definition" }.keys
