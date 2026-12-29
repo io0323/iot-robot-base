@@ -124,7 +124,6 @@
 | behavior → motiond | `beat` | `mode`。100 msごと |
 | behavior → motiond | `velocity` | `source`、`linear_mps`、`angular_rps`、`expires_mono_ns` |
 | behavior → motiond | `head` | `pan_deg`、`tilt_deg`、`max_dps` |
-| behavior → motiond | `boot_ack` | behaviorの起動時だけ。`RESTARTED`を確認済みにする |
 | motiond → behavior | `telemetry` | `safety`、`reasons`、`allow`、`speed_mps`、`yaw_deg`、`pan_deg`、`tilt_deg`、`battery_v`、`temp_c`、`humid_pct`、`ranges_m`。20 Hz |
 
 `expires_mono_ns`は、robot-apiの受信時刻に`ttl_ms`を足した値です。3つのプロセスは同じOSの`CLOCK_MONOTONIC`を使います。motiondは、今から300 msより先の期限を300 msに切り詰めます。

@@ -84,11 +84,11 @@ motiondはリアルタイム優先度で動かし、制御ループと、I2Cの�
 | `BEHAVIOR_LOST` | S-05 | SAFE\_STOP | 心拍が戻り、操縦者が確認 |
 | `LOW_BATTERY` | S-09 | SAFE\_STOP | 電池を交換して再起動 |
 | `SENSOR_FAULT` | S-09 | SAFE\_STOP | 計測値が1秒続けて正常に戻り、操縦者が確認 |
-| `RESTARTED` | 運転中にmotiondが再起動 | SAFE\_STOP | 自己診断に合格し、操縦者が確認 |
+| `RESTARTED` | motiondが起動（電源投入の直後を含む） | SAFE\_STOP | 自己診断に合格し、操縦者が確認 |
 | `APP_ESTOP` | S-07 | E\_STOP | 操縦者が解除操作 |
 | `DRIVE_POWER_OFF` | S-08 | E\_STOP | ボタンを戻して電源を検知し、操縦者が解除操作 |
 
-理由が重なった場合は、E\_STOPを優先し、全部の理由を保持します。1つでも残っていればOKには戻りません。電源投入時のBOOT中だけは、`RESTARTED`をbehaviorが自動で確認済みにします。
+理由が重なった場合は、E\_STOPを優先し、全部の理由を保持します。1つでも残っていればOKには戻りません。`RESTARTED`は、電源投入の直後も操縦者が確認します。緊急停止は、motiondが再起動しても解除まで続きます。
 
 障害物（S-02）は停止状態にしません。motiondが前進、後退、旋回の許可を個別に持ち、ふさがった方向だけを0にします。
 

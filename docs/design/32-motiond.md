@@ -65,12 +65,13 @@ struct SafetyOutput { Safety state; std::uint32_t reasons; Allow allow; };
 
 class SafetySupervisor {
  public:
+  explicit SafetySupervisor(std::uint32_t restored);  // 印から戻した E_STOP の理由。なければ0
   SafetyOutput evaluate(const SafetyInputs& in);  // 20 msごとに1回
   void request_estop();                           // safety.sock から
   bool acknowledge(std::uint32_t reasons);        // SAFE_STOP の確認
   bool release();                                 // E_STOP の解除
  private:
-  std::uint32_t latched_{Restarted};
+  std::uint32_t latched_;  // Restarted | restored で始める
 };
 ```
 
@@ -89,6 +90,24 @@ class SafetySupervisor {
 | `Restarted` | motiondの起動時 | 自己診断に合格している |
 | `AppEstop` | 緊急停止を受けた | 解除操作 |
 | `DrivePowerOff` | 駆動電源の検知が2周続けてLow | Highが500 ms続いた後の解除操作 |
+
+### 緊急停止の記憶
+
+`E_STOP`は、motiondが異常終了しても解除まで続けます。通信スレッドが`/run/robot-base/estop.json`に印を残し、起動時に読みます。
+
+| 場面 | 決まり |
+| --- | --- |
+| 緊急停止を受けた | 先に出力を止め、次に印を書き、その後で応答する。書けなくても`E_STOP`を保ち、エラーを記録する |
+| 駆動電源が切れた | 制御スレッドが止め、通信スレッドが次の処理で印を書く |
+| 解除 | 解除の条件を確かめ、印を消してから理由を消す。印を消せなければ解除を断り、`E_STOP`を保つ |
+| 解除の途中で次の緊急停止が来た | 解除を取りやめ、印を書き直して`E_STOP`を保つ |
+| 起動時に印がない | `RESTARTED`だけで始める |
+| 起動時に印がある | 印の理由と`RESTARTED`で始める |
+| 起動時に印が読めない、壊れている | `APP_ESTOP`と`RESTARTED`で始める |
+
+- 印の中身は、`APP_ESTOP`と`DRIVE_POWER_OFF`のうち付いている理由です。一時ファイルに書いてから名前を変え、書きかけの印を残しません。
+- 解除した後も`RESTARTED`などが残っていれば`SAFE_STOP`になり、続けて操縦者の確認が必要です。
+- OSが再起動すると印は消えます。その場合も`RESTARTED`で止まり、人の確認なしには動きません。
 
 ### 方向の許可
 
