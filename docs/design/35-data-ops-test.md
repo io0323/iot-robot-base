@@ -90,6 +90,7 @@ CREATE TABLE meta (
 - 接続ごとに`foreign_keys=ON`、`journal_mode=WAL`、`synchronous=FULL`、`busy_timeout=3000`を設定します。
 - ルートの更新は、1つのトランザクションで全部を入れ替えます。ルートの`revision`は`meta`表に置きます。
 - 版上げは`migrations/0001_init.sql`からの連番で、起動時に`user_version`より新しいものを順に適用します。失敗したら元に戻し、起動を止めます。適用の前にDBの写しを1つ残します。
+- 標準のアクション5種は、`robot.db`の版上げで入れます。版上げの処理は2つのDBで共通です（`robot_base_common.database`）。
 - 写真は`/var/lib/robot-base/photos/`に、DBは`/var/lib/robot-base/robot.db`に置きます。
 
 ## 設定ファイル
@@ -226,5 +227,7 @@ H-01〜H-04に合格するまで、床では走らせません。
 | Kotlin | ktlint、共通コードの試験、AndroidとiOSのビルド、`:domain`の網羅率85%以上 |
 | 共通 | 契約テスト、故障の試験、依存部品の脆弱性の確認、秘密の値の混入の確認 |
 | 依存の向き | `:domain`がKtorやComposeを、`core`が`hal`の実装を参照していないこと |
+
+アクションの結合試験は`make sim-actions`です。走行中の停止はF-03、F-05、F-07と同じ時間で判定し、操縦する端末の異常な切断は500 ms以内に減速を始めることを確かめます。
 
 CIは変更ごとに単体、契約、短い結合試験を動かします。巡回を含む長い試験は、フェーズの完了時と夜間に動かします。
