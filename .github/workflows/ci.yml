@@ -41,6 +41,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
       - run: make test-cpp
       - run: make lint-cpp
+      - run: make cov-cpp
 
   android:
     runs-on: ubuntu-24.04
@@ -80,6 +81,18 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.lock
       - run: make sim-smoke
+
+  sim-faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      - run: make sim-faults
 
   secrets:
     runs-on: ubuntu-24.04
