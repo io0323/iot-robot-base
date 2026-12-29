@@ -26,6 +26,8 @@ data class RobotStatus(
     val allow: Allow,
     val batteryLevel: BatteryLevel,
     val batteryVolts: Double?,                // 分からなければ null。「—」と表示する
+    val headPanDeg: Double?,                  // 首の操作を、今の角度から始めるため
+    val headTiltDeg: Double?,
     val controller: Controller,
     val patrol: PatrolProgress?,
     val maxLinearMps: Double,
@@ -58,6 +60,20 @@ interface RobotGateway {
 - 映像だけが切れた場合は、映像だけを張り直します。
 - 再接続したら、状態を受け取るまで前の値を灰色で表示し、操作を無効にします。
 - 再接続後に操縦を自動で再開しません。操縦者がもう一度「操縦を始める」を押します。
+
+## 操縦権を取る順番
+
+| 操作 | 送る順番 |
+| --- | --- |
+| 「操縦を始める」 | `control.acquire` → `mode.start` |
+| 「確認しました」 | `control.acquire` → `safety.ack` |
+| 「解除する」 | `control.acquire` → `safety.release` |
+| 緊急停止 | `safety.estop`だけ。操縦権を取らずに、すぐ送る |
+
+- `status`の`controller`が`self`なら、`control.acquire`は送りません。
+- `control.acquire`の成功の応答を待ってから、本来の要求を送ります。
+- `CONTROL_BUSY`なら「ほかの端末が操縦中です」と表示し、本来の要求は送りません。
+- 自動では取りません。接続したとき、つなぎ直したとき、状態が変わったときには送らず、必ず人の操作をきっかけにします。
 
 ## 操縦の送信
 

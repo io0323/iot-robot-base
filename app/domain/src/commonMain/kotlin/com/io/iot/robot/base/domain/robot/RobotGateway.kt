@@ -5,13 +5,22 @@ import com.io.iot.robot.base.domain.drive.HeadCommand
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class ConnectionError { UNAUTHORIZED, PROTOCOL_MISMATCH, UNREACHABLE }
+/** 自動ではつなぎ直さない失敗。 */
+enum class ConnectionError {
+    UNAUTHORIZED,
+    PROTOCOL_MISMATCH,
+    TOO_MANY_CLIENTS,
+    ADDRESS_NOT_ALLOWED,
+    SECRET_UNREADABLE,
+    NOT_SUPPORTED,
+}
 
 sealed interface ConnectionState {
     data object Disconnected : ConnectionState
 
     data object Connecting : ConnectionState
 
+    /** 接続し、最初の status を受け取った。操作してよいのは、この状態のときだけ。 */
     data class Connected(
         val roundTripMs: Int?,
     ) : ConnectionState
