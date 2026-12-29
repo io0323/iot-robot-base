@@ -1,0 +1,6 @@
+Checks: >
+  bugprone-*,cert-*,clang-analyzer-*,concurrency-*,performance-*,
+  -bugprone-easily-swappable-parameters,-bugprone-exception-escape,-cert-err58-cpp,-performance-enum-size,
+  -bugprone-signed-bitwise,-hicpp-signed-bitwise
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'robot/motiond/(include|src)/.*'
