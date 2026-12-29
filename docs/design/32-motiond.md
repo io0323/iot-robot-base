@@ -1,0 +1,176 @@
+# 2. motiond
+
+2026年12月29日
+
+motiondは、判定と制御を担う`core`を、時計にもGPIOにも触れない純粋なC++で作ります。実機、シミュレーター、単体試験の違いは`hal`の実装だけです。
+
+## クラス
+
+| クラス | 層 | 役割 |
+| --- | --- | --- |
+| `SafetySupervisor` | core | 停止理由の記憶、方向ごとの許可 |
+| `VelocityShaper` | core | 障害物による上限、加減速の制限 |
+| `DiffDrive` | core | 車体と車輪の速度の変換 |
+| `WheelController` | core | 1輪分の速度制御。左右で2つ |
+| `TiltEstimator` | core | 加速度と角速度から傾きを計算 |
+| `StallDetector` | core | 出力しても回らない車輪を検出 |
+| `ControlLoop` | core | 20 msごとの処理の順番 |
+| `Hal`（インターフェース） | hal | モーター、エンコーダー、段差、電源検知、心拍 |
+| `SlowBus`（インターフェース） | hal | I2Cの読み書き。別スレッドで動く |
+| `RpiHal`、`SimHal` | hal | 実機用と、シミュレーター用 |
+| `MotionServer`、`SafetyServer` | ipc | 2本のソケット |
+
+## スレッド
+
+| スレッド | 優先度 | 処理 | 受け渡し |
+| --- | --- | --- | --- |
+| 制御 | リアルタイム50 | 20 msごとの1周 | ほかを待たない |
+| I2C | リアルタイム40 | 計測とサーボ | 最新値と時刻を、短いロックで交換 |
+| 通信 | 通常 | 2本のソケット | 指令は最新の1件、停止要求は原子的なフラグ |
+
+制御スレッドは、起動後にメモリ確保、ファイル操作、ログの書き込みをしません。ログは固定長の待ち行列に入れ、通信スレッドが書きます。
+
+## 安全判定
+
+```cpp
+using Clock = std::chrono::steady_clock;
+
+enum class Safety { Ok, SafeStop, EStop };
+
+enum Reason : std::uint32_t {
+  CommLost      = 1u << 0,
+  Cliff         = 1u << 1,
+  Tilt          = 1u << 2,
+  BehaviorLost  = 1u << 3,
+  LowBattery    = 1u << 4,
+  SensorFault   = 1u << 5,
+  Restarted     = 1u << 6,
+  AppEstop      = 1u << 7,
+  DrivePowerOff = 1u << 8,
+};
+
+struct Allow { bool forward{false}, backward{false}, rotate{false}; double limit_mps{0.0}; };
+
+struct SafetyInputs {
+  Clock::time_point now;
+  bool manual{false}, moving_mode{false};
+  std::optional<Clock::time_point> drive_expires_at, behavior_beat_at;
+  std::optional<double> range_front_left_m, range_front_right_m, range_rear_m;
+  bool cliff_fl{true}, cliff_fr{true}, cliff_rl{true}, cliff_rr{true};
+  double tilt_deg{0}, battery_v{0};
+  bool drive_power{false}, sensors_ok{false};
+};
+
+struct SafetyOutput { Safety state; std::uint32_t reasons; Allow allow; };
+
+class SafetySupervisor {
+ public:
+  SafetyOutput evaluate(const SafetyInputs& in);  // 20 msごとに1回
+  void request_estop();                           // safety.sock から
+  bool acknowledge(std::uint32_t reasons);        // SAFE_STOP の確認
+  bool release();                                 // E_STOP の解除
+ private:
+  std::uint32_t latched_{Restarted};
+};
+```
+
+初期値はすべて「危険」側です。配線や初期化を忘れても、動く側には倒れません。
+
+### 理由が付く条件と消える条件
+
+| 理由 | 付く条件 | 確認で消せる条件 |
+| --- | --- | --- |
+| `CommLost` | MANUALで、最初の指令を受けた後に期限が切れた。または開始から1秒、指令が来ない | robot-apiとの接続が戻っている |
+| `Cliff` | 段差センサーが1回でも段差を示した | いつでも可。ただし段差がある方向の許可は出さない |
+| `Tilt` | 30度を超えた状態が100 ms続いた | 10度以下が1秒続いている |
+| `BehaviorLost` | 動作中に、心拍が300 ms来ない | 心拍が1秒続いている |
+| `LowBattery` | 1秒平均が6.8 V未満 | 消せない。電池を交換して再起動 |
+| `SensorFault` | 計測値が古い、または車輪が回らない | 正常な状態が1秒続いている |
+| `Restarted` | motiondの起動時 | 自己診断に合格している |
+| `AppEstop` | 緊急停止を受けた | 解除操作 |
+| `DrivePowerOff` | 駆動電源の検知が2周続けてLow | Highが500 ms続いた後の解除操作 |
+
+### 方向の許可
+
+| 状況 | 前進 | 後退 | 旋回 | 速度の上限 |
+| --- | --- | --- | --- | --- |
+| 通常 | 可 | 可 | 可 | 設定値 |
+| 前方の障害物が25 cm以内 | 不可 | 可 | 可 | 設定値 |
+| 後方の障害物が25 cm以内 | 可 | 不可 | 可 | 設定値 |
+| 前の段差を検出中（確認後） | 不可 | 可 | 不可 | 0.1 m/s |
+| 後ろの段差を検出中（確認後） | 可 | 不可 | 不可 | 0.1 m/s |
+| 前後とも段差を検出中 | 不可 | 不可 | 不可 | 0 |
+| SAFE\_STOP、E\_STOP | 不可 | 不可 | 不可 | 0 |
+
+前後とも段差の場合は、持ち上げられた可能性もあります。人が平らな床に置き直すまで動きません。
+
+## 1周の処理
+
+```text
+入力を読む（エンコーダー、段差、電源検知、I2Cの最新値、指令、停止要求）
+傾きと車輪速度を更新
+out = safety.evaluate(inputs)
+if out.state == EStop または 理由に Cliff, DrivePowerOff がある:
+    左右を短絡ブレーキ、速度の目標と積分を0に戻す
+else:
+    target = 期限内の指令。なければ (0, 0)
+    許可のない向きの成分を0にする
+    障害物と段差による上限をかける
+    加減速の制限をかける（SAFE_STOP では2.0 m/s²、通常は1.0 m/s²）
+    車輪速度へ変換し、PI制御でPWMを出す
+出力の書き込みに成功したら、心拍を反転する
+```
+
+処理が20 msを超えたら回数を記録します。5周続けて超えた場合は`SensorFault`として止めます。
+
+## 走行制御
+
+**車輪への変換**：左右の間隔を`track_m`として、左は`v − ω × track_m ÷ 2`、右は`v + ω × track_m ÷ 2`です。どちらかが0.5 m/sを超えたら、曲がる半径を変えないように両方を同じ比率で下げます。
+
+**障害物による上限**：近い方の距離を`d`（m）として、`0.5 × (d − 0.25) ÷ 0.35`を0〜0.5に収めた値です。前進だけにかけます。後退の上限は0.15 m/sなので、25 cm以内で止めるだけにします。
+
+**速度制御**：出力は`kff × 目標 + kp × 誤差 + 積分`で、−1〜1に収めます。
+
+| 項目 | 初期値 |
+| --- | --- |
+| `kff` | 1.43（1 ÷ 最高速度0.70 m/s） |
+| `kp`、`ki` | 1.2、6.0 |
+| 車輪速度の平均 | 直近3周 |
+| 積分の停止 | 出力が−1か1に達している間 |
+| 停止の判定 | 目標が0で、速度が0.02 m/s未満なら出力0、積分も0 |
+
+**調整の手順**（車輪を浮かせて行う）
+
+1. 出力100%の速度を左右で測り、小さい方の逆数を`kff`にする。
+2. `ki`を0にし、`kp`を0.5から上げる。0.3 m/sで振動し始める値の半分にする。
+3. `ki`を2から上げ、1秒以内に誤差が5%に収まる最小の値にする。
+4. 床に置き、行き過ぎが15%以内か確認する。
+
+**車輪が回らない判定**：出力が30%を超え、速度が0.02 m/s未満の状態が500 ms続いたら`SensorFault`です。
+
+## 計測
+
+| 対象 | 周期 | 古いとみなす時間 | 備考 |
+| --- | --- | --- | --- |
+| 6軸IMU | 20 ms | 100 ms | 角速度98%、加速度2%の比率で傾きを計算 |
+| 距離3個 | 33 ms | 150 ms | 測定範囲外は「障害物なし」。通信エラーは「故障」 |
+| INA219 | 100 ms | 1秒 | 電圧は1秒平均 |
+| SHT31 | 1秒 | 5秒 | 古くても走行は止めず、巡回の計測だけを無効にする |
+| 段差、電源検知 | 20 ms | - | GPIOを直接読む |
+| サーボの出力 | 変化時、最短20 ms | - | 首は毎秒120度まで |
+
+距離センサーの「範囲外」と「故障」は別の値で返します。取り違えると、故障を障害物なしと誤解します。
+
+## 起動時の自己診断
+
+1. PWMを0、方向の出力をLowにし、心拍は出さない。
+2. `robot.toml`を読み、`constants.json`の範囲に収まっているか確認する。
+3. PCA9685の空きチャンネルで距離センサーを1個ずつ起こし、アドレスを変える。
+4. I2Cの全部品を読み、値が妥当か確認する。
+5. 首をゆっくり中央へ動かす。
+6. 静止した状態で、1秒間の角速度の平均をずれとして記憶する。動いていたらやり直す。
+7. 合格したら心拍を始める。不合格なら心拍を出さず、`SensorFault`と部品名を通知する。
+
+## 終了時の処理
+
+停止の信号を受けたら、短絡ブレーキ、速度0の確認（最長1秒）、PWMを0、心拍の停止の順に終えます。異常終了してこの処理ができない場合は、監視回路が止めます。

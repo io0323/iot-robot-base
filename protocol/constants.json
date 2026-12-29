@@ -1,0 +1,96 @@
+{
+  "protocol": {
+    "version": 1,
+    "port": 8080,
+    "ws_max_message_bytes": 65536,
+    "ws_max_clients": 5,
+    "ws_motion_max_per_s": 40,
+    "ipc_max_message_bytes": 1048576,
+    "ping_interval_ms": 1000,
+    "app_disconnect_after_ms": 3000,
+    "robot_disconnect_after_ms": 5000,
+    "idempotency_ttl_ms": 300000,
+    "idempotency_max_entries": 256,
+    "status_hz": 5
+  },
+  "drive": {
+    "period_ms": 100,
+    "min_interval_ms": 50,
+    "ttl_max_ms": 300,
+    "first_command_timeout_ms": 1000,
+    "forward_max_mps": 0.5,
+    "forward_default_mps": 0.3,
+    "backward_max_mps": 0.15,
+    "angular_max_rps": 1.5,
+    "angular_default_rps": 1.0,
+    "accel_mps2": 0.5,
+    "decel_mps2": 1.0,
+    "emergency_decel_mps2": 2.0
+  },
+  "head": {
+    "pan_min_deg": -80,
+    "pan_max_deg": 80,
+    "tilt_min_deg": -20,
+    "tilt_max_deg": 45,
+    "max_dps": 120
+  },
+  "control_loop": {
+    "period_ms": 20,
+    "max_consecutive_overruns": 5,
+    "behavior_beat_interval_ms": 100,
+    "behavior_beat_timeout_ms": 300
+  },
+  "safety": {
+    "obstacle_slow_m": 0.6,
+    "obstacle_stop_m": 0.25,
+    "cliff_recovery_max_mps": 0.1,
+    "tilt_stop_deg": 30,
+    "tilt_stop_after_ms": 100,
+    "tilt_clear_deg": 10,
+    "clear_after_ms": 1000,
+    "drive_power_restore_ms": 500,
+    "stall_output": 0.3,
+    "stall_speed_mps": 0.02,
+    "stall_after_ms": 500,
+    "range_stale_ms": 150,
+    "imu_stale_ms": 100,
+    "env_stale_ms": 5000,
+    "hardware_watchdog_nominal_ms": 150,
+    "hardware_watchdog_max_ms": 200
+  },
+  "battery": {
+    "average_ms": 1000,
+    "low_v": 7.0,
+    "critical_v": 6.8,
+    "shutdown_v": 6.4
+  },
+  "pairing": {
+    "open_ms": 600000,
+    "max_failures": 5
+  },
+  "control_lease": {
+    "release_after_disconnect_ms": 10000
+  },
+  "patrol": {
+    "max_waypoints": 8,
+    "marker_id_min": 0,
+    "marker_id_max": 49,
+    "marker_side_m": 0.1,
+    "search_timeout_ms": 30000,
+    "blocked_timeout_ms": 10000,
+    "marker_lost_ms": 1000,
+    "return_timeout_ms": 480000,
+    "arrive_distance_m": 0.53,
+    "arrive_bearing_deg": 5
+  },
+  "action": {
+    "duration_min_ms": 100,
+    "duration_max_ms": 30000,
+    "time_step_ms": 50,
+    "max_points_per_track": 200,
+    "name_max_chars": 20,
+    "linear_max_mps": 0.2,
+    "angular_max_rps": 1.0,
+    "interpolation_tolerance_deg": 0.001
+  }
+}

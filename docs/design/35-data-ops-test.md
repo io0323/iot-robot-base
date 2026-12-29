@@ -1,0 +1,222 @@
+# 5. データ・運用・テスト
+
+2026年12月29日
+
+データの決まりは、できるだけDBの制約で守ります。次の定義はSQLiteで実行し、出発点の重複や理由のない未到達が拒否されることを確認しました。
+
+## テーブル定義
+
+```sql
+CREATE TABLE waypoints (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 20),
+  marker_id INTEGER NOT NULL UNIQUE CHECK (marker_id BETWEEN 0 AND 49),
+  is_home INTEGER NOT NULL DEFAULT 0 CHECK (is_home IN (0, 1)),
+  position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 8),
+  temp_min REAL, temp_max REAL, humid_min REAL, humid_max REAL,
+  warn_action_id TEXT NOT NULL DEFAULT 'warn' REFERENCES actions(id),
+  CHECK ((is_home = 1) = (position = 0))
+);
+CREATE UNIQUE INDEX ux_waypoints_position ON waypoints(position);
+
+CREATE TABLE patrol_runs (
+  id TEXT PRIMARY KEY,
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  duration_ms INTEGER,
+  result TEXT CHECK (result IN
+    ('completed', 'return_failed', 'cancelled', 'safety_stop', 'power_loss')),
+  early_return INTEGER NOT NULL DEFAULT 0 CHECK (early_return IN (0, 1)),
+  clock_synced INTEGER NOT NULL CHECK (clock_synced IN (0, 1))
+);
+CREATE INDEX ix_runs_started ON patrol_runs(started_at DESC);
+
+CREATE TABLE photos (
+  id TEXT PRIMARY KEY,
+  file_name TEXT NOT NULL UNIQUE,
+  bytes INTEGER NOT NULL,
+  taken_at INTEGER NOT NULL
+);
+
+CREATE TABLE visits (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES patrol_runs(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  waypoint_name TEXT NOT NULL,
+  marker_id INTEGER NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('reached', 'unreached')),
+  reason TEXT CHECK (reason IN ('not_found', 'blocked', 'lost', 'low_battery')),
+  temp_c REAL, humid_pct REAL,
+  abnormal INTEGER NOT NULL DEFAULT 0 CHECK (abnormal IN (0, 1)),
+  photo_id TEXT REFERENCES photos(id) ON DELETE SET NULL,
+  visited_at INTEGER NOT NULL,
+  UNIQUE (run_id, seq),
+  CHECK ((result = 'unreached') = (reason IS NOT NULL))
+);
+
+CREATE TABLE actions (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 20),
+  definition TEXT NOT NULL CHECK (json_valid(definition)),
+  builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE clients (
+  id TEXT PRIMARY KEY,
+  device_name TEXT NOT NULL,
+  token_sha256 BLOB NOT NULL UNIQUE CHECK (length(token_sha256) = 32),
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  code TEXT,
+  detail TEXT
+);
+CREATE INDEX ix_events_at ON events(at);
+
+CREATE TABLE meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+```
+
+- 時刻はUTCのミリ秒です。
+- 接続ごとに`foreign_keys=ON`、`journal_mode=WAL`、`synchronous=FULL`、`busy_timeout=3000`を設定します。
+- ルートの更新は、1つのトランザクションで全部を入れ替えます。ルートの`revision`は`meta`表に置きます。
+- 版上げは`migrations/0001_init.sql`からの連番で、起動時に`user_version`より新しいものを順に適用します。失敗したら元に戻し、起動を止めます。適用の前にDBの写しを1つ残します。
+- 写真は`/var/lib/robot-base/photos/`に、DBは`/var/lib/robot-base/robot.db`に置きます。
+
+## 設定ファイル
+
+```toml
+[robot]
+id = "robot-base-01"
+
+[wheels]
+diameter_m = 0.065        # 実測して書き換える
+track_m = 0.150           # 左右の車輪の間隔。実測して書き換える
+edges_per_rev = 1200      # A相とB相の両エッジの合計
+
+[limits]
+forward_mps = 0.30        # 0.50まで。段差センサーの位置で決める
+backward_mps = 0.15
+angular_rps = 1.00        # 1.50まで
+accel_mps2 = 0.5
+decel_mps2 = 1.0
+emergency_decel_mps2 = 2.0
+
+[pi]
+kff = 1.43
+kp = 1.2
+ki = 6.0
+
+[servo]
+pan_center_us = 1500
+tilt_center_us = 1500
+us_per_deg = 10.0
+```
+
+ファイルは`/etc/robot-base/robot.toml`です。ペアリング用の秘密の値は`/etc/robot-base/pairing.secret`に分け、robot-apiだけが読める権限にします。初回の設置時に乱数で作り、同じ手順でQRコードを印刷用に出力します。
+
+## 起動の設定
+
+| サービス | 順番 | 主な設定 |
+| --- | --- | --- |
+| `robot-base-motiond` | 1 | `Type=notify`、`WatchdogSec=1`、`Restart=always`、`RestartSec=0.2`、`CPUSchedulingPolicy=fifo` |
+| `robot-base-behavior` | 2 | `Type=notify`、`WatchdogSec=10`、`Restart=always`、`RestartSec=1` |
+| `robot-base-api` | 3 | 同上 |
+
+- 3つとも`StartLimitIntervalSec=0`とし、何度失敗しても再起動を続けます。
+- 依存は`Wants`でつなぎます。1つが落ちても、ほかを巻き込みません。
+- 実行は専用の利用者`robot-base`で行います。GPIO、I2C、PWMの権限はmotiondだけに、カメラ、SPI、音の権限はbehaviorだけに与えます。
+- OSの監視は`RuntimeWatchdogSec=10`です。
+
+## シミュレーター
+
+`docker compose up`で、本体の3プロセスと仮想の部屋を起動します。公開するのは、8080（本体のAPI）と、開発機からだけ見える8090（部屋の表示と故障の操作）です。
+
+| 部品 | 内容 |
+| --- | --- |
+| `world` | 5 msごとに、車輪の速度から位置と向きを計算する。モーターは時定数0.15秒の遅れを持つ |
+| `sensors` | 壁までの距離、段差、傾き、電圧、温湿度を計算し、決めた乱数でずれを加える |
+| `camera` | 壁とマーカーを1280×960で描く。毎秒15枚 |
+| `watchdog` | 心拍の立ち上がりが150 ms来なければ、駆動を切る |
+| `scenarios/*.toml` | 部屋の形、マーカー、初期位置、故障を起こす時刻 |
+
+乱数の種と時刻の進み方はシナリオに書き、同じ結果を再現できるようにします。
+
+| 故障のコマンド | 起こること |
+| --- | --- |
+| `net.drop` | アプリとの通信を切る |
+| `proc.stop <名前>`、`proc.kill <名前>` | プロセスを固まらせる、または落とす |
+| `cliff.set <位置>` | 段差センサーを反応させる |
+| `range.fault <位置>` | 距離センサーの通信エラー |
+| `wheel.jam <左右>` | 車輪を回らなくする |
+| `battery.set <電圧>` | 電池の電圧を変える |
+| `power.cut`、`power.restore` | 非常停止ボタンを押す、戻す |
+| `marker.hide <番号>` | マーカーを隠す |
+| `path.block <地点>` | 途中に物を置く |
+
+## 故障の試験
+
+P2では0.3 m/sで走行中に起こし、記録した時刻から測ります。F-06とF-08は、シミュレーターでは手順の確認だけです。
+
+| ID | 要件 | 起こすこと | 合格の条件 |
+| --- | --- | --- | --- |
+| F-01 | S-01 | `net.drop` | 最後の指令から340 ms以内に減速を始め、800 ms以内に停止。20 cm以内 |
+| F-02 | S-02 | 壁へ前進 | 25 cm以上離れて停止。後退はできる |
+| F-03 | S-03 | `cliff.set`を前後で | 40 ms以内にブレーキ。確認後は反対方向へ0.1 m/s以下だけ |
+| F-04 | S-04 | 傾き35度 | 150 ms以内にブレーキ。10度以下に戻るまで確認できない |
+| F-05 | S-05 | `proc.stop behavior` | 340 ms以内に減速を始める |
+| F-06 | S-06 | `proc.stop motiond` | 200 ms以内に駆動が切れる。復帰後は`RESTARTED`か故障で止まったまま |
+| F-07 | S-07 | 緊急停止。behaviorを固めた状態でも行う | 受信から40 ms以内にブレーキ |
+| F-08 | S-08 | `power.cut`、`power.restore` | 戻しただけでは動かず、解除操作の後に動ける |
+| F-09 | S-09 | `range.fault`、`wheel.jam`、`battery.set 6.7` | それぞれ200 ms、600 ms、1.2秒以内に停止 |
+
+どの試験でも、停止後に人の確認なしで動き出したら不合格です。
+
+## 全体の試験
+
+| ID | 内容 | 合格の条件 |
+| --- | --- | --- |
+| E-01 | ペアリング、再起動、10分後の受付 | 10分以内だけ登録でき、5回失敗で閉じる |
+| E-02 | 2台で接続 | 操縦は1台だけ。緊急停止は両方からできる |
+| E-03 | アクションの作成、保存、再生 | Kotlin側とPython側の補間の差が0.001度以内 |
+| E-04 | 4地点の巡回と帰還 | 全地点に到達し、出発点の正面50 cm±5 cmに停止 |
+| E-05 | 1地点のマーカーを隠す | その地点だけ未到達。ほかを回って帰還 |
+| E-06 | 出発点が直接は見えない部屋 | 逆順にたどって帰還 |
+| E-07 | 出発点のマーカーを隠す、巡回中に6.9 V | 前者は「帰還できず」、後者は早めの帰還 |
+| E-08 | 巡回中にアプリを切断 | 巡回は続き、再接続後に履歴がそろう |
+| E-09 | 書き込み中に全プロセスを強制終了 | 確定済みの地点が残り、結果は「電源断」 |
+| E-10 | 応答の遅い端末で映像を受信 | ほかの端末の操作の遅延が150 ms以下 |
+
+## 実機の試験
+
+| ID | 内容 | 合格の条件 |
+| --- | --- | --- |
+| H-01 | 監視回路だけの動作 | 心拍の停止から100〜200 msでSTBYがLow |
+| H-02 | 起動、再起動、電源投入の瞬間 | モーターが動かない |
+| H-03 | 非常停止ボタン | 駆動とサーボの電源が切れ、Piは動き続ける |
+| H-04 | 車輪を浮かせたF-01〜F-09 | 上の表と同じ |
+| H-05 | 停止距離の実測。各10回 | 最も悪い値が、基本設計の目標以内 |
+| H-06 | 監視回路が働いたときの惰性の距離 | 実測して記録。25 cmを超えたら最高速度を下げる |
+| H-07 | 操作と映像の遅延、制御周期、連続動作 | 非機能要件の目標以内 |
+| H-08 | 4地点の巡回を10回 | 9回以上で全地点に到達し、出発点へ戻る |
+
+H-01〜H-04に合格するまで、床では走らせません。
+
+## 品質ゲート
+
+| 対象 | 確認すること |
+| --- | --- |
+| C++ | 警告なしのビルド、clang-tidy、AddressSanitizerとUBSan、`core`の分岐の網羅率90%以上 |
+| Python | ruff、mypyの厳格設定、pytest。`patrol`と`action`の網羅率85%以上 |
+| Kotlin | ktlint、共通コードの試験、AndroidとiOSのビルド、`:domain`の網羅率85%以上 |
+| 共通 | 契約テスト、故障の試験、依存部品の脆弱性の確認、秘密の値の混入の確認 |
+| 依存の向き | `:domain`がKtorやComposeを、`core`が`hal`の実装を参照していないこと |
+
+CIは変更ごとに単体、契約、短い結合試験を動かします。巡回を含む長い試験は、フェーズの完了時と夜間に動かします。

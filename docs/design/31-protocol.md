@@ -1,0 +1,150 @@
+# 1. 通信仕様
+
+2026年12月29日
+
+通信はポート8080に集め、仕様の版は整数の`v`で表します。初版は`1`です。知らない項目は無視し、知らない`type`にはエラーを返します。
+
+## WebSocketの共通事項
+
+| 項目 | 決まり |
+| --- | --- |
+| 認証 | 接続時に`Authorization: Bearer <token>`。不正なら4401で閉じる |
+| 版の違い | 接続時に`X-Protocol-Version: 1`。非対応なら4409で閉じる |
+| 生存確認 | アプリが1秒ごとに`ping`を送り、本体が`pong`を返す。往復時間を遅延表示に使う |
+| 切断の判定 | アプリは3秒、本体は5秒、何も届かなければ閉じる |
+| 大きさ | 1メッセージ64 KBまで。超えたら4413で閉じる |
+| 頻度 | `drive`と`head`の合計で毎秒40件まで。超えた分は捨てる |
+| 接続数 | 5台まで |
+
+## アプリから本体へ
+
+| `type` | 項目 | 操縦権 | 応答 |
+| --- | --- | --- | --- |
+| `drive` | `seq`、`linear_mps`、`angular_rps`、`ttl_ms`（最大300） | 必要 | なし |
+| `head` | `seq`、`pan_deg`、`tilt_deg` | 必要 | なし |
+| `control.acquire` | `request_id` | - | `ack` |
+| `control.release` | `request_id` | 必要 | `ack` |
+| `mode.start` | `request_id`、`mode`、`action_id`（ACTIONのみ） | 必要 | `ack` |
+| `mode.stop` | `request_id` | 必要 | `ack` |
+| `safety.estop` | `request_id` | 不要 | `ack` |
+| `safety.ack` | `request_id`、`reasons` | 必要 | `ack` |
+| `safety.release` | `request_id` | 必要 | `ack` |
+| `ping` | `t` | 不要 | `pong` |
+
+- `drive`と`head`は、数値でない値、無限大、上限を超える値を含む場合、そのメッセージを捨てます。上限に丸めて走らせることはしません。
+- `seq`は`drive`と`head`で別々に数え、接続ごとに1から始めます。前回以下の値は捨てます。
+- `safety.ack`は、画面に出していた理由だけを送ります。その間に増えた理由は、確認済みになりません。
+
+## 本体からアプリへ
+
+| `type` | 項目 |
+| --- | --- |
+| `status` | `seq`、`mode`、`safety`、`reasons`、`allow`、`battery_v`、`battery_level`、`speed_mps`、`pan_deg`、`tilt_deg`、`controller`、`patrol`、`max_linear_mps` |
+| `event` | `at_ms`、`kind`、`code`、`detail` |
+| `ack` | `request_id`、`ok`、`error` |
+| `pong` | `t` |
+
+| 項目 | 値 |
+| --- | --- |
+| `mode` | `BOOT`、`IDLE`、`MANUAL`、`PATROL`、`ACTION`、`UNKNOWN`（behaviorが応答しない） |
+| `safety` | `OK`、`SAFE_STOP`、`E_STOP`、`UNKNOWN`（motiondが応答しない） |
+| `battery_level` | `normal`、`low`（7.0 V未満）、`critical`（6.8 V未満） |
+| `controller` | `self`、`other`、`none` |
+| `patrol` | 巡回中だけ。`run_id`、`phase`（`outbound`、`returning`）、`index`、`total`、`waypoint_name` |
+| `event.kind` | `patrol.visit`、`patrol.finished`、`action.finished`、`safety.changed` |
+
+映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
+
+## エラーコード
+
+| コード | 意味 | HTTP |
+| --- | --- | --- |
+| `INVALID_REQUEST` | 形式か値の範囲が不正 | 422 |
+| `UNAUTHORIZED` | トークンがない、または不正 | 401 |
+| `PAIRING_CLOSED` | 起動から10分を過ぎた、または5回失敗した | 403 |
+| `PAIRING_FAILED` | QRコードの値が違う | 403 |
+| `NOT_CONTROLLER` | 操縦権がない | 403 |
+| `CONTROL_BUSY` | ほかの端末が操縦中 | 409 |
+| `INVALID_STATE` | 今の状態ではできない | 409 |
+| `SAFETY_NOT_OK` | 安全状態がOKではない | 409 |
+| `REASON_REMAINS` | 停止の原因が残っている | 409 |
+| `ROUTE_INCOMPLETE` | 出発点か地点が足りない | 409 |
+| `BATTERY_LOW` | 7.0 V未満で巡回を始めようとした | 409 |
+| `ACTION_INVALID` | アクション定義が検証に不合格 | 422 |
+| `BUILTIN_READONLY` | 標準アクションは変更できない | 403 |
+| `NOT_FOUND` | 対象がない | 404 |
+| `BACKEND_UNAVAILABLE` | behaviorかmotiondが応答しない | 503 |
+
+```json
+{ "code": "ACTION_INVALID", "message": "head.pan[3] slope 180 deg/s exceeds 120",
+  "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB", "path": "tracks.head.pan[3]" }
+```
+
+`message`は開発者向けの英語で、画面には出しません。
+
+## HTTPの本文
+
+| API | 要求 | 応答 |
+| --- | --- | --- |
+| `POST /v1/pair` | `secret`、`device_name` | `client_id`、`token` |
+| `GET /v1/info`（認証なし） | - | `robot_id`、`name`、`version`、`protocol`、`pairing_open` |
+| `GET /v1/route` | - | `home`、`waypoints`、`revision` |
+| `PUT /v1/route` | 同上。`revision`は取得した値 | 新しい`revision`。古ければ409 |
+| `GET /v1/runs?before=&limit=` | `limit`は50まで | 新しい順の`runs`、`next` |
+| `GET /v1/runs/{id}` | - | 巡回と`visits` |
+| `DELETE /v1/runs` | - | 消した件数。巡回中は409 |
+| `GET /v1/photos/{id}` | `Range`に対応 | JPEG |
+| `GET /v1/actions` | - | 定義の一覧 |
+| `PUT /v1/actions/{id}` | アクション定義 | 保存した定義 |
+| `DELETE /v1/actions/{id}` | - | 204。地点の警告に使用中なら409 |
+| `DELETE /v1/clients/self` | - | 204。ペアリングを解除 |
+
+`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。
+
+```json
+{
+  "revision": 3,
+  "home": { "name": "出発点", "marker_id": 0 },
+  "waypoints": [
+    { "id": "01JG7Q7B2C", "name": "玄関", "marker_id": 1,
+      "temp_min": 5, "temp_max": 32, "humid_min": null, "humid_max": 75,
+      "warn_action_id": "warn" }
+  ]
+}
+```
+
+## プロセス間通信
+
+ソケットは`/run/robot-base/`に置きます。4バイトのビッグエンディアンの長さと、UTF-8のJSONを並べます。1件は1 MBまでで、超えたら接続を閉じます。
+
+### motion.sock（motiondが待ち受け）
+
+| 向き | `type` | 項目 |
+| --- | --- | --- |
+| behavior → motiond | `beat` | `mode`。100 msごと |
+| behavior → motiond | `velocity` | `source`、`linear_mps`、`angular_rps`、`expires_mono_ns` |
+| behavior → motiond | `head` | `pan_deg`、`tilt_deg`、`max_dps` |
+| behavior → motiond | `boot_ack` | behaviorの起動時だけ。`RESTARTED`を確認済みにする |
+| motiond → behavior | `telemetry` | `safety`、`reasons`、`allow`、`speed_mps`、`yaw_deg`、`pan_deg`、`tilt_deg`、`battery_v`、`temp_c`、`humid_pct`、`ranges_m`。20 Hz |
+
+`expires_mono_ns`は、robot-apiの受信時刻に`ttl_ms`を足した値です。3つのプロセスは同じOSの`CLOCK_MONOTONIC`を使います。motiondは、今から300 msより先の期限を300 msに切り詰めます。
+
+### safety.sock（motiondが待ち受け）
+
+| 向き | `type` | 項目 |
+| --- | --- | --- |
+| robot-api → motiond | `estop`、`release` | `request_id` |
+| robot-api → motiond | `ack` | `request_id`、`reasons` |
+| motiond → robot-api | `result` | `request_id`、`ok`、`code` |
+| motiond → robot-api | `safety` | `safety`、`reasons`、`allow`。5 Hzと変化時 |
+
+### control.sockとvideo.sock（behaviorが待ち受け）
+
+- `control.sock`は、WebSocketの要求に`client_id`と`recv_mono_ns`を付けて渡します。ルート、履歴、アクションの読み書きは`store.*`の要求で行います。
+- `video.sock`は、WebSocketと同じ16バイトの見出しを使います。robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。
+
+## 二重実行の防止
+
+1. robot-apiが、`client_id`と`request_id`の組ごとに結果を5分間、最大256件覚えます。
+2. 処理中に同じ組が来たら、実行せずに最初の結果を待って返します。
+3. `safety.estop`だけは毎回motiondへ渡します。何度実行しても結果は同じです。
