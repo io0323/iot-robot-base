@@ -134,7 +134,7 @@ TEST_F(SafetyTable, CliffLatchesOnASingleReading) {
     EXPECT_EQ(out.allow.forward, row.forward);
     EXPECT_EQ(out.allow.backward, row.backward);
     EXPECT_FALSE(out.allow.rotate);
-    EXPECT_EQ(out.allow.limit_mps, 0.1);
+    EXPECT_EQ(out.allow.limit_mps, 0.08);
     // 離れたら通常に戻り、もう一度検出したら止まる
     run(milliseconds(20));
     EXPECT_TRUE(out.allow.forward && out.allow.backward && out.allow.rotate);
@@ -429,7 +429,7 @@ TEST(SafetyProperties, HoldForRandomInputs) {
         ASSERT_FALSE(out.allow.rotate);
         ASSERT_FALSE(front && out.allow.forward);
         ASSERT_FALSE(rear && out.allow.backward);
-        ASSERT_LE(out.allow.limit_mps, 0.1);
+        ASSERT_LE(out.allow.limit_mps, 0.08);
       }
       before = out.reasons;
       cleared = false;

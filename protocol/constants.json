@@ -62,6 +62,7 @@
     "obstacle_slow_m": 0.6,
     "obstacle_stop_m": 0.25,
     "cliff_recovery_max_mps": 0.1,
+    "cliff_recovery_command_max_mps": 0.08,
     "tilt_stop_deg": 30,
     "tilt_stop_after_ms": 100,
     "tilt_clear_deg": 10,

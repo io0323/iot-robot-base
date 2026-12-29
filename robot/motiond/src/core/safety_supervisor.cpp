@@ -163,8 +163,9 @@ Allow SafetySupervisor::allow(const SafetyInputs& in) const {
   result.forward = !front_cliff && open(in.range_front_left_m) && open(in.range_front_right_m);
   result.backward = !rear_cliff && open(in.range_rear_m);
   result.rotate = !front_cliff && !rear_cliff;
+  // 走り始めの行き過ぎを含めた実際の速度を、復帰の上限に収めるため、指令はそれより低くする
   result.limit_mps =
-      result.rotate ? in.limit_mps : std::fmin(in.limit_mps, limits::kCliffRecoveryMaxMps);
+      result.rotate ? in.limit_mps : std::fmin(in.limit_mps, limits::kCliffRecoveryCommandMaxMps);
   return result;
 }
 
