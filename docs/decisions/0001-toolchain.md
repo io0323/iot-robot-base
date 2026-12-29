@@ -32,6 +32,10 @@
 | ktlint、ktlint-gradle | 書いていない | 1.8.0、15.0.1 | 安定版の最新 |
 | FastAPI、uvicorn、pydantic | 0.170.1、0.58.0、2.14.4 | 同じ | |
 | websockets | 書いていない | 17.4 | uvicorn が WebSocket を受けるために必要 |
+| DataStore | 書いていない | 1.3.0 | P2b。設定と、暗号化したトークンの保存。KMP に対応した安定版 |
+| CameraX、ZXing core | 書いていない | 1.7.0、3.6.0 | P2b。QR コードの読み取り。端末の中だけで処理し、Google Play 開発者サービスを必要としない |
+| Kover | 書いていない | 0.9.11 | P2b。`domain` の網羅率（85%以上） |
+| Compose の components-resources、ui-test | 書いていない | 1.13.0 | P2b。文言のリソースと、画面の試験。本体と同じ版 |
 | nlohmann/json、GoogleTest | 3.12.0、1.18.0 | 同じ | SHA-256 を指定して取得する |
 | toml++ | 3.5.2 | 3.5.2 | motiond が設定を読む P2 で依存に加える |
 
@@ -41,7 +45,7 @@ Kotlin 側は `app/gradle/libs.versions.toml`、Python 側は `requirements.lock
 
 ## 使うのが後のフェーズになる部品
 
-Ktor、Koin、datetime、Room、KSP、toml++ は、P1 では使わないので依存に加えない。組み合わせが合うことだけを、リポジトリの外に作った確認用のコードで確かめた。
+Ktor、Koin、datetime、Room、KSP、toml++ は、P1 では使わないので依存に加えない（toml++ は P2a、Ktor と Koin は P2b で加えた）。組み合わせが合うことだけを、リポジトリの外に作った確認用のコードで確かめた。
 
 - Android：Ktor（OkHttp）、Koin、datetime、KSP で生成した Room のデータベースを `data` に加え、デバッグ版のビルドに成功した。
 - iOS：同じ構成（Ktor は Darwin）で、シミュレーター用のコンパイルに成功した。リンクと実行はしていない。
@@ -51,3 +55,4 @@ Ktor、Koin、datetime、Room、KSP、toml++ は、P1 では使わないので�
 
 - **Intel 版の JDK で iOS をビルドしない。** Kotlin 2.5.0 の Kotlin/Native は Intel 版の macOS に対応しない。Rosetta で動く JDK を使うと、警告を出して iOS の対象を飛ばし、`BUILD SUCCESSFUL` と表示する。Makefile は ARM 版の JDK を選び、フレームワークができていなければ失敗する。
 - CI の iOS は `xcode-27` のランナーで動かす。Kotlin 2.5.0 の互換表にある Xcode が 27.0 のため。
+- アプリの `domain`、`data`、`presentation` には、試験用に `jvm()` の対象がある。エミュレーターなしで、画面の試験とシミュレーターとの結合試験を動かすためで、配るものには含まない。
