@@ -1,8 +1,10 @@
 import shutil
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import check_deps
 import gen
+import pairing_qr
 import pytest
 
 KOTLIN = "src/commonMain/kotlin/com/io/iot/robot/base"
@@ -54,3 +56,15 @@ def test_generated_files_are_current_and_drift_is_detected(
     monkeypatch.setattr(gen, "outputs", lambda: outputs | {path: outputs[path] + "x"})
     assert gen.main() == 1
     assert str(path.relative_to(gen.ROOT)) in capsys.readouterr().err
+
+
+def test_pairing_uri_has_the_specified_parts() -> None:
+    uri = pairing_qr.pairing_uri("robot-base-01", "192.168.0.2", "a b&c")
+    parts = urlsplit(uri)
+    assert (parts.scheme, parts.netloc) == ("robot-base", "pair")
+    assert dict(parse_qsl(parts.query)) == {
+        "id": "robot-base-01",
+        "host": "192.168.0.2",
+        "port": "8080",
+        "s": "a b&c",
+    }
