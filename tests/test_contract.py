@@ -170,8 +170,9 @@ def test_python_agrees_with_the_vectors(name: str, kind: str, case: dict[str, An
 )
 def test_action_validation_agrees_with_the_vectors(kind: str, case: dict[str, Any]) -> None:
     if kind == "invalid":
-        with pytest.raises(ActionInvalid):
+        with pytest.raises(ActionInvalid) as error:
             ActionDefinition.parse(case["message"])
+        assert error.value.path == case["path"]
         return
     saved = ActionDefinition.parse(case["message"]).dump()
     assert is_valid("action.schema.json", saved)

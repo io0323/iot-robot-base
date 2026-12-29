@@ -3,7 +3,6 @@ package com.io.iot.robot.base.data.local
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.byteArrayPreferencesKey
-import androidx.datastore.preferences.core.edit
 import com.io.iot.robot.base.domain.pairing.AccessToken
 import com.io.iot.robot.base.domain.pairing.TokenStore
 import com.io.iot.robot.base.domain.robot.RobotError
@@ -37,15 +36,13 @@ class EncryptedTokenStore(
         robotId: String,
         token: AccessToken,
     ): Result<Unit> =
-        guarded {
-            val encrypted = cipher.encrypt(token.value.encodeToByteArray())
-            store.edit { it[key(robotId)] = encrypted }
-            Result.success(Unit)
-        }
+        guarded { Result.success(cipher.encrypt(token.value.encodeToByteArray())) }
+            .fold(
+                onSuccess = { encrypted -> store.change { it[key(robotId)] = encrypted } },
+                onFailure = { Result.failure(it) },
+            )
 
-    override suspend fun remove(robotId: String) {
-        store.edit { it -= key(robotId) }
-    }
+    override suspend fun remove(robotId: String): Result<Unit> = store.change { it -= key(robotId) }
 
     private fun key(robotId: String) = byteArrayPreferencesKey("token.$robotId")
 

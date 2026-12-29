@@ -2,6 +2,7 @@ package com.io.iot.robot.base.domain.robot
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -77,5 +78,75 @@ class ControlledRequestUseCaseTest {
             gateway.status.value = null
             requests.release()
             assertIs<RobotRequest.AcquireControl>(sent.first())
+        }
+
+    @Test
+    fun startsAnAction() =
+        runTest {
+            requests.startAction("joy")
+            assertEquals(RobotRequest.StartMode("id-2", Mode.ACTION, "joy"), sent.last())
+        }
+
+    @Test
+    fun returnsTheLeaseEvenBeforeTheStatusShowsIt() =
+        runTest {
+            // status は NONE のまま。確認だけを行った直後に、画面を離れた
+            requests.acknowledge(setOf(StopReason.COMM_LOST))
+            requests.finish(stopMode = false)
+            assertIs<RobotRequest.ReleaseControl>(sent.last())
+            // 返した後は、もう送らない
+            requests.finish(stopMode = false)
+            assertEquals(1, sent.count { it is RobotRequest.ReleaseControl })
+        }
+
+    @Test
+    fun takesTheLeaseAgainWhenTheStatusIsBehind() =
+        runTest {
+            gateway.status.value = robotStatus(controller = Controller.SELF)
+            requests.finish(stopMode = true)
+            assertIs<RobotRequest.StopMode>(sent[0])
+            assertIs<RobotRequest.ReleaseControl>(sent[1])
+            // 返す前の status が残っている間に、もう一度始めた
+            requests.startManual()
+            assertIs<RobotRequest.AcquireControl>(sent[2])
+            assertIs<RobotRequest.StartMode>(sent[3])
+        }
+
+    @Test
+    fun returnsTheLeaseWhenTheRequestWasCancelled() =
+        runTest {
+            gateway.answer = { if (it is RobotRequest.AcquireControl) awaitCancellation() else Result.success(Unit) }
+            val job = launch { requests.release() }
+            runCurrent()
+            job.cancel()
+            requests.finish(stopMode = false)
+            assertIs<RobotRequest.ReleaseControl>(sent.last())
+        }
+
+    @Test
+    fun returnsNothingThatItDoesNotHold() =
+        runTest {
+            gateway.answer = { robotFailure(RobotError.CONTROL_BUSY) }
+            requests.startManual()
+            requests.finish(stopMode = false)
+            assertEquals(1, sent.size)
+        }
+
+    @Test
+    fun aNewStartWaitsUntilTheLeaseIsReturned() =
+        runTest {
+            gateway.status.value = robotStatus(controller = Controller.SELF)
+            val stopped = CompletableDeferred<Result<Unit>>()
+            gateway.answer = { if (it is RobotRequest.StopMode) stopped.await() else Result.success(Unit) }
+            launch { requests.finish(stopMode = true) }
+            runCurrent()
+            launch { requests.startManual() }
+            runCurrent()
+            assertEquals(1, sent.size)
+            stopped.complete(Result.success(Unit))
+            runCurrent()
+            assertIs<RobotRequest.ReleaseControl>(sent[1])
+            assertIs<RobotRequest.AcquireControl>(sent[2])
+            assertIs<RobotRequest.StartMode>(sent[3])
         }
 }

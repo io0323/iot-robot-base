@@ -76,6 +76,7 @@ class SafetySupervisor {
   void check_behavior(const SafetyInputs& in);
   void check_sensors(const SafetyInputs& in);
   void check_drive_power(const SafetyInputs& in);
+  void check_obstacles(const SafetyInputs& in);
   [[nodiscard]] Allow allow(const SafetyInputs& in) const;
 
   std::uint32_t latched_;       // Restarted | restored で始める
@@ -83,6 +84,8 @@ class SafetySupervisor {
   Since manual_since_, tilted_since_, level_since_, beating_since_, healthy_since_, powered_since_;
   std::uint32_t cliffs_{0}, acknowledged_cliffs_{0};
   int power_low_count_{0};
+  // 障害物で止めている向き。離れたと分かるまで許可しないため、止めた状態から始める
+  bool front_blocked_{true}, rear_blocked_{true};
 };
 
 }  // namespace robot_base::core

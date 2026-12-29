@@ -129,7 +129,7 @@ class Bench:
         settled = trace.since(stopped_ns + 1_500_000_000)
         moved = max(abs(row["x_m"] - settled[0]["x_m"]) for row in settled)
         check(moved <= STILL_M and all(map(is_still, rows)), f"moved {moved} m after the stop")
-        return f"停止後 {waited_s:.1f} 秒動かない"
+        return f"停止後 {waited_s:.1f} 秒動かない（{moved * 1000:.2f} mm）"
 
     async def moves(self, linear_mps: float, angular_rps: float, seconds: float = 1.5) -> Trace:
         """操縦を始めて指令を送り、その間の記録を返す。"""

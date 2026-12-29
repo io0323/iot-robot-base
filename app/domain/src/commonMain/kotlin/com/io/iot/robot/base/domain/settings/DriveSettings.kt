@@ -17,5 +17,6 @@ object SpeedLimit {
 interface DriveSettingsStore {
     val maxLinearMps: Flow<Double>
 
-    suspend fun saveMaxLinearMps(value: Double)
+    /** 書けなければ STORAGE_FAILED。 */
+    suspend fun saveMaxLinearMps(value: Double): Result<Unit>
 }

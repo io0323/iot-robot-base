@@ -27,6 +27,9 @@ enum class RobotError {
     ROBOT_MISMATCH,
     SECRET_UNREADABLE,
     NOT_SUPPORTED,
+
+    /** この端末の保存に失敗した。 */
+    STORAGE_FAILED,
     UNKNOWN,
 }
 

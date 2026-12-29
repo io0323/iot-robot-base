@@ -1,5 +1,6 @@
 package com.io.iot.robot.base.domain.pairing
 
+import com.io.iot.robot.base.domain.action.ActionDraftStore
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotConstants
 import com.io.iot.robot.base.domain.robot.RobotError
@@ -37,7 +38,12 @@ class PairRobotUseCase(
             return Result.failure(failure)
         }
         val robot = PairedRobot(robotId = info.robotId, name = info.name, host = code.host, port = code.port)
-        robots.save(robot)
+        robots.save(robot).onFailure { failure ->
+            // 一覧に出せない登録を、本体にもこの端末にも残さない
+            api.unpair(code.host, code.port, token)
+            tokens.remove(info.robotId)
+            return Result.failure(failure)
+        }
         return Result.success(robot)
     }
 }
@@ -46,6 +52,7 @@ class UnpairRobotUseCase(
     private val api: PairingApi,
     private val robots: PairedRobotStore,
     private val tokens: TokenStore,
+    private val drafts: ActionDraftStore,
 ) {
     /** 本体に届かなければ何も消さず、失敗を返す。 */
     suspend operator fun invoke(robot: PairedRobot): Result<Unit> {
@@ -57,13 +64,18 @@ class UnpairRobotUseCase(
                 return removed
             }
         }
-        forget(robot)
-        return Result.success(Unit)
+        return forget(robot)
     }
 
     /** 本体につながらないときに、この端末からだけ消す。 */
-    suspend fun forget(robot: PairedRobot) {
-        tokens.remove(robot.robotId)
-        robots.remove(robot.robotId)
+    suspend fun forget(robot: PairedRobot): Result<Unit> {
+        // どれかが失敗しても、残りは消す
+        val results =
+            listOf(
+                tokens.remove(robot.robotId),
+                drafts.removeAll(robot.robotId),
+                robots.remove(robot.robotId),
+            )
+        return results.firstOrNull { it.isFailure } ?: Result.success(Unit)
     }
 }

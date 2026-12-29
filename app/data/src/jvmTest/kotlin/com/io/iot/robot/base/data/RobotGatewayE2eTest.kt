@@ -1,15 +1,27 @@
 package com.io.iot.robot.base.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room3.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.io.iot.robot.base.data.local.AppDatabase
 import com.io.iot.robot.base.data.local.EncryptedTokenStore
 import com.io.iot.robot.base.data.local.RobotPreferences
+import com.io.iot.robot.base.data.local.RoomActionDraftStore
 import com.io.iot.robot.base.data.local.TokenCipher
+import com.io.iot.robot.base.data.remote.ActionHttpApi
 import com.io.iot.robot.base.data.remote.Endpoints
 import com.io.iot.robot.base.data.remote.KtorControlSocketFactory
 import com.io.iot.robot.base.data.remote.PairingHttpApi
+import com.io.iot.robot.base.data.remote.RobotHttp
 import com.io.iot.robot.base.data.remote.SystemHostResolver
 import com.io.iot.robot.base.data.remote.WebSocketRobotGateway
 import com.io.iot.robot.base.data.remote.createRobotHttpClient
+import com.io.iot.robot.base.domain.action.ActionEnding
+import com.io.iot.robot.base.domain.action.ActionPoint
+import com.io.iot.robot.base.domain.action.BUILTIN_ACTION_IDS
+import com.io.iot.robot.base.domain.action.duplicate
+import com.io.iot.robot.base.domain.action.endingOf
+import com.io.iot.robot.base.domain.action.problems
 import com.io.iot.robot.base.domain.drive.DriveSessionUseCase
 import com.io.iot.robot.base.domain.drive.HeadSessionUseCase
 import com.io.iot.robot.base.domain.drive.StickInput
@@ -39,14 +51,18 @@ import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -79,7 +95,8 @@ private class Device(
     private val folder = createTempDirectory().toFile()
     private val client = createRobotHttpClient()
     private val endpoints = Endpoints(SystemHostResolver(), HomeAddress(allowDevelopment = true))
-    private val api = PairingHttpApi(client, endpoints)
+    private val http = RobotHttp(client, endpoints)
+    private val api = PairingHttpApi(http)
     private val start = TimeSource.Monotonic.markNow()
     private val ids = UlidRequestIds()
     private val robots = RobotPreferences(store("settings"))
@@ -92,13 +109,17 @@ private class Device(
     val stop = EmergencyStopUseCase(gateway, ids, scope)
     val stick = MutableStateFlow(StickInput.CENTER)
     val headStick = MutableStateFlow(StickInput.CENTER)
+    private val database =
+        Room.databaseBuilder<AppDatabase>(File(folder, "test.db").path).setDriver(BundledSQLiteDriver()).build()
+    private val drafts = RoomActionDraftStore(database) { System.currentTimeMillis() }
+    val actions = ActionHttpApi(http, tokens)
     private var driving: Job? = null
 
     private fun store(name: String) = PreferenceDataStoreFactory.create { File(folder, "$name.preferences_pb") }
 
     suspend fun pair(qr: String): Result<PairedRobot> = PairRobotUseCase(api, robots, tokens, name)(qr)
 
-    suspend fun unpair(robot: PairedRobot) = UnpairRobotUseCase(api, robots, tokens)(robot)
+    suspend fun unpair(robot: PairedRobot) = UnpairRobotUseCase(api, robots, tokens, drafts)(robot)
 
     suspend fun connect(robot: PairedRobot) {
         gateway.connect(robot)
@@ -148,6 +169,7 @@ private class Device(
         gateway.disconnect()
         job.cancel()
         client.close()
+        database.close()
         folder.deleteRecursively()
     }
 }
@@ -253,6 +275,7 @@ class RobotGatewayE2eTest {
                     first.startDriving()
                     drivesForward(first)
                 }
+                step("自作のアクションを作り、再生し、消す") { playsAnAction(first, second, robot) }
                 step("正常な切断では、通信断にならない") {
                     first.stopDriving()
                     first.gateway.disconnect()
@@ -275,6 +298,84 @@ class RobotGatewayE2eTest {
                 second.close()
                 room.close()
             }
+        }
+
+    /** E-03。アプリの部品だけで、保存から削除までを通す。 */
+    private suspend fun playsAnAction(
+        device: Device,
+        other: Device,
+        robot: PairedRobot,
+    ) {
+        device.stick.value = StickInput.CENTER
+        device.stopDriving()
+        device.control.finish(stopMode = true)
+        device.awaitStatus { it.mode == Mode.IDLE && it.controller == Controller.NONE }
+        delay(700)
+
+        val saved =
+            device.actions
+                .list(robot)
+                .getOrThrow()
+                .actions
+        assertEquals(BUILTIN_ACTION_IDS, saved.filter { it.builtin }.mapTo(mutableSetOf()) { it.definition.id })
+        val nod = saved.first { it.definition.id == "nod" }.definition
+        val pan = listOf(ActionPoint.Head(0, 0.0), ActionPoint.Head(500, 30.0), ActionPoint.Head(3000, 30.0))
+        val own = nod.duplicate("e2e-wave", "のコピー").copy(durationMs = 3000, tilt = null, pan = pan)
+        assertEquals(emptyList(), own.problems())
+        device.actions.save(robot, own).getOrThrow()
+        val stored = other.actions.list(robot).getOrThrow()
+        assertEquals(own, stored.actions.single { !it.builtin }.definition)
+        val tooFast = own.copy(id = "e2e-bad", pan = listOf(ActionPoint.Head(0, 0.0), ActionPoint.Head(50, 60.0)))
+        assertEquals(RobotError.ACTION_INVALID, device.actions.save(robot, tooFast).robotError)
+
+        // 最後まで再生する。終わっても、操縦権は持ったまま
+        assertEquals(ActionEnding.COMPLETED, ending(device, own.id) { awaitStatus { it.headPanDeg!! > 25 } })
+        assertEquals(
+            Controller.SELF,
+            device.gateway.status.value
+                ?.controller,
+        )
+        // 「止める」
+        assertEquals(ActionEnding.CANCELLED, ending(device, own.id) { control.stopMode().getOrThrow() })
+        // 背面に回ると止まり、操縦権が空いて、ほかの端末がすぐに使える
+        assertEquals(ActionEnding.CANCELLED, ending(device, own.id) { control.finish(stopMode = true) })
+        device.awaitStatus { it.controller == Controller.NONE }
+        assertEquals(ActionEnding.CANCELLED, ending(other, own.id) { control.finish(stopMode = true) })
+        // 緊急停止でも終わる。解除と確認をするまで、もう一度は始められない
+        assertEquals(ActionEnding.SAFETY_STOP, ending(device, own.id) { stop() })
+        assertEquals(RobotError.SAFETY_NOT_OK, device.control.startAction(own.id).robotError)
+        device.control.release().getOrThrow()
+        device.awaitStatus { it.safety != SafetyState.E_STOP }
+        device.acknowledge()
+        device.control.finish(stopMode = false)
+
+        device.actions.delete(robot, own.id).getOrThrow()
+        val rest = device.actions.list(robot).getOrThrow()
+        assertTrue(rest.actions.none { it.definition.id == own.id })
+        delay(200)
+        assertEquals(RobotError.NOT_FOUND, device.control.startAction(own.id).robotError)
+        assertEquals(RobotError.BUILTIN_READONLY, device.actions.delete(robot, "nod").robotError)
+        device.startDriving()
+    }
+
+    /** 再生を始め、block を行ってから、終わり方を受け取るまで待つ。 */
+    private suspend fun ending(
+        device: Device,
+        actionId: String,
+        block: suspend Device.() -> Unit,
+    ): ActionEnding =
+        coroutineScope {
+            val ended =
+                async {
+                    device.gateway.events
+                        .mapNotNull { it.endingOf(actionId) }
+                        .first()
+                }
+            yield()
+            assertEquals(null, device.control.startAction(actionId).robotError)
+            device.awaitStatus { it.mode == Mode.ACTION }
+            device.block()
+            withTimeout(10_000) { ended.await() }.also { device.awaitStatus { it.mode == Mode.IDLE } }
         }
 
     private suspend fun reconnectsAndResumes(device: Device) {

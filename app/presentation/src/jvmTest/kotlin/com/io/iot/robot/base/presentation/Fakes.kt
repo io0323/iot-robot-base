@@ -2,6 +2,13 @@ package com.io.iot.robot.base.presentation
 
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.io.iot.robot.base.domain.action.ActionApi
+import com.io.iot.robot.base.domain.action.ActionDefinition
+import com.io.iot.robot.base.domain.action.ActionDraft
+import com.io.iot.robot.base.domain.action.ActionDraftStore
+import com.io.iot.robot.base.domain.action.ActionList
+import com.io.iot.robot.base.domain.action.BUILTIN_ACTION_IDS
+import com.io.iot.robot.base.domain.action.SavedAction
 import com.io.iot.robot.base.domain.drive.DriveCommand
 import com.io.iot.robot.base.domain.drive.HeadCommand
 import com.io.iot.robot.base.domain.pairing.AccessToken
@@ -31,8 +38,10 @@ import com.io.iot.robot.base.presentation.common.PairingInputs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 
 internal val robot = PairedRobot("robot-1", "ミマワリ", "192.168.0.5", 8080)
 
@@ -59,7 +68,7 @@ internal fun status(
 internal class FakeGateway : RobotGateway {
     override val connection = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val status = MutableStateFlow<RobotStatus?>(null)
-    override val events: Flow<RobotEvent> = emptyFlow()
+    override val events = MutableSharedFlow<RobotEvent>(extraBufferCapacity = 16)
     override val video: Flow<VideoFrame> = emptyFlow()
     val drives = mutableListOf<DriveCommand>()
     val requests = mutableListOf<RobotRequest>()
@@ -87,7 +96,7 @@ internal class FakeGateway : RobotGateway {
                 when (request) {
                     is RobotRequest.AcquireControl -> status.value?.copy(controller = Controller.SELF)
                     is RobotRequest.ReleaseControl -> status.value?.copy(controller = Controller.NONE)
-                    is RobotRequest.StartMode -> status.value?.copy(mode = Mode.MANUAL)
+                    is RobotRequest.StartMode -> status.value?.copy(mode = request.mode)
                     is RobotRequest.StopMode -> status.value?.copy(mode = Mode.IDLE)
                     else -> status.value
                 }
@@ -103,16 +112,19 @@ internal class FakeStores(
     PairingApi,
     RobotDiscovery {
     override val robots = MutableStateFlow(saved)
+    override val damaged = MutableStateFlow(false)
     override val maxLinearMps = MutableStateFlow(0.3)
+
+    /** 端末への保存の結果。 */
+    var stored: Result<Unit> = Result.success(Unit)
     val discovered = MutableStateFlow<Result<List<DiscoveredRobot>>?>(null)
     var info: Result<RobotInfo> = Result.success(RobotInfo("robot-1", "ミマワリ", "0.2.0", 1, true))
     var paired: suspend () -> Result<AccessToken> = { Result.success(AccessToken("token")) }
     var unpaired: Result<Unit> = Result.success(Unit)
     var pairCount = 0
 
-    override suspend fun save(robot: PairedRobot) {
-        robots.value = robots.value.filterNot { it.robotId == robot.robotId } + robot
-    }
+    override suspend fun save(robot: PairedRobot) =
+        stored.onSuccess { robots.value = robots.value.filterNot { it.robotId == robot.robotId } + robot }
 
     override suspend fun save(
         robotId: String,
@@ -121,13 +133,10 @@ internal class FakeStores(
 
     override suspend fun load(robotId: String) = Result.success(AccessToken("token"))
 
-    override suspend fun remove(robotId: String) {
-        robots.value = robots.value.filterNot { it.robotId == robotId }
-    }
+    override suspend fun remove(robotId: String) =
+        stored.onSuccess { robots.value = robots.value.filterNot { it.robotId == robotId } }
 
-    override suspend fun saveMaxLinearMps(value: Double) {
-        maxLinearMps.value = value
-    }
+    override suspend fun saveMaxLinearMps(value: Double) = stored.onSuccess { maxLinearMps.value = value }
 
     override suspend fun info(
         host: String,
@@ -157,10 +166,53 @@ internal class FakeStores(
         }
 }
 
+/** 本体のアクションと、端末の下書き。 */
+internal class FakeActions :
+    ActionApi,
+    ActionDraftStore {
+    val saved = mutableListOf<ActionDefinition>()
+    var unreadable = 0
+    val drafts = MutableStateFlow<Map<String, ActionDraft>>(emptyMap())
+    var answer: suspend () -> Result<Unit> = { Result.success(Unit) }
+    var stored: Result<Unit> = Result.success(Unit)
+
+    override suspend fun list(robot: PairedRobot): Result<ActionList> =
+        answer().map { ActionList(saved.map { SavedAction(it, it.id in BUILTIN_ACTION_IDS) }, unreadable) }
+
+    override suspend fun save(
+        robot: PairedRobot,
+        definition: ActionDefinition,
+    ): Result<Unit> =
+        answer().onSuccess {
+            saved.removeAll { it.id == definition.id }
+            saved += definition
+        }
+
+    override suspend fun delete(
+        robot: PairedRobot,
+        actionId: String,
+    ): Result<Unit> = answer().onSuccess { saved.removeAll { it.id == actionId } }
+
+    override fun drafts(robotId: String): Flow<List<ActionDraft>> = drafts.map { it.values.toList() }
+
+    override suspend fun save(
+        robotId: String,
+        draft: ActionDraft,
+    ): Result<Unit> = stored.onSuccess { drafts.value += draft.definition.id to draft }
+
+    override suspend fun remove(
+        robotId: String,
+        actionId: String,
+    ): Result<Unit> = stored.onSuccess { drafts.value -= actionId }
+
+    override suspend fun removeAll(robotId: String): Result<Unit> = stored.onSuccess { drafts.value = emptyMap() }
+}
+
 internal fun appViewModel(
     scope: CoroutineScope,
     gateway: FakeGateway = FakeGateway(),
     stores: FakeStores = FakeStores(),
+    actions: FakeActions = FakeActions(),
 ): AppViewModel {
     var count = 0
     return AppViewModel(
@@ -170,6 +222,8 @@ internal fun appViewModel(
             robots = stores,
             tokens = stores,
             settings = stores,
+            actions = actions,
+            drafts = actions,
             discovery = stores,
             ids = { "id-${++count}" },
             deviceName = "端末",

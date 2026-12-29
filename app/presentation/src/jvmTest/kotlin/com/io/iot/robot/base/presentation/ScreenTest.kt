@@ -52,69 +52,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-private const val STOP = "緊急停止"
-
 @OptIn(ExperimentalTestApi::class)
-class ScreenTest {
-    private val gateway = FakeGateway()
-    private val stores = FakeStores()
-    private lateinit var app: AppViewModel
-
-    /** 小さめの端末の大きさ（dp）で画面を出す。 */
-    private fun show(
-        width: Int = 640,
-        height: Int = 360,
-        fontScale: Float = 1f,
-        test: DesktopComposeUiTest.() -> Unit,
-    ) = runDesktopComposeUiTest(width * SCALE, height * SCALE) {
-        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
-        app = appViewModel(scope, gateway, stores)
-        setContent {
-            CompositionLocalProvider(LocalDensity provides Density(SCALE.toFloat(), fontScale)) {
-                RobotApp(app, DeviceEffects.None, fakeInputs)
-            }
-        }
-        try {
-            test()
-        } finally {
-            scope.cancel()
-        }
-    }
-
-    private fun DesktopComposeUiTest.connect(status: RobotStatus? = status()) {
-        app.connect.open(robot)
-        if (status != null) {
-            gateway.connection.value = ConnectionState.Connected(24)
-            gateway.status.value = status
-        }
-        waitForIdle()
-    }
-
-    private fun DesktopComposeUiTest.stopButton() = onNodeWithContentDescription(STOP)
-
-    /** 押せて、押したらすぐ送られる。 */
-    private fun DesktopComposeUiTest.checkStopWorks(where: String): Rect {
-        gateway.requests.clear()
-        stopButton()
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .assertHasClickAction()
-            .performClick()
-        waitForIdle()
-        assertTrue(gateway.requests.any { it is RobotRequest.EmergencyStop }, where)
-        app.emergencyStop.cancel()
-        return stopButton().fetchSemanticsNode().boundsInRoot
-    }
-
-    private fun DesktopComposeUiTest.save(name: String) {
-        val folder = File("build/screenshots").apply { mkdirs() }
-        ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "$name.png"))
-    }
-
-    private fun text(resource: org.jetbrains.compose.resources.StringResource) = runBlocking { getString(resource) }
-
-    private fun bounds(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot
-
+internal class ScreenTest : UiTest() {
     @Test
     fun everyReasonHasItsTextAndButton() =
         show {
@@ -353,9 +292,5 @@ class ScreenTest {
             waitForIdle()
             save("settings")
         }
-    }
-
-    private companion object {
-        const val SCALE = 2
     }
 }

@@ -71,6 +71,7 @@ object RobotConstants {
     object Safety {
         const val OBSTACLE_SLOW_M: Double = 0.6
         const val OBSTACLE_STOP_M: Double = 0.25
+        const val OBSTACLE_RESUME_M: Double = 0.32
         const val CLIFF_RECOVERY_MAX_MPS: Double = 0.1
         const val CLIFF_RECOVERY_COMMAND_MAX_MPS: Double = 0.08
         const val TILT_STOP_DEG: Double = 30.0
@@ -125,6 +126,7 @@ object RobotConstants {
         const val DURATION_MAX_MS: Int = 30000
         const val TIME_STEP_MS: Int = 50
         const val MAX_POINTS_PER_TRACK: Int = 200
+        const val ID_MAX_CHARS: Int = 64
         const val NAME_MAX_CHARS: Int = 20
         const val LINEAR_MAX_MPS: Double = 0.2
         const val BACKWARD_MAX_MPS: Double = 0.15

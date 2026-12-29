@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cmath>
 
 #include "robot_base/core/constants.hpp"
+#include "robot_base/core/motion.hpp"
 #include "robot_base/core/safety.hpp"
 
 namespace robot_base::core {
@@ -46,6 +48,7 @@ SafetyOutput SafetySupervisor::evaluate(const SafetyInputs& in) {
   check_behavior(in);
   check_sensors(in);
   check_drive_power(in);
+  check_obstacles(in);
   // 消す条件はない。NaN も低いとみなす
   if (!(in.battery_v >= constants::battery::kCriticalV)) {
     latched_ |= LowBattery;
@@ -150,18 +153,35 @@ void SafetySupervisor::check_drive_power(const SafetyInputs& in) {
   }
 }
 
-Allow SafetySupervisor::allow(const SafetyInputs& in) const {
-  const auto open = [](const std::optional<double>& distance_m) {
-    return distance_m && *distance_m > limits::kObstacleStopM;
+void SafetySupervisor::check_obstacles(const SafetyInputs& in) {
+  // 止める距離と解く距離を離す。同じにすると、距離のずれで境目をまたぐたびに少しずつ進む
+  const auto update = [](bool& blocked, double distance_m, bool too_close) {
+    if (too_close) {
+      blocked = true;
+    } else if (distance_m >= limits::kObstacleResumeM) {
+      blocked = false;
+    }
   };
+  // 分からない距離と NaN は、ふさがっているとみなす
+  const auto known = [](const std::optional<double>& distance_m) {
+    return distance_m && !std::isnan(*distance_m) ? *distance_m : 0.0;
+  };
+  const double front_m = std::min(known(in.range_front_left_m), known(in.range_front_right_m));
+  const double rear_m = known(in.range_rear_m);
+  // 止まったとみなす速さでは、少しずつ進み続けて 25 cm の線を越えうる
+  update(front_blocked_, front_m, VelocityShaper::obstacle_limit(front_m) < limits::kStallSpeedMps);
+  update(rear_blocked_, rear_m, rear_m <= limits::kObstacleStopM);
+}
+
+Allow SafetySupervisor::allow(const SafetyInputs& in) const {
   const bool front_cliff = (cliffs_ & kFrontCliffs) != 0;
   const bool rear_cliff = (cliffs_ & kRearCliffs) != 0;
   if (front_cliff && rear_cliff) {
     return {};
   }
   Allow result;
-  result.forward = !front_cliff && open(in.range_front_left_m) && open(in.range_front_right_m);
-  result.backward = !rear_cliff && open(in.range_rear_m);
+  result.forward = !front_cliff && !front_blocked_;
+  result.backward = !rear_cliff && !rear_blocked_;
   result.rotate = !front_cliff && !rear_cliff;
   // 走り始めの行き過ぎを含めた実際の速度を、復帰の上限に収めるため、指令はそれより低くする
   result.limit_mps =

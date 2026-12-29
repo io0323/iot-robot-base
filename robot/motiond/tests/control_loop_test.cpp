@@ -204,6 +204,15 @@ TEST(ControlLoop, StopsBeforeAWallAndCanBackAway) {
   }
   EXPECT_GE(wall_m - rig.left_m, 0.25);
   EXPECT_EQ(rig.out.safety.reasons, 0u);
+  EXPECT_FALSE(rig.out.safety.allow.forward);
+  // 距離のずれで境目をまたいでも、進まない（OQ-19）
+  const double stopped_m = rig.left_m;
+  for (int i = 0; i < 500; ++i) {
+    const double error_m = i % 2 == 0 ? 0.01 : -0.01;
+    rig.in.slow.front_left = {hal::Range::Kind::Measured, wall_m - rig.left_m + error_m};
+    rig.tick();
+  }
+  EXPECT_NEAR(rig.left_m, stopped_m, 1e-3);
   const double before = rig.left_m;
   rig.in.command.twist = {-0.15, 0.0};
   rig.run(milliseconds(1000));

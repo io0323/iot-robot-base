@@ -18,7 +18,8 @@ class UnsupportedTokenStore : TokenStore {
         token: AccessToken,
     ): Result<Unit> = robotFailure(RobotError.NOT_SUPPORTED)
 
-    override suspend fun remove(robotId: String) = Unit
+    // 保存できないので、消すものもない
+    override suspend fun remove(robotId: String): Result<Unit> = Result.success(Unit)
 }
 
 /** iOS の mDNS は P5 で作る。 */

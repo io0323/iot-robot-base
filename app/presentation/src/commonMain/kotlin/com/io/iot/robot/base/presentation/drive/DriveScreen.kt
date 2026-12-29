@@ -39,6 +39,9 @@ import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.RobotStatus
 import com.io.iot.robot.base.domain.robot.SafetyState
 import com.io.iot.robot.base.domain.robot.StopReason
+import com.io.iot.robot.base.presentation.common.Notice
+import com.io.iot.robot.base.presentation.common.RobotTab
+import com.io.iot.robot.base.presentation.common.RobotTabs
 import com.io.iot.robot.base.presentation.common.STOP_BUTTON_AREA
 import com.io.iot.robot.base.presentation.common.StopAction
 import com.io.iot.robot.base.presentation.common.oneDecimal
@@ -55,9 +58,10 @@ internal fun DriveScreen(
     onIntent: (DriveIntent) -> Unit,
     onDisconnect: () -> Unit,
     onSettings: () -> Unit,
+    onTab: (RobotTab) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
-        TopBar(state, onDisconnect, onSettings)
+        TopBar(state, onDisconnect, onSettings, onTab)
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StickColumn(
                 label = stringResource(Res.string.drive_stick_label),
@@ -81,6 +85,7 @@ private fun TopBar(
     state: DriveUiState,
     onDisconnect: () -> Unit,
     onSettings: () -> Unit,
+    onTab: (RobotTab) -> Unit,
 ) {
     FlowRow(
         // 右上は、緊急停止ボタンのために空ける
@@ -88,6 +93,7 @@ private fun TopBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
+        RobotTabs(RobotTab.DRIVE, onTab)
         TextButton(onClick = onDisconnect) { Text(stringResource(Res.string.drive_disconnect)) }
         TextButton(onClick = onSettings) { Text(stringResource(Res.string.settings)) }
         val stale = Modifier.alpha(if (state.fresh) 1f else STALE_ALPHA)
@@ -147,7 +153,7 @@ private fun Center(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ConnectionMessage(state.connection)
-        state.notice?.let { Notice(stringResource(it.text)) { onIntent(DriveIntent.DismissNotice) } }
+        state.notice?.let { Notice(it) { onIntent(DriveIntent.DismissNotice) } }
         if (state.status != null) {
             Box(Modifier.alpha(if (state.fresh) 1f else STALE_ALPHA)) { SafetyPanel(state, onIntent) }
         }
@@ -161,7 +167,7 @@ private fun Center(
 }
 
 @Composable
-private fun ConnectionMessage(connection: ConnectionState) {
+internal fun ConnectionMessage(connection: ConnectionState) {
     val text =
         when (connection) {
             is ConnectionState.Connected, ConnectionState.Disconnected -> {
@@ -182,22 +188,6 @@ private fun ConnectionMessage(connection: ConnectionState) {
         }
     Card(Modifier.fillMaxWidth()) {
         Text(text, Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite })
-    }
-}
-
-@Composable
-private fun Notice(
-    text: String,
-    onDismiss: () -> Unit,
-) {
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-    ) {
-        Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
-        }
     }
 }
 
@@ -229,7 +219,7 @@ private fun DriveButton(
 }
 
 @Composable
-private fun SafetyPanel(
+internal fun SafetyPanel(
     state: DriveUiState,
     onIntent: (DriveIntent) -> Unit,
 ) {

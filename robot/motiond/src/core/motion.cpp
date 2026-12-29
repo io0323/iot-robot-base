@@ -53,10 +53,6 @@ Twist VelocityShaper::update(const Twist& target, const SafetyOutput& safety,
   if (target.linear_mps > 0.0 && safety.allow.forward) {
     goal.linear_mps =
         std::min({target.linear_mps, safety.allow.limit_mps, obstacle_limit(front_distance_m)});
-    if (obstacle_limit(front_distance_m) < constants::safety::kStallSpeedMps) {
-      // 止まったとみなす速さでは、少しずつ進み続けて 25 cm の線を越えうる
-      goal.linear_mps = 0.0;
-    }
   } else if (target.linear_mps < 0.0 && safety.allow.backward) {
     goal.linear_mps = std::max(target.linear_mps, -safety.allow.limit_mps);
   }

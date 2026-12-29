@@ -63,6 +63,7 @@
   "safety": {
     "obstacle_slow_m": 0.6,
     "obstacle_stop_m": 0.25,
+    "obstacle_resume_m": 0.32,
     "cliff_recovery_max_mps": 0.1,
     "cliff_recovery_command_max_mps": 0.08,
     "tilt_stop_deg": 30,
@@ -112,6 +113,7 @@
     "duration_max_ms": 30000,
     "time_step_ms": 50,
     "max_points_per_track": 200,
+    "id_max_chars": 64,
     "name_max_chars": 20,
     "linear_max_mps": 0.2,
     "backward_max_mps": 0.15,

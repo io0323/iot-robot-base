@@ -1,9 +1,14 @@
 package com.io.iot.robot.base.data.remote
 
+import com.io.iot.robot.base.domain.action.ActionDefinition
+import com.io.iot.robot.base.domain.action.ActionPoint
 import com.io.iot.robot.base.domain.pairing.AccessToken
 import com.io.iot.robot.base.domain.pairing.HomeAddress
+import com.io.iot.robot.base.domain.pairing.TokenStore
+import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.robotError
+import com.io.iot.robot.base.domain.robot.robotFailure
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
@@ -17,6 +22,7 @@ import kotlin.test.assertTrue
 /** 本物の HTTP の部品で、転送先やログへ秘密の値が漏れないことを確かめる。 */
 class RobotHttpTest {
     private val received = mutableListOf<String>()
+    private val bodies = mutableListOf<String>()
     private var status = 200
     private var body = ""
     private val server =
@@ -26,6 +32,7 @@ class RobotHttpTest {
                     "${exchange.requestMethod} ${exchange.requestURI} ${exchange.requestHeaders.getFirst(
                         "Authorization",
                     )}"
+                bodies += exchange.requestBody.readBytes().decodeToString()
                 exchange.responseHeaders.add("Location", "http://127.0.0.1:${address.port}/elsewhere")
                 exchange.sendResponseHeaders(
                     status,
@@ -45,7 +52,69 @@ class RobotHttpTest {
     private fun api(
         development: Boolean = true,
         addresses: List<String> = listOf("127.0.0.1"),
-    ) = PairingHttpApi(client, Endpoints({ addresses }, HomeAddress(development)))
+    ) = PairingHttpApi(RobotHttp(client, Endpoints({ addresses }, HomeAddress(development))))
+
+    private val robot = PairedRobot("robot-1", "ロボット", "robot.local", port)
+    private val action = ActionDefinition("wave", "手を振る", 1000, pan = listOf(ActionPoint.Head(0, 10.5)))
+
+    private fun actions(
+        development: Boolean = true,
+        token: Result<AccessToken> = Result.success(AccessToken("t0ken")),
+    ) = ActionHttpApi(
+        RobotHttp(client, Endpoints({ listOf("127.0.0.1") }, HomeAddress(development))),
+        object : TokenStore {
+            override suspend fun load(robotId: String) = token
+
+            override suspend fun save(
+                robotId: String,
+                token: AccessToken,
+            ) = Result.success(Unit)
+
+            override suspend fun remove(robotId: String) = Result.success(Unit)
+        },
+    )
+
+    @Test
+    fun readsAndWritesActions() =
+        runBlocking {
+            val nod = encodeAction(action.copy(id = "nod"))
+            body = """{"actions":[$nod,${encodeAction(action)},{"schema":2,"id":"future"}]}"""
+            val list = actions().list(robot).getOrThrow()
+            assertEquals(listOf("nod" to true, "wave" to false), list.actions.map { it.definition.id to it.builtin })
+            assertEquals(1, list.unreadable)
+
+            body = ""
+            assertTrue(actions().save(robot, action).isSuccess)
+            assertEquals(action, decodeAction(bodies.last()))
+            assertTrue(actions().delete(robot, "wave").isSuccess)
+            assertEquals(
+                listOf("GET /v1/actions", "PUT /v1/actions/wave", "DELETE /v1/actions/wave").map { "$it Bearer t0ken" },
+                received,
+            )
+        }
+
+    @Test
+    fun actionFailuresKeepTheReason() =
+        runBlocking {
+            status = 409
+            body = """{"code":"INVALID_STATE","message":"t0ken"}"""
+            val refused = actions().save(robot, action)
+            assertEquals(RobotError.INVALID_STATE, refused.robotError)
+            assertFalse("t0ken" in refused.exceptionOrNull()!!.stackTraceToString())
+            status = 200
+            body = "[]"
+            assertEquals(RobotError.UNKNOWN, actions().list(robot).robotError)
+        }
+
+    @Test
+    fun actionsAreNotSentWhenTheyShouldNotBe() =
+        runBlocking {
+            assertEquals(RobotError.INVALID_REQUEST, actions().delete(robot, "../clients/self").robotError)
+            assertEquals(RobotError.ADDRESS_NOT_ALLOWED, actions(development = false).list(robot).robotError)
+            val noToken = actions(token = robotFailure(RobotError.SECRET_UNREADABLE))
+            assertEquals(RobotError.SECRET_UNREADABLE, noToken.list(robot).robotError)
+            assertTrue(received.isEmpty())
+        }
 
     @AfterTest
     fun stop() {

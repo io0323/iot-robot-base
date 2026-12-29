@@ -72,6 +72,7 @@ class ControlLoop:
 class Safety:
     OBSTACLE_SLOW_M: Final[float] = 0.6
     OBSTACLE_STOP_M: Final[float] = 0.25
+    OBSTACLE_RESUME_M: Final[float] = 0.32
     CLIFF_RECOVERY_MAX_MPS: Final[float] = 0.1
     CLIFF_RECOVERY_COMMAND_MAX_MPS: Final[float] = 0.08
     TILT_STOP_DEG: Final[float] = 30.0
@@ -126,6 +127,7 @@ class Action:
     DURATION_MAX_MS: Final[int] = 30000
     TIME_STEP_MS: Final[int] = 50
     MAX_POINTS_PER_TRACK: Final[int] = 200
+    ID_MAX_CHARS: Final[int] = 64
     NAME_MAX_CHARS: Final[int] = 20
     LINEAR_MAX_MPS: Final[float] = 0.2
     BACKWARD_MAX_MPS: Final[float] = 0.15

@@ -99,11 +99,13 @@ async def test_at_most_20_of_the_largest_actions_fit_in_one_message(store: Robot
 
 
 async def test_the_list_never_becomes_too_large(store: RobotStore) -> None:
+    # 検証に合格する定義では届かない大きさなので、検証を通さずに作る
     long_id = "x" * 60_000
     saved = 0
     while True:
+        too_long = custom("x").model_copy(update={"id": f"{long_id}{saved}"})
         try:
-            await store.put_action(custom(f"{long_id}{saved}"))
+            await store.put_action(too_long)
         except StoreRefused as error:
             assert error.code == "INVALID_STATE"
             break

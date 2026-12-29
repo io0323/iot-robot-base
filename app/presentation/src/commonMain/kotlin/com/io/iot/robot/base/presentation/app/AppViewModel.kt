@@ -1,5 +1,9 @@
 package com.io.iot.robot.base.presentation.app
 
+import com.io.iot.robot.base.domain.action.ActionApi
+import com.io.iot.robot.base.domain.action.ActionDefinition
+import com.io.iot.robot.base.domain.action.ActionDraftStore
+import com.io.iot.robot.base.domain.action.duplicate
 import com.io.iot.robot.base.domain.pairing.PairRobotUseCase
 import com.io.iot.robot.base.domain.pairing.PairedRobotStore
 import com.io.iot.robot.base.domain.pairing.PairingApi
@@ -10,25 +14,34 @@ import com.io.iot.robot.base.domain.robot.ControlledRequestUseCase
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RequestIds
 import com.io.iot.robot.base.domain.robot.RobotGateway
+import com.io.iot.robot.base.domain.safety.EmergencyStopState
 import com.io.iot.robot.base.domain.safety.EmergencyStopUseCase
 import com.io.iot.robot.base.domain.settings.DriveSettingsStore
+import com.io.iot.robot.base.presentation.actions.ActionItem
+import com.io.iot.robot.base.presentation.actions.ActionsViewModel
+import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.connect.ConnectViewModel
 import com.io.iot.robot.base.presentation.drive.DriveViewModel
+import com.io.iot.robot.base.presentation.edit.EditViewModel
 import com.io.iot.robot.base.presentation.pairing.PairingViewModel
 import com.io.iot.robot.base.presentation.settings.SettingsViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { CONNECT, PAIRING, DRIVE, SETTINGS }
+enum class Screen { CONNECT, PAIRING, DRIVE, ACTIONS, ACTION_EDIT, SETTINGS }
 
 data class AppUiState(
     val screen: Screen = Screen.CONNECT,
     /** 今つないでいる機体。つなぎ直している間も残す。null でない間は、どの画面にも緊急停止を出す。 */
     val robot: PairedRobot? = null,
+    /** 緊急停止が届いていない間に、切断しようとした。どちらにするかを人に選ばせている。 */
+    val confirmingDisconnect: Boolean = false,
 )
 
 /** 画面が使う部品。実装は、組み立てる側（androidApp）が渡す。 */
@@ -38,6 +51,8 @@ class AppDependencies(
     val robots: PairedRobotStore,
     val tokens: TokenStore,
     val settings: DriveSettingsStore,
+    val actions: ActionApi,
+    val drafts: ActionDraftStore,
     val discovery: RobotDiscovery,
     val ids: RequestIds,
     val deviceName: String,
@@ -51,18 +66,39 @@ class AppViewModel(
 ) {
     private val scope = dependencies.scope
     private val gateway = dependencies.gateway
+    private val ids = dependencies.ids
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     val version = dependencies.version
+
+    private val requests = ControlledRequestUseCase(gateway, dependencies.ids)
+    private var disconnectAnswer: CompletableDeferred<Boolean>? = null
 
     val emergencyStop = EmergencyStopUseCase(gateway, dependencies.ids, scope)
     val drive =
         DriveViewModel(
             gateway = gateway,
-            requests = ControlledRequestUseCase(gateway, dependencies.ids),
+            requests = requests,
             settings = dependencies.settings,
-            ids = dependencies.ids,
             scope = scope,
+        )
+    val actions =
+        ActionsViewModel(
+            gateway = gateway,
+            requests = requests,
+            api = dependencies.actions,
+            drafts = dependencies.drafts,
+            scope = scope,
+        )
+    val edit =
+        EditViewModel(
+            api = dependencies.actions,
+            drafts = dependencies.drafts,
+            scope = scope,
+            onClosed = {
+                _state.update { if (it.screen == Screen.ACTION_EDIT) it.copy(screen = Screen.ACTIONS) else it }
+                actions.refresh()
+            },
         )
     val connect =
         ConnectViewModel(
@@ -90,9 +126,15 @@ class AppViewModel(
         SettingsViewModel(
             settings = dependencies.settings,
             robots = dependencies.robots,
-            unpair = UnpairRobotUseCase(dependencies.pairingApi, dependencies.robots, dependencies.tokens),
+            unpair =
+                UnpairRobotUseCase(
+                    dependencies.pairingApi,
+                    dependencies.robots,
+                    dependencies.tokens,
+                    dependencies.drafts,
+                ),
             scope = scope,
-            beforeRemoving = { if (it.robotId == _state.value.robot?.robotId) disconnect() },
+            beforeRemoving = { it.robotId != _state.value.robot?.robotId || disconnect() },
         )
 
     /** 緊急停止。操縦権の有無にも、ほかの処理にも関係なく、すぐ送る。 */
@@ -108,7 +150,38 @@ class AppViewModel(
 
     fun openSettings() {
         _state.update { it.copy(screen = Screen.SETTINGS) }
-        scope.launch { drive.end() }
+        scope.launch { endOperation() }
+    }
+
+    fun openTab(tab: RobotTab) {
+        _state.update { it.copy(screen = if (tab == RobotTab.DRIVE) Screen.DRIVE else Screen.ACTIONS) }
+        scope.launch { endOperation() }
+        if (tab == RobotTab.ACTIONS) {
+            actions.dismiss()
+            actions.refresh()
+        }
+    }
+
+    fun editAction(item: ActionItem) {
+        if (!item.builtin) {
+            openEditor(item.definition, item.saved?.definition)
+        }
+    }
+
+    /** 本体へ保存するまでは、端末の下書きだけに置く。 */
+    fun duplicateAction(
+        item: ActionItem,
+        suffix: String,
+    ) = openEditor(item.definition.duplicate(ids.next(), suffix), base = null)
+
+    private fun openEditor(
+        definition: ActionDefinition,
+        base: ActionDefinition?,
+    ) {
+        val robot = _state.value.robot ?: return
+        edit.open(robot, definition, base)
+        _state.update { it.copy(screen = Screen.ACTION_EDIT) }
+        scope.launch { endOperation() }
     }
 
     fun back() {
@@ -123,6 +196,14 @@ class AppViewModel(
                 _state.update { it.copy(screen = if (it.robot == null) Screen.CONNECT else Screen.DRIVE) }
             }
 
+            Screen.ACTIONS -> {
+                openTab(RobotTab.DRIVE)
+            }
+
+            Screen.ACTION_EDIT -> {
+                edit.requestClose()
+            }
+
             Screen.DRIVE -> {
                 leave()
             }
@@ -131,25 +212,73 @@ class AppViewModel(
 
     /** 背面に回るか、画面が消えた。 */
     fun onBackground() {
-        scope.launch { drive.end() }
+        scope.launch { endOperation() }
+    }
+
+    /** 操縦と再生を終え、操縦権を返す。先に止めてから返すため、両方をまとめて扱う。 */
+    private suspend fun endOperation() {
+        val driving = drive.interrupt()
+        val playing = actions.interrupt()
+        requests.finish(stopMode = driving || playing)
     }
 
     private fun open(robot: PairedRobot) {
         _state.value = AppUiState(Screen.DRIVE, robot)
+        actions.connect(robot)
         scope.launch { gateway.connect(robot) }
     }
 
     private fun leave() {
         scope.launch {
-            disconnect()
-            _state.update { it.copy(screen = Screen.CONNECT) }
+            if (disconnect()) {
+                _state.update { it.copy(screen = Screen.CONNECT) }
+            }
         }
     }
 
-    private suspend fun disconnect() {
-        drive.end()
+    /** 切断の確かめに答える。true なら切断する。 */
+    fun answerDisconnect(disconnect: Boolean) {
+        disconnectAnswer?.complete(disconnect)
+    }
+
+    /** 切断しなかったら false。 */
+    private suspend fun disconnect(): Boolean {
+        endOperation()
+        if (!mayDisconnect()) {
+            return false
+        }
         emergencyStop.cancel()
         gateway.disconnect()
         _state.update { it.copy(robot = null) }
+        return true
+    }
+
+    /**
+     * 切断すると緊急停止を送れなくなるので、届くまでは人に選ばせる。
+     *
+     * 待つ間に届いたら案内を消す。切断はせず、もう一度押してもらう。
+     */
+    private suspend fun mayDisconnect(): Boolean {
+        if (emergencyStop.state.value == EmergencyStopState.READY) {
+            return true
+        }
+        if (disconnectAnswer != null) {
+            return false
+        }
+        val answer = CompletableDeferred<Boolean>()
+        disconnectAnswer = answer
+        _state.update { it.copy(confirmingDisconnect = true) }
+        val delivered =
+            scope.launch {
+                emergencyStop.state.first { it == EmergencyStopState.READY }
+                answer.complete(false)
+            }
+        return try {
+            answer.await()
+        } finally {
+            delivered.cancel()
+            disconnectAnswer = null
+            _state.update { it.copy(confirmingDisconnect = false) }
+        }
     }
 }
