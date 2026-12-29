@@ -92,8 +92,13 @@ class IpcPeer:
 
 class IpcServer:
     def __init__(
-        self, path: Path, on_message: Callable[[IpcPeer, Message], Awaitable[None]]
+        self,
+        path: Path,
+        on_message: Callable[[IpcPeer, Message], Awaitable[None]],
+        on_disconnect: Callable[[], None] = lambda: None,
     ) -> None:
+        """on_disconnect は、つながっている相手がいなくなったときに呼ぶ。"""
+        self._on_disconnect = on_disconnect
         self._path = path
         self._on_message = on_message
         self._peers: set[IpcPeer] = set()
@@ -125,4 +130,6 @@ class IpcServer:
             logger.warning("ipc.broken", extra={"socket": self._path.name, "detail": str(error)})
         finally:
             self._peers.discard(peer)
+            if not self._peers:
+                self._on_disconnect()
             await _close(writer)

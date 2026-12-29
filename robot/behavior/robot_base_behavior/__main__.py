@@ -14,8 +14,8 @@ logger = logging.getLogger(__name__)
 
 
 async def run(runtime_dir: Path) -> None:
-    modes = ModeManager()
-    motion = MotionClient(runtime_dir / "motion.sock", lambda: modes.mode)
+    motion = MotionClient(runtime_dir / "motion.sock")
+    modes = ModeManager(motion)
     control = ControlServer(runtime_dir / "control.sock", modes, motion)
 
     def ready() -> None:
@@ -28,7 +28,7 @@ async def run(runtime_dir: Path) -> None:
     for number in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(number, main.cancel)
     async with asyncio.TaskGroup() as group:
-        group.create_task(motion.run())
+        group.create_task(motion.run(lambda: modes.mode, modes.check_safety))
         group.create_task(control.run(ready))
 
 
