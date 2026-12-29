@@ -159,6 +159,9 @@ t_ms,deg
 - トークンは`secrets.token_urlsafe(32)`で作り、SHA-256で保存します。照合には時間差の出ない比較を使います。
 - ペアリングの受付時間は、起動からの経過を単調時計で数えます。時刻の同期で伸び縮みしません。
 - QRコードの中身は`robot-base://pair?id=<機体ID>&host=<ホスト名>&port=8080&s=<秘密の値>`です。URLに見えますが、読み取りにだけ使い、通信には載せません。
-- 操縦権を持つ端末がMANUAL中に切れたら、すぐにbehaviorへ`mode.stop`を渡します。届かなくても、期限切れでmotiondが止めます。
+- 操縦権を持つ端末がMANUAL中に正常に切断した（1000）ときだけ、behaviorへ`mode.stop`を渡します。それ以外の切断では指令が途絶え、motiondが`COMM_LOST`で止めます。通信断を「操縦の終了」と取り違えないためです。
+- 操縦権は端末ごとに持ちます。切断から10秒の間は、同じ端末だけが取り直せます。同じ端末の新しい接続が`control.acquire`を送ったら、新しい接続へ移します。
+- MANUAL中に`control.release`を受けたら、先に`mode.stop`を行います。
+- トークンは、robot-apiだけが使う`clients.db`に保存します。
 - 緊急停止は`safety.sock`へ直接渡し、200 ms以内に結果がなければ`BACKEND_UNAVAILABLE`を返します。
 - motiondとの接続が切れたら`safety`を`UNKNOWN`にし、再接続を200 msごとに試みます。

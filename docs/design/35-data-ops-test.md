@@ -62,6 +62,7 @@ CREATE TABLE actions (
   updated_at INTEGER NOT NULL
 );
 
+-- clients だけは /var/lib/robot-base/clients.db に置く（robot-api 専用）
 CREATE TABLE clients (
   id TEXT PRIMARY KEY,
   device_name TEXT NOT NULL,
@@ -85,6 +86,7 @@ CREATE TABLE meta (
 ```
 
 - 時刻はUTCのミリ秒です。
+- `clients`だけは別のファイル`/var/lib/robot-base/clients.db`に置き、robot-apiだけが開きます。2つのプロセスが同じDBの版上げをせずに済み、トークンの照合値をほかのプロセスから離せます。
 - 接続ごとに`foreign_keys=ON`、`journal_mode=WAL`、`synchronous=FULL`、`busy_timeout=3000`を設定します。
 - ルートの更新は、1つのトランザクションで全部を入れ替えます。ルートの`revision`は`meta`表に置きます。
 - 版上げは`migrations/0001_init.sql`からの連番で、起動時に`user_version`より新しいものを順に適用します。失敗したら元に戻し、起動を止めます。適用の前にDBの写しを1つ残します。
@@ -154,9 +156,10 @@ us_per_deg = 10.0
 | --- | --- |
 | `net.drop` | アプリとの通信を切る |
 | `proc.stop <名前>`、`proc.kill <名前>` | プロセスを固まらせる、または落とす |
-| `cliff.set <位置>` | 段差センサーを反応させる |
-| `range.fault <位置>` | 距離センサーの通信エラー |
-| `wheel.jam <左右>` | 車輪を回らなくする |
+| `cliff.set <位置>`、`cliff.clear` | 段差センサーを反応させる、戻す |
+| `tilt.set <角度>` | 本体を傾ける |
+| `range.fault <位置>`、`range.clear` | 距離センサーの通信エラーを起こす、戻す |
+| `wheel.jam <左右>`、`wheel.free` | 車輪を回らなくする、戻す |
 | `battery.set <電圧>` | 電池の電圧を変える |
 | `power.cut`、`power.restore` | 非常停止ボタンを押す、戻す |
 | `marker.hide <番号>` | マーカーを隠す |

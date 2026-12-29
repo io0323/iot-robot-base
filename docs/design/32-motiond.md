@@ -91,6 +91,11 @@ class SafetySupervisor {
 | `AppEstop` | 緊急停止を受けた | 解除操作 |
 | `DrivePowerOff` | 駆動電源の検知が2周続けてLow | Highが500 ms続いた後の解除操作 |
 
+### 確認と解除
+
+- `ack`は、指定された理由のうち、条件を満たすものだけを消します。1つでも残れば`REASON_REMAINS`を返します。E_STOPの理由は`ack`では消えません。
+- `release`は、E_STOPでなければ`INVALID_STATE`、解除の条件を満たさなければ`REASON_REMAINS`を返します。
+
 ### 緊急停止の記憶
 
 `E_STOP`は、motiondが異常終了しても解除まで続けます。通信スレッドが`/run/robot-base/estop.json`に印を残し、起動時に読みます。

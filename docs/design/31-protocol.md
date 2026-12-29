@@ -2,7 +2,7 @@
 
 2026年12月29日
 
-通信はポート8080に集め、仕様の版は整数の`v`で表します。初版は`1`です。知らない項目は無視し、知らない`type`にはエラーを返します。
+通信はポート8080に集め、仕様の版は整数の`v`で表します。初版は`1`です。知らない項目は無視し、知らない`type`にはエラーを返します。`request_id`がない場合は、`request_id`を`null`にした`ack`で返します。
 
 ## WebSocketの共通事項
 
@@ -11,10 +11,10 @@
 | 認証 | 接続時に`Authorization: Bearer <token>`。不正なら4401で閉じる |
 | 版の違い | 接続時に`X-Protocol-Version: 1`。非対応なら4409で閉じる |
 | 生存確認 | アプリが1秒ごとに`ping`を送り、本体が`pong`を返す。往復時間を遅延表示に使う |
-| 切断の判定 | アプリは3秒、本体は5秒、何も届かなければ閉じる |
+| 切断の判定 | アプリは3秒、本体は5秒、何も届かなければ閉じる。本体側は4408を使う |
 | 大きさ | 1メッセージ64 KBまで。超えたら4413で閉じる |
 | 頻度 | `drive`と`head`の合計で毎秒40件まで。超えた分は捨てる |
-| 接続数 | 5台まで |
+| 接続数 | 5台まで。6台目は、認証の後に接続を確立してから4429で閉じる |
 
 ## アプリから本体へ
 
@@ -48,10 +48,14 @@
 | --- | --- |
 | `mode` | `BOOT`、`IDLE`、`MANUAL`、`PATROL`、`ACTION`、`UNKNOWN`（behaviorが応答しない） |
 | `safety` | `OK`、`SAFE_STOP`、`E_STOP`、`UNKNOWN`（motiondが応答しない） |
-| `battery_level` | `normal`、`low`（7.0 V未満）、`critical`（6.8 V未満） |
+| `battery_level` | `normal`、`low`（7.0 V未満）、`critical`（6.8 V未満）、`unknown`（分からない） |
 | `controller` | `self`、`other`、`none` |
 | `patrol` | 巡回中だけ。`run_id`、`phase`（`outbound`、`returning`）、`index`、`total`、`waypoint_name` |
 | `event.kind` | `patrol.visit`、`patrol.finished`、`action.finished`、`safety.changed` |
+
+behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt_deg`は`null`です。0にすると「止まっている」と誤って読めるためです。
+
+`safety.changed`の`code`は新しい安全状態、`detail`は理由をコンマでつないだ文字列です。
 
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
 
@@ -128,6 +132,10 @@
 
 `expires_mono_ns`は、robot-apiの受信時刻に`ttl_ms`を足した値です。3つのプロセスは同じOSの`CLOCK_MONOTONIC`を使います。motiondは、今から300 msより先の期限を300 msに切り詰めます。
 
+`telemetry`の計測値は、取得できなければ`null`です。`ranges_m`は、数値が測定値、`"OUT_OF_RANGE"`が範囲外、`null`が故障か未取得です。
+
+`velocity`の`source`は`MANUAL`、`PATROL`、`ACTION`です。motiondは、最新の`beat`の`mode`と一致する指令だけを使います。behaviorは、モードが変わったら周期を待たずに`beat`を送ります。
+
 ### safety.sock（motiondが待ち受け）
 
 | 向き | `type` | 項目 |
@@ -140,6 +148,7 @@
 ### control.sockとvideo.sock（behaviorが待ち受け）
 
 - `control.sock`は、WebSocketの要求に`client_id`と`recv_mono_ns`を付けて渡します。ルート、履歴、アクションの読み書きは`store.*`の要求で行います。
+- behaviorは、要求の結果を`result`（`client_id`、`request_id`、`ok`、`code`）、状態を5 Hzの`state`（`mode`、`speed_mps`、`pan_deg`、`tilt_deg`、`battery_v`、`patrol`）で返します。`safety`は含めません。
 - `video.sock`は、WebSocketと同じ16バイトの見出しを使います。robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。
 
 ## 二重実行の防止
