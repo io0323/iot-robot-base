@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stop_button">停止</string>
+    <string name="stop_button_description">緊急停止</string>
+    <string name="stop_not_delivered">届いていません。本体のボタンを押してください</string>
+    <string name="stop_sending">停止を送っています</string>
+    <string name="back">戻る</string>
+    <string name="close">閉じる</string>
+    <string name="retry">もう一度試す</string>
+    <string name="settings">設定</string>
+    <string name="unknown_value">—</string>
+    <string name="not_supported">この端末ではまだ使えません</string>
+
+    <string name="connect_title">ロボットに接続</string>
+    <string name="connect_paired">登録したロボット</string>
+    <string name="connect_open">接続する</string>
+    <string name="connect_found">同じWi-Fiのロボット</string>
+    <string name="connect_searching">探しています</string>
+    <string name="connect_not_found">ロボットが見つかりません。同じWi-Fiにつながっているか確認してください</string>
+    <string name="connect_use_address">見つからないときは、下にIPアドレスを入力してください</string>
+    <string name="connect_address">IPアドレス</string>
+    <string name="connect_address_hint">例：192.168.1.20</string>
+    <string name="connect_by_address">このアドレスに接続する</string>
+    <string name="connect_checking">確認しています</string>
+    <string name="connect_pair">新しいロボットを登録する</string>
+    <string name="connect_unpaired">このロボットは、まだ登録していません。本体のQRコードを読み取ってください</string>
+    <string name="network_title">ローカルネットワークの許可が必要です</string>
+    <string name="network_reason">同じWi-Fiにいるロボットを探し、操縦するために使います。ほかの目的には使いません</string>
+    <string name="network_allow">次へ</string>
+    <string name="network_denied">許可がないため、ロボットに接続できません。設定画面で「付近のデバイス」を許可してください</string>
+    <string name="network_open_settings">設定画面を開く</string>
+
+    <string name="pairing_title">ロボットの登録</string>
+    <string name="pairing_guide">本体のQRコードを読み取ってください</string>
+    <string name="pairing_sending">登録しています</string>
+    <string name="pairing_again">もう一度読み取る</string>
+
+    <string name="drive_disconnect">切断</string>
+    <string name="drive_start">操縦を始める</string>
+    <string name="drive_starting">始めています</string>
+    <string name="drive_end">操縦を終える</string>
+    <string name="drive_release_sticks">スティックから指を離すと、操縦を始められます</string>
+    <string name="drive_no_video">映像はまだ使えません</string>
+    <string name="drive_stick">走行のスティック</string>
+    <string name="drive_stick_label">走行</string>
+    <string name="head_stick">首のスティック</string>
+    <string name="head_stick_label">首</string>
+    <string name="drive_battery">電池 %1$s V</string>
+    <string name="drive_battery_low">電池 %1$s V（少ない）</string>
+    <string name="drive_battery_critical">電池 %1$s V（交換が必要）</string>
+    <string name="drive_delay">遅延 %1$s ms</string>
+    <string name="drive_other_controller">ほかの端末が操縦中です</string>
+
+    <string name="mode_boot">起動中</string>
+    <string name="mode_idle">待機中</string>
+    <string name="mode_manual">操縦中</string>
+    <string name="mode_patrol">巡回中</string>
+    <string name="mode_action">アクション中</string>
+    <string name="mode_unknown">本体の応答なし</string>
+    <string name="safety_ok">走行できます</string>
+    <string name="safety_safe_stop">安全停止</string>
+    <string name="safety_e_stop">緊急停止</string>
+    <string name="safety_unknown">安全状態が分かりません</string>
+    <string name="safety_unknown_guide">本体の走行制御が応答していません。戻らなければ電源を入れ直してください</string>
+    <string name="safety_announcement">%1$s。%2$s</string>
+
+    <string name="connection_connecting">接続しています</string>
+    <string name="connection_reconnecting">接続が切れました。つなぎ直しています（%1$s回目）</string>
+    <string name="connection_unauthorized">登録が無効です。ロボットを登録し直してください</string>
+    <string name="connection_version">アプリと本体の版が合いません。両方を新しい版にしてください</string>
+    <string name="connection_too_many">接続できる台数を超えています</string>
+    <string name="connection_address">家庭内のアドレスではないため、接続しません</string>
+    <string name="connection_secret">保存した登録情報を読めません。ロボットを登録し直してください</string>
+
+    <string name="reason_comm_lost_title">通信が途切れたため止まりました</string>
+    <string name="reason_comm_lost_guide">周りを確認してから再開してください</string>
+    <string name="reason_cliff_title">段差を見つけて止まりました</string>
+    <string name="reason_cliff_guide">確認後、段差と反対の方向へゆっくり動かせます</string>
+    <string name="reason_no_floor_title">床を検出できません</string>
+    <string name="reason_no_floor_guide">平らな床に置き直してください</string>
+    <string name="reason_tilt_title">傾きを検出して止まりました</string>
+    <string name="reason_tilt_guide">平らな場所に置いてください</string>
+    <string name="reason_behavior_lost_title">本体の処理が止まりました</string>
+    <string name="reason_behavior_lost_guide">自動で復旧しています。戻らなければ電源を入れ直してください</string>
+    <string name="reason_low_battery_title">電池が少ないため止まりました</string>
+    <string name="reason_low_battery_guide">電池を交換して、電源を入れ直してください</string>
+    <string name="reason_sensor_fault_title">センサーか車輪に異常があります</string>
+    <string name="reason_sensor_fault_guide">車輪に物が絡んでいないか確認してください</string>
+    <string name="reason_restarted_title">本体の走行制御が起動しました</string>
+    <string name="reason_restarted_guide">周りを確認してから操作を始めてください</string>
+    <string name="reason_app_estop_title">緊急停止しました</string>
+    <string name="reason_app_estop_guide">安全を確認してから解除してください</string>
+    <string name="reason_drive_power_off_title">非常停止ボタンが押されています</string>
+    <string name="reason_drive_power_off_guide">安全を確認し、ボタンを戻してから解除してください</string>
+    <string name="reason_unknown_title">このアプリが知らない理由で止まりました</string>
+    <string name="reason_unknown_guide">アプリを新しい版にしてください</string>
+    <string name="reason_acknowledge">確認しました</string>
+    <string name="reason_release">解除する</string>
+
+    <string name="error_invalid_request">操作を受け付けられませんでした。アプリを新しい版にしてください</string>
+    <string name="error_pairing_closed">受付時間を過ぎました。ロボットの電源を入れ直してください</string>
+    <string name="error_pairing_failed">QRコードが違います。本体のQRコードを読み取ってください</string>
+    <string name="error_not_controller">操縦権がありません。もう一度操作してください</string>
+    <string name="error_invalid_state">今の状態ではできません</string>
+    <string name="error_safety_not_ok">停止の理由を確認してから始めてください</string>
+    <string name="error_reason_remains">まだ原因が残っています</string>
+    <string name="error_route_incomplete">出発点と地点を登録すると、巡回を始められます</string>
+    <string name="error_battery_low">電池が少ないため、始められません</string>
+    <string name="error_action_invalid">アクションの内容に誤りがあります</string>
+    <string name="error_builtin_readonly">標準のアクションは変更できません</string>
+    <string name="error_not_found">対象が見つかりません</string>
+    <string name="error_backend_unavailable">本体の処理が応答していません。少し待ってから試してください</string>
+    <string name="error_not_connected">ロボットにつながりません。電源とWi-Fiを確認してください</string>
+    <string name="error_no_response">ロボットから応答がありません</string>
+    <string name="error_invalid_qr">ロボットのQRコードではありません</string>
+    <string name="error_robot_mismatch">QRコードと違うロボットにつながりました。登録を中止しました</string>
+    <string name="error_unknown">うまくいきませんでした。もう一度試してください</string>
+
+    <string name="settings_title">設定</string>
+    <string name="settings_speed">速度の上限 %1$s m/s</string>
+    <string name="settings_speed_guide">次に操縦を始めたときから使います。本体の上限より速くはなりません</string>
+    <string name="settings_robots">登録したロボット</string>
+    <string name="settings_no_robots">登録したロボットはありません</string>
+    <string name="settings_unpair">登録を解除する</string>
+    <string name="settings_forget">この端末からだけ消す</string>
+    <string name="settings_version">版 %1$s</string>
+</resources>

@@ -46,8 +46,7 @@ private class KtorControlSocket(
 
     override suspend fun send(text: String) = session.send(Frame.Text(text))
 
-    override suspend fun closeCode(): Int? =
-        withTimeoutOrNull(CLOSE_WAIT_MS) { closeReason() }?.code?.toInt()
+    override suspend fun closeCode(): Int? = withTimeoutOrNull(CLOSE_WAIT_MS) { closeReason() }?.code?.toInt()
 
     /** 異常な切断では、理由の代わりに例外で終わる。 */
     private suspend fun closeReason(): CloseReason? =
