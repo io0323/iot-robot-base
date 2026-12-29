@@ -43,6 +43,9 @@ internal fun ConnectScreen(
                 viewModel.startSearch()
                 onDispose { viewModel.stopSearch() }
             }
+            if (state.damaged) {
+                Text(stringResource(Res.string.connect_damaged), color = MaterialTheme.colorScheme.error)
+            }
             Paired(state.paired, viewModel::open)
             Found(state, viewModel::open)
             Address(state, viewModel)

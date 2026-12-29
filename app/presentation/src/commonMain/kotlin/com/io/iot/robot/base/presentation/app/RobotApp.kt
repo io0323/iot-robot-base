@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.io.iot.robot.base.domain.robot.SafetyState
 import com.io.iot.robot.base.presentation.common.DeviceEffects
+import com.io.iot.robot.base.presentation.common.DisconnectQuestion
 import com.io.iot.robot.base.presentation.common.EmergencyStopButton
 import com.io.iot.robot.base.presentation.common.EmergencyStopNotice
 import com.io.iot.robot.base.presentation.common.PairingInputs
@@ -43,6 +44,9 @@ fun RobotApp(
                 Column(Modifier.fillMaxSize()) {
                     if (app.robot != null) {
                         EmergencyStopNotice(stop)
+                        if (app.confirmingDisconnect) {
+                            DisconnectQuestion(viewModel::answerDisconnect)
+                        }
                     }
                     Box(Modifier.weight(1f)) { CurrentScreen(app.screen, viewModel, effects, inputs) }
                 }

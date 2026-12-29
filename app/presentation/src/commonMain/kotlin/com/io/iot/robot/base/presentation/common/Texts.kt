@@ -99,6 +99,7 @@ internal val RobotError.text: StringResource
             RobotError.INVALID_QR -> Res.string.error_invalid_qr
             RobotError.ROBOT_MISMATCH -> Res.string.error_robot_mismatch
             RobotError.SECRET_UNREADABLE -> Res.string.connection_secret
+            RobotError.STORAGE_FAILED -> Res.string.error_storage_failed
             RobotError.NOT_SUPPORTED -> Res.string.not_supported
             RobotError.UNKNOWN -> Res.string.error_unknown
         }

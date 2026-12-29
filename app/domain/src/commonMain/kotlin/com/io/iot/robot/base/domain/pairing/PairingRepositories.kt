@@ -46,9 +46,13 @@ interface PairingApi {
 interface PairedRobotStore {
     val robots: Flow<List<PairedRobot>>
 
-    suspend fun save(robot: PairedRobot)
+    /** 保存した登録が壊れていて、空の状態から始めた。登録し直しを案内する。 */
+    val damaged: Flow<Boolean>
 
-    suspend fun remove(robotId: String)
+    /** 書けなければ STORAGE_FAILED。 */
+    suspend fun save(robot: PairedRobot): Result<Unit>
+
+    suspend fun remove(robotId: String): Result<Unit>
 }
 
 interface TokenStore {
@@ -60,7 +64,7 @@ interface TokenStore {
         token: AccessToken,
     ): Result<Unit>
 
-    suspend fun remove(robotId: String)
+    suspend fun remove(robotId: String): Result<Unit>
 }
 
 data class DiscoveredRobot(

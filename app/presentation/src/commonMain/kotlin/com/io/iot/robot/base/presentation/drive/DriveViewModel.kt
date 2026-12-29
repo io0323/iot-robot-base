@@ -5,11 +5,8 @@ import com.io.iot.robot.base.domain.drive.HeadSessionUseCase
 import com.io.iot.robot.base.domain.drive.StickInput
 import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.ControlledRequestUseCase
-import com.io.iot.robot.base.domain.robot.Controller
 import com.io.iot.robot.base.domain.robot.Mode
-import com.io.iot.robot.base.domain.robot.RequestIds
 import com.io.iot.robot.base.domain.robot.RobotGateway
-import com.io.iot.robot.base.domain.robot.RobotRequest
 import com.io.iot.robot.base.domain.robot.StopReason
 import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.domain.settings.DriveSettingsStore
@@ -34,7 +31,6 @@ class DriveViewModel(
     private val gateway: RobotGateway,
     private val requests: ControlledRequestUseCase,
     private val settings: DriveSettingsStore,
-    private val ids: RequestIds,
     private val scope: CoroutineScope,
 ) {
     private val local = MutableStateFlow(DriveUiState())
@@ -50,6 +46,7 @@ class DriveViewModel(
     private var touchingDrive = false
     private var touchingHead = false
     private var driving: Job? = null
+    private var answering: Job? = null
 
     fun handle(intent: DriveIntent) {
         when (intent) {
@@ -94,16 +91,19 @@ class DriveViewModel(
         driving?.cancel()
     }
 
-    /** 操縦を終え、操縦権を返す。画面を離れるとき、背面に回るときも呼ぶ。 */
-    suspend fun end() {
-        val job = driving ?: return
+    /** 操縦を終え、操縦権を返す。確認や解除だけを行った後も、画面を離れるとき、背面に回るときに呼ぶ。 */
+    suspend fun end() = requests.finish(stopMode = interrupt())
+
+    /** 端末の側の操縦だけを終える。本体へ終了を伝える必要があれば true。 */
+    suspend fun interrupt(): Boolean {
+        val job = driving
+        val answer = answering
         driving = null
+        answering = null
+        answer?.cancelAndJoin()
         // 取り消すと、最後に速度 0 が送られる
-        job.cancelAndJoin()
-        gateway.request(RobotRequest.StopMode(ids.next()))
-        if (gateway.status.value?.controller == Controller.SELF) {
-            gateway.request(RobotRequest.ReleaseControl(ids.next()))
-        }
+        job?.cancelAndJoin()
+        return job != null
     }
 
     private fun updateSticks() = local.update { it.copy(sticksReleased = !touchingDrive && !touchingHead) }
@@ -113,10 +113,15 @@ class DriveViewModel(
             return
         }
         local.update { it.copy(answering = true, notice = null) }
-        scope.launch {
-            val result = send()
-            local.update { it.copy(answering = false, notice = result.robotError) }
-        }
+        answering =
+            scope.launch {
+                try {
+                    val result = send()
+                    local.update { it.copy(notice = result.robotError) }
+                } finally {
+                    local.update { it.copy(answering = false) }
+                }
+            }
     }
 
     private fun start() {

@@ -78,5 +78,5 @@ internal class FakeTokens(
         token: AccessToken,
     ): Result<Unit> = robotFailure(RobotError.UNKNOWN)
 
-    override suspend fun remove(robotId: String) = Unit
+    override suspend fun remove(robotId: String) = Result.success(Unit)
 }

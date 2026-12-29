@@ -24,6 +24,8 @@ enum class NetworkAccess { GRANTED, NEEDED, DENIED }
 data class ConnectUiState(
     val network: NetworkAccess = NetworkAccess.GRANTED,
     val paired: List<PairedRobot> = emptyList(),
+    /** 保存した登録の情報が壊れていた。 */
+    val damaged: Boolean = false,
     val found: List<DiscoveredRobot> = emptyList(),
     val searching: Boolean = false,
     val notFound: Boolean = false,
@@ -47,6 +49,7 @@ class ConnectViewModel(
 
     init {
         scope.launch { robots.robots.collect { saved -> _state.update { it.copy(paired = saved) } } }
+        scope.launch { robots.damaged.collect { damaged -> _state.update { it.copy(damaged = damaged) } } }
     }
 
     fun setNetworkAccess(access: NetworkAccess) {
@@ -117,6 +120,7 @@ class ConnectViewModel(
             } else {
                 // IP アドレスは変わりうるので、今つながった方を覚える
                 val current = saved.copy(host = host, port = port)
+                // 覚えられなくても、今回はつなげる。次に開くときに、もう一度探せばよい
                 robots.save(current)
                 onOpen(current)
             }

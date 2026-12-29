@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.android.kmp.library)
+    alias(libs.plugins.ksp)
 }
 
 kotlin {
@@ -40,10 +41,14 @@ kotlin {
             implementation(libs.androidx.datastore.preferences)
             api(libs.ktor.client.core)
             implementation(libs.ktor.client.websockets)
+            api(libs.androidx.room.runtime)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
+        }
+        jvmTest.dependencies {
+            implementation(libs.androidx.sqlite.bundled)
         }
         // Android と、試験用の JVM で同じ通信の部品を使う
         val jvmSharedMain by creating {
@@ -58,6 +63,20 @@ kotlin {
             implementation(libs.ktor.client.darwin)
         }
     }
+}
+
+dependencies {
+    listOf(
+        "kspAndroid",
+        "kspJvm",
+        "kspIosArm64",
+        "kspIosSimulatorArm64",
+    ).forEach { add(it, libs.androidx.room.compiler) }
+}
+
+ksp {
+    // 版を上げるときに、前の形と比べるため
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 // シミュレーターが要る試験は、make app-e2e からだけ動かす

@@ -1,5 +1,7 @@
 package com.io.iot.robot.base.domain.pairing
 
+import com.io.iot.robot.base.domain.action.ActionDraft
+import com.io.iot.robot.base.domain.action.ActionDraftStore
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.RobotException
@@ -8,6 +10,7 @@ import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.domain.robot.robotFailure
 import com.io.iot.robot.base.domain.settings.SpeedLimit
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -45,14 +48,17 @@ private class FakeApi : PairingApi {
 
 private class FakeStore :
     PairedRobotStore,
-    TokenStore {
+    TokenStore,
+    ActionDraftStore {
     override val robots = MutableStateFlow(emptyList<PairedRobot>())
     val tokens = mutableMapOf<String, AccessToken>()
+    override val damaged = MutableStateFlow(false)
     var saved: Result<Unit> = Result.success(Unit)
+    var listed: Result<Unit> = Result.success(Unit)
+    var removed: Result<Unit> = Result.success(Unit)
+    val clearedDrafts = mutableListOf<String>()
 
-    override suspend fun save(robot: PairedRobot) {
-        robots.value += robot
-    }
+    override suspend fun save(robot: PairedRobot) = listed.onSuccess { robots.value += robot }
 
     override suspend fun save(
         robotId: String,
@@ -62,17 +68,32 @@ private class FakeStore :
     override suspend fun load(robotId: String) =
         tokens[robotId]?.let { Result.success(it) } ?: robotFailure(RobotError.UNAUTHORIZED)
 
-    override suspend fun remove(robotId: String) {
+    override suspend fun remove(robotId: String): Result<Unit> {
         tokens -= robotId
         robots.value = robots.value.filterNot { it.robotId == robotId }
+        return removed
     }
+
+    override fun drafts(robotId: String) = emptyFlow<List<ActionDraft>>()
+
+    override suspend fun save(
+        robotId: String,
+        draft: ActionDraft,
+    ) = Result.success(Unit)
+
+    override suspend fun remove(
+        robotId: String,
+        actionId: String,
+    ) = Result.success(Unit)
+
+    override suspend fun removeAll(robotId: String) = Result.success(Unit).also { clearedDrafts += robotId }
 }
 
 class PairingTest {
     private val api = FakeApi()
     private val store = FakeStore()
     private val pair = PairRobotUseCase(api, store, store, "端末")
-    private val unpair = UnpairRobotUseCase(api, store, store)
+    private val unpair = UnpairRobotUseCase(api, store, store, store)
     private val robot = PairedRobot("robot-1", "ロボット", "192.168.0.5", 8080)
 
     @Test
@@ -130,6 +151,25 @@ class PairingTest {
             assertEquals(RobotError.NOT_SUPPORTED, pair(QR).robotError)
             assertEquals("unpair", api.calls.last())
             assertTrue(store.robots.value.isEmpty())
+        }
+
+    @Test
+    fun removesTheRegistrationWhenTheListCannotBeSaved() =
+        runTest {
+            store.listed = robotFailure(RobotError.STORAGE_FAILED)
+            assertEquals(RobotError.STORAGE_FAILED, pair(QR).robotError)
+            assertEquals("unpair", api.calls.last())
+            assertTrue(store.tokens.isEmpty())
+        }
+
+    @Test
+    fun reportsWhatCouldNotBeRemoved() =
+        runTest {
+            pair(QR)
+            store.removed = robotFailure(RobotError.STORAGE_FAILED)
+            assertEquals(RobotError.STORAGE_FAILED, unpair(robot).robotError)
+            // 失敗しても、残りは消す
+            assertEquals(listOf("robot-1"), store.clearedDrafts)
         }
 
     @Test

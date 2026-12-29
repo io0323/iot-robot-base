@@ -52,8 +52,8 @@ class SettingsViewModel(
     robots: PairedRobotStore,
     private val unpair: UnpairRobotUseCase,
     private val scope: CoroutineScope,
-    /** 操縦中の機体を消す前に、操縦と接続を終える。 */
-    private val beforeRemoving: suspend (PairedRobot) -> Unit,
+    /** 操縦中の機体を消す前に、操縦と接続を終える。切断しなかったら false。 */
+    private val beforeRemoving: suspend (PairedRobot) -> Boolean,
 ) {
     private val local = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> =
@@ -63,12 +63,17 @@ class SettingsViewModel(
 
     fun setMaxLinearMps(value: Double) {
         // 0.1 刻みにそろえる
-        scope.launch { settings.saveMaxLinearMps((value * 10).roundToInt() / 10.0) }
+        scope.launch {
+            val saved = settings.saveMaxLinearMps((value * 10).roundToInt() / 10.0)
+            local.update { it.copy(error = saved.robotError) }
+        }
     }
 
     fun remove(robot: PairedRobot) =
         removing {
-            beforeRemoving(robot)
+            if (!beforeRemoving(robot)) {
+                return@removing
+            }
             val result = unpair(robot)
             local.update {
                 it.copy(error = result.robotError, notReached = robot.robotId.takeIf { result.isFailure })
@@ -77,8 +82,8 @@ class SettingsViewModel(
 
     fun forget(robot: PairedRobot) =
         removing {
-            unpair.forget(robot)
-            local.update { it.copy(error = null, notReached = null) }
+            val result = unpair.forget(robot)
+            local.update { it.copy(error = result.robotError, notReached = null) }
         }
 
     private fun removing(block: suspend () -> Unit) {
