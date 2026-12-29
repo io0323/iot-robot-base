@@ -1,0 +1,105 @@
+{
+  "schema": "ws.schema.json#/$defs/robot_message",
+  "type": "ack",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "error": null
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "error": null,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "失敗",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "error": {
+          "code": "INVALID_STATE",
+          "message": "not available",
+          "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "ok": true,
+        "error": null
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "error": null
+      }
+    },
+    {
+      "name": "失敗なのにerrorがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "error": null
+      }
+    },
+    {
+      "name": "成功なのにerrorがある",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": true,
+        "error": {
+          "code": "INVALID_STATE",
+          "message": "not available",
+          "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+        }
+      }
+    },
+    {
+      "name": "知らないコード",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "error": {
+          "code": "OOPS",
+          "message": "not available",
+          "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+        }
+      }
+    }
+  ]
+}

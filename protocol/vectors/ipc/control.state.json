@@ -1,0 +1,114 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_api",
+  "type": "state",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "state",
+        "mode": "IDLE",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "patrol": null
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "state",
+        "mode": "IDLE",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "patrol": null,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "計測値がない",
+      "message": {
+        "type": "state",
+        "mode": "IDLE",
+        "speed_mps": null,
+        "pan_deg": null,
+        "tilt_deg": null,
+        "battery_v": null,
+        "patrol": null
+      }
+    },
+    {
+      "name": "巡回中",
+      "message": {
+        "type": "state",
+        "mode": "PATROL",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "patrol": {
+          "run_id": "01JG7Q7B2C0000000000000000",
+          "phase": "outbound",
+          "index": 2,
+          "total": 4,
+          "waypoint_name": "キッチン"
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "modeがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "state",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "patrol": null
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "mode": "IDLE",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "patrol": null
+      }
+    },
+    {
+      "name": "知らないmode",
+      "rejected_by": "schema",
+      "message": {
+        "type": "state",
+        "mode": "UNKNOWN",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": 7.8,
+        "patrol": null
+      }
+    },
+    {
+      "name": "電圧が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "state",
+        "mode": "IDLE",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "battery_v": "7",
+        "patrol": null
+      }
+    }
+  ]
+}

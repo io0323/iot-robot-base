@@ -1,0 +1,35 @@
+name: robot-base-sim
+
+services:
+  robot:
+    build:
+      context: ..
+      dockerfile: simulator/Dockerfile
+      target: robot
+    init: true
+    environment:
+      ROBOT_BASE_HAL: sim
+      ROBOT_BASE_DEV_TOKEN: ${ROBOT_BASE_DEV_TOKEN:?make sim-up で起動する}
+    volumes:
+      - sim-run:/run/robot-base-sim
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  sim:
+    build:
+      context: ..
+      dockerfile: simulator/Dockerfile
+      target: sim
+    init: true
+    volumes:
+      - sim-run:/run/robot-base-sim
+    ports:
+      # スマホの実機から接続できるように、LAN に公開する
+      - "8080:8080"
+      # 故障の操作は、この開発機からだけにする
+      - "127.0.0.1:8090:8090"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  sim-run:

@@ -1,0 +1,33 @@
+{
+  "schema": "ipc.schema.json#/$defs/motion_to_motiond",
+  "type": "boot_ack",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "boot_ack"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "boot_ack",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type"
+      }
+    },
+    {
+      "name": "オブジェクトでない",
+      "rejected_by": "parser",
+      "raw": "[\"boot_ack\"]"
+    }
+  ]
+}

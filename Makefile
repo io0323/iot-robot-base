@@ -1,0 +1,98 @@
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+
+PY := .venv/bin/python
+PACKAGES := robot/common:robot/behavior:robot/api:simulator
+MOTIOND := robot/motiond
+MOTIOND_BUILD := $(MOTIOND)/build-dev
+COMPOSE := docker compose -f simulator/compose.yaml
+GRADLE := cd app && ./gradlew --console=plain
+CXX_SOURCES = $(shell find $(MOTIOND)/include $(MOTIOND)/src $(MOTIOND)/tests -name '*.?pp')
+
+export ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+ifeq ($(shell uname),Darwin)
+# Intel 版の JDK では、Kotlin/Native が iOS のビルドを警告だけで飛ばす
+export JAVA_HOME ?= $(shell /usr/libexec/java_home -v 17+ -a arm64 2>/dev/null)
+endif
+IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
+
+.PHONY: setup gen gen-check test test-python test-cpp test-kotlin lint lint-python lint-cpp \
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke android-app ios-framework ios-app
+
+setup: .venv/.stamp
+
+.venv/.stamp: requirements-dev.lock
+	python3.13 -m venv .venv
+	$(PY) -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements-dev.lock
+	touch $@
+
+gen: setup
+	$(PY) tools/gen.py
+
+gen-check: setup
+	$(PY) tools/gen.py --check
+
+test: test-python test-cpp test-kotlin
+
+# 互いに関係のない組を並べて動かす。どれかが失敗したら全体も失敗にする
+test-python: setup
+	@pids=(); \
+	$(PY) -m pytest -q robot/common robot/behavior simulator & pids+=($$!); \
+	$(PY) -m pytest -q robot/api & pids+=($$!); \
+	$(PY) -m pytest -q tests & pids+=($$!); \
+	status=0; for pid in "$${pids[@]}"; do wait $$pid || status=1; done; exit $$status
+
+$(MOTIOND_BUILD)/build.ninja: $(MOTIOND)/CMakeLists.txt
+	cmake -S $(MOTIOND) -B $(MOTIOND_BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Debug -DROBOT_BASE_SANITIZE=ON
+
+test-cpp: $(MOTIOND_BUILD)/build.ninja
+	cmake --build $(MOTIOND_BUILD)
+	ctest --test-dir $(MOTIOND_BUILD) --output-on-failure -j4
+
+test-kotlin:
+	$(GRADLE) :domain:testAndroidHostTest :data:testAndroidHostTest
+
+lint: lint-python lint-cpp lint-kotlin deps-check
+
+lint-python: setup
+	.venv/bin/ruff format --check .
+	.venv/bin/ruff check .
+	.venv/bin/mypy robot/common robot/behavior robot/api simulator tests tools conftest.py
+
+lint-cpp: setup $(MOTIOND_BUILD)/build.ninja
+	.venv/bin/clang-format --dry-run --Werror $(CXX_SOURCES)
+	tools/clang_tidy.sh $(MOTIOND_BUILD)
+
+lint-kotlin:
+	$(GRADLE) ktlintCheck
+
+deps-check: setup
+	$(PY) tools/check_deps.py
+
+check: gen-check lint test
+
+simulator/.env:
+	umask 077; echo "ROBOT_BASE_DEV_TOKEN=$$(openssl rand -hex 32)" > $@
+
+sim-build: simulator/.env
+	$(COMPOSE) build
+
+sim-up: simulator/.env
+	$(COMPOSE) up --build --detach
+
+sim-down: simulator/.env
+	$(COMPOSE) down --volumes
+
+sim-smoke: setup sim-build
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/smoke.py
+
+android-app:
+	$(GRADLE) :androidApp:assembleDebug
+
+ios-framework:
+	$(GRADLE) :presentation:linkDebugFrameworkIosSimulatorArm64
+	test -d $(IOS_FRAMEWORK)
+
+ios-app:
+	xcodebuild -project app/iosApp/iosApp.xcodeproj -target iosApp -configuration Debug \
+		-sdk iphonesimulator CODE_SIGNING_ALLOWED=NO SYMROOT=$(CURDIR)/app/iosApp/build build

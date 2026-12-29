@@ -1,0 +1,60 @@
+{
+  "schema": "ws.schema.json#/$defs/client_message",
+  "type": "safety.release",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "safety.release",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "safety.release",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.release"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+      }
+    },
+    {
+      "name": "request_idが数値",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.release",
+        "request_id": 1
+      }
+    },
+    {
+      "name": "request_idが空",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.release",
+        "request_id": ""
+      }
+    }
+  ]
+}

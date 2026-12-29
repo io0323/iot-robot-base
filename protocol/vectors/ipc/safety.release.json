@@ -1,0 +1,46 @@
+{
+  "schema": "ipc.schema.json#/$defs/safety_to_motiond",
+  "type": "release",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "release",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "release",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "release"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB"
+      }
+    },
+    {
+      "name": "request_idが数値",
+      "rejected_by": "schema",
+      "message": {
+        "type": "release",
+        "request_id": 5
+      }
+    }
+  ]
+}

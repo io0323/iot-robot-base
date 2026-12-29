@@ -1,0 +1,209 @@
+"""受信したメッセージの検証。上限は constants.json から作った定数だけを使う。"""
+
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
+
+from .constants import Drive, Head, Ipc, Patrol, Protocol
+from .framing import Message
+
+type ModeName = Literal["BOOT", "IDLE", "MANUAL", "PATROL", "ACTION"]
+type SafetyName = Literal["OK", "SAFE_STOP", "E_STOP"]
+type Reason = Literal[
+    "COMM_LOST",
+    "CLIFF",
+    "TILT",
+    "BEHAVIOR_LOST",
+    "LOW_BATTERY",
+    "SENSOR_FAULT",
+    "RESTARTED",
+    "APP_ESTOP",
+    "DRIVE_POWER_OFF",
+]
+type ErrorCode = Literal[
+    "INVALID_REQUEST",
+    "UNAUTHORIZED",
+    "PAIRING_CLOSED",
+    "PAIRING_FAILED",
+    "NOT_CONTROLLER",
+    "CONTROL_BUSY",
+    "INVALID_STATE",
+    "SAFETY_NOT_OK",
+    "REASON_REMAINS",
+    "ROUTE_INCOMPLETE",
+    "BATTERY_LOW",
+    "ACTION_INVALID",
+    "BUILTIN_READONLY",
+    "NOT_FOUND",
+    "BACKEND_UNAVAILABLE",
+]
+
+RequestId = Annotated[str, Field(min_length=1)]
+LinearMps = Annotated[float, Field(ge=-Drive.BACKWARD_MAX_MPS, le=Drive.FORWARD_MAX_MPS)]
+AngularRps = Annotated[float, Field(ge=-Drive.ANGULAR_MAX_RPS, le=Drive.ANGULAR_MAX_RPS)]
+PanDeg = Annotated[float, Field(ge=Head.PAN_MIN_DEG, le=Head.PAN_MAX_DEG)]
+TiltDeg = Annotated[float, Field(ge=Head.TILT_MIN_DEG, le=Head.TILT_MAX_DEG)]
+Seq = Annotated[int, Field(ge=1)]
+TtlMs = Annotated[int, Field(ge=1, le=Drive.TTL_MAX_MS)]
+
+
+class Model(BaseModel):
+    # strict にしないと "0.3" や true が数値として通る
+    model_config = ConfigDict(strict=True, extra="ignore", allow_inf_nan=False, frozen=True)
+
+
+# --- アプリから本体へ（WebSocket） ---
+
+
+class ClientModel(Model):
+    v: Annotated[int, Field(ge=Protocol.VERSION, le=Protocol.VERSION)] = Protocol.VERSION
+
+
+class DriveMessage(ClientModel):
+    type: Literal["drive"]
+    seq: Seq
+    linear_mps: LinearMps
+    angular_rps: AngularRps
+    ttl_ms: TtlMs
+
+
+class HeadMessage(ClientModel):
+    type: Literal["head"]
+    seq: Seq
+    pan_deg: PanDeg
+    tilt_deg: TiltDeg
+
+
+class SimpleRequest(ClientModel):
+    type: Literal[
+        "control.acquire", "control.release", "mode.stop", "safety.estop", "safety.release"
+    ]
+    request_id: RequestId
+
+
+class ModeStart(ClientModel):
+    type: Literal["mode.start"]
+    request_id: RequestId
+    mode: Literal["MANUAL", "PATROL", "ACTION"]
+    action_id: Annotated[str, Field(min_length=1)] | None = None
+
+    @model_validator(mode="after")
+    def _action_needs_id(self) -> Self:
+        if self.mode == "ACTION" and self.action_id is None:
+            raise ValueError("action_id is required for ACTION")
+        return self
+
+
+class SafetyAck(ClientModel):
+    type: Literal["safety.ack"]
+    request_id: RequestId
+    reasons: Annotated[list[Reason], Field(min_length=1)]
+
+
+class Ping(ClientModel):
+    type: Literal["ping"]
+    t: float
+
+
+type ClientRequest = SimpleRequest | ModeStart | SafetyAck
+type ClientMessage = Annotated[
+    DriveMessage | HeadMessage | SimpleRequest | ModeStart | SafetyAck | Ping,
+    Field(discriminator="type"),
+]
+_CLIENT: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
+CLIENT_TYPES = frozenset(
+    {
+        "drive",
+        "head",
+        "control.acquire",
+        "control.release",
+        "mode.start",
+        "mode.stop",
+        "safety.estop",
+        "safety.ack",
+        "safety.release",
+        "ping",
+    }
+)
+
+
+def parse_client(message: Message) -> ClientMessage:
+    """不正なら ValueError（pydantic の ValidationError を含む）。"""
+    return _CLIENT.validate_python(message)
+
+
+def describe(error: ValidationError) -> str:
+    """入力の値を含めずに、どこが不正かを書く。"""
+    return "; ".join(
+        f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
+        for item in error.errors(include_url=False, include_input=False, include_context=False)
+    )
+
+
+# --- プロセス間 ---
+
+
+class Allow(Model):
+    forward: bool
+    backward: bool
+    rotate: bool
+    limit_mps: Annotated[float, Field(ge=0, le=Drive.FORWARD_MAX_MPS)]
+
+
+ALLOW_NONE = Allow(forward=False, backward=False, rotate=False, limit_mps=0.0)
+
+
+class Safety(Model):
+    type: Literal["safety"]
+    safety: SafetyName
+    reasons: list[Reason]
+    allow: Allow
+
+
+class SafetyResult(Model):
+    type: Literal["result"]
+    request_id: RequestId
+    ok: bool
+    code: ErrorCode | None
+
+
+class Telemetry(Model):
+    """behavior が使う項目だけ。距離などは使うフェーズで足す。"""
+
+    type: Literal["telemetry"]
+    safety: SafetyName
+    reasons: list[Reason]
+    allow: Allow
+    speed_mps: float | None
+    pan_deg: float | None
+    tilt_deg: float | None
+    battery_v: float | None
+
+
+class PatrolProgress(Model):
+    run_id: Annotated[str, Field(min_length=1)]
+    phase: Literal["outbound", "returning"]
+    index: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(ge=0, le=Patrol.MAX_WAYPOINTS)]
+    waypoint_name: str
+
+
+class State(Model):
+    type: Literal["state"]
+    mode: ModeName
+    speed_mps: float | None
+    pan_deg: float | None
+    tilt_deg: float | None
+    battery_v: float | None
+    patrol: PatrolProgress | None
+
+
+class ControlResult(Model):
+    type: Literal["result"]
+    client_id: Annotated[str, Field(min_length=1)]
+    request_id: RequestId
+    ok: bool
+    code: ErrorCode | None
+
+
+STATE_INTERVAL_S = 1 / Ipc.STATE_HZ

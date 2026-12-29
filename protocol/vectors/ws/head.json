@@ -1,0 +1,103 @@
+{
+  "schema": "ws.schema.json#/$defs/client_message",
+  "type": "head",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": -30.0,
+        "tilt_deg": 10.0
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": -30.0,
+        "tilt_deg": 10.0,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "上限ちょうど",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": 80,
+        "tilt_deg": 45
+      }
+    },
+    {
+      "name": "下限ちょうど",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": -80,
+        "tilt_deg": -20
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "seqがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "pan_deg": -30.0,
+        "tilt_deg": 10.0
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "seq": 1,
+        "pan_deg": -30.0,
+        "tilt_deg": 10.0
+      }
+    },
+    {
+      "name": "左右が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": "10",
+        "tilt_deg": 10.0
+      }
+    },
+    {
+      "name": "左右の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": 80.1,
+        "tilt_deg": 10.0
+      }
+    },
+    {
+      "name": "上下の下限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "head",
+        "seq": 1,
+        "pan_deg": -30.0,
+        "tilt_deg": -20.1
+      }
+    }
+  ]
+}

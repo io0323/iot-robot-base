@@ -1,0 +1,30 @@
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S", "BLE", "PTH", "RUF"]
+# RUF001-003 は日本語の全角記号を誤検出する
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "S108", "ASYNC110"]
+"tests/**" = ["S101", "S105", "S106", "S108", "ASYNC110"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+mypy_path = "robot/common:robot/behavior:robot/api:simulator:tools:tests"
+plugins = ["pydantic.mypy"]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = "jsonschema.*"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["robot/common", "robot/behavior", "robot/api", "simulator", "tools", "tests"]
+testpaths = ["robot/common/tests", "robot/behavior/tests", "robot/api/tests", "simulator/tests", "tests"]
+addopts = "--import-mode=importlib"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

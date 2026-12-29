@@ -1,0 +1,27 @@
+# 生成物
+build/
+build-*/
+.gradle/
+.kotlin/
+.cxx/
+local.properties
+xcuserdata/
+DerivedData/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 秘密の値と実行時のデータ
+.env
+pairing.secret
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+photos/
+
+.DS_Store
+.idea/
+*.zip

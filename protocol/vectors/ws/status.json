@@ -1,0 +1,367 @@
+{
+  "schema": "ws.schema.json#/$defs/robot_message",
+  "type": "status",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "巡回中",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "PATROL",
+        "safety": "OK",
+        "reasons": [],
+        "allow": {
+          "forward": true,
+          "backward": true,
+          "rotate": true,
+          "limit_mps": 0.3
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "self",
+        "patrol": {
+          "run_id": "01JG7Q7B2C0000000000000000",
+          "phase": "outbound",
+          "index": 2,
+          "total": 4,
+          "waypoint_name": "キッチン"
+        },
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "相手が応答しない",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "UNKNOWN",
+        "safety": "UNKNOWN",
+        "reasons": [],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 0.0,
+        "battery_level": "critical",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "緊急停止",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "E_STOP",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "seqがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "電圧が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": "7.6",
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "知らないmode",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "DANCE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "知らないsafety",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "FINE",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "知らない理由",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "NEW_REASON"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    },
+    {
+      "name": "速度の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.6
+      }
+    },
+    {
+      "name": "allowの項目が足りない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "status",
+        "seq": 5120,
+        "mode": "IDLE",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "allow": {
+          "forward": false
+        },
+        "battery_v": 7.6,
+        "battery_level": "normal",
+        "speed_mps": 0.0,
+        "pan_deg": 0.0,
+        "tilt_deg": 0.0,
+        "controller": "none",
+        "patrol": null,
+        "max_linear_mps": 0.3
+      }
+    }
+  ]
+}

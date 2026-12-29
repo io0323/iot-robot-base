@@ -1,0 +1,95 @@
+{
+  "schema": "ws.schema.json#/$defs/client_message",
+  "type": "mode.start",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL",
+        "future_field": 1
+      }
+    },
+    {
+      "name": "アクション",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "ACTION",
+        "action_id": "nod"
+      }
+    },
+    {
+      "name": "巡回",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "mode": "MANUAL"
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "MANUAL"
+      }
+    },
+    {
+      "name": "知らないモード",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "FLY"
+      }
+    },
+    {
+      "name": "開始できないモード",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "IDLE"
+      }
+    },
+    {
+      "name": "ACTIONでaction_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "ACTION"
+      }
+    }
+  ]
+}

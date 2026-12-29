@@ -1,0 +1,226 @@
+{
+  "schema": "ws.schema.json#/$defs/client_message",
+  "type": "drive",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "上限ちょうど",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.5,
+        "angular_rps": 1.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "下限ちょうど",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": -0.15,
+        "angular_rps": -1.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "vを省く",
+      "message": {
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "seqがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "速度が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": "0.3",
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "速度がnull",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": null,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "速度が真偽値",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": true,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "前進の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.51,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "後退の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": -0.16,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "旋回の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": 1.6,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "期限の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 301
+      }
+    },
+    {
+      "name": "期限が0",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 0
+      }
+    },
+    {
+      "name": "seqが0",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "drive",
+        "seq": 0,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "版が違う",
+      "rejected_by": "limit",
+      "message": {
+        "v": 2,
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": -0.5,
+        "ttl_ms": 300
+      }
+    },
+    {
+      "name": "NaN",
+      "rejected_by": "parser",
+      "raw": "{\"v\":1,\"type\":\"drive\",\"seq\":1,\"linear_mps\":NaN,\"angular_rps\":0,\"ttl_ms\":300}"
+    },
+    {
+      "name": "無限大",
+      "rejected_by": "parser",
+      "raw": "{\"v\":1,\"type\":\"drive\",\"seq\":1,\"linear_mps\":Infinity,\"angular_rps\":0,\"ttl_ms\":300}"
+    },
+    {
+      "name": "表せない大きさ",
+      "rejected_by": "parser",
+      "raw": "{\"v\":1,\"type\":\"drive\",\"seq\":1,\"linear_mps\":1e999,\"angular_rps\":0,\"ttl_ms\":300}"
+    },
+    {
+      "name": "途中で切れたJSON",
+      "rejected_by": "parser",
+      "raw": "{\"v\":1,\"type\":\"drive\",\"seq\":1"
+    }
+  ]
+}

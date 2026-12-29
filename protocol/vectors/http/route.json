@@ -1,0 +1,255 @@
+{
+  "schema": "http.schema.json#/$defs/route",
+  "type": "route",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "revision": 3,
+        "home": {
+          "name": "出発点",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "01JG7Q7B2C",
+            "name": "玄関",
+            "marker_id": 1,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "revision": 3,
+        "home": {
+          "name": "出発点",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "01JG7Q7B2C",
+            "name": "玄関",
+            "marker_id": 1,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ],
+        "future_field": 1
+      }
+    },
+    {
+      "name": "未登録",
+      "message": {
+        "revision": 0,
+        "home": null,
+        "waypoints": []
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "revisionがない",
+      "rejected_by": "schema",
+      "message": {
+        "home": {
+          "name": "出発点",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "01JG7Q7B2C",
+            "name": "玄関",
+            "marker_id": 1,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "マーカー番号の上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "revision": 3,
+        "home": {
+          "name": "出発点",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "01JG7Q7B2C",
+            "name": "玄関",
+            "marker_id": 50,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "地点が多すぎる",
+      "rejected_by": "limit",
+      "message": {
+        "revision": 3,
+        "home": {
+          "name": "出発点",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "0",
+            "name": "玄関",
+            "marker_id": 1,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "1",
+            "name": "玄関",
+            "marker_id": 2,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "2",
+            "name": "玄関",
+            "marker_id": 3,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "3",
+            "name": "玄関",
+            "marker_id": 4,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "4",
+            "name": "玄関",
+            "marker_id": 5,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "5",
+            "name": "玄関",
+            "marker_id": 6,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "6",
+            "name": "玄関",
+            "marker_id": 7,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "7",
+            "name": "玄関",
+            "marker_id": 8,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          },
+          {
+            "id": "8",
+            "name": "玄関",
+            "marker_id": 9,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "名前が長すぎる",
+      "rejected_by": "limit",
+      "message": {
+        "revision": 3,
+        "home": {
+          "name": "あああああああああああああああああああああ",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "01JG7Q7B2C",
+            "name": "玄関",
+            "marker_id": 1,
+            "temp_min": 5,
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "温度が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "revision": 3,
+        "home": {
+          "name": "出発点",
+          "marker_id": 0
+        },
+        "waypoints": [
+          {
+            "id": "01JG7Q7B2C",
+            "name": "玄関",
+            "marker_id": 1,
+            "temp_min": "5",
+            "temp_max": 32,
+            "humid_min": null,
+            "humid_max": 75,
+            "warn_action_id": "warn"
+          }
+        ]
+      }
+    }
+  ]
+}

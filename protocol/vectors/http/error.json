@@ -1,0 +1,51 @@
+{
+  "schema": "http.schema.json#/$defs/error",
+  "type": "error",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "code": "ACTION_INVALID",
+        "message": "head.pan[3] slope 180 deg/s exceeds 120",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "path": "tracks.head.pan[3]"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "code": "ACTION_INVALID",
+        "message": "head.pan[3] slope 180 deg/s exceeds 120",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "path": "tracks.head.pan[3]",
+        "future_field": 1
+      }
+    },
+    {
+      "name": "最小",
+      "message": {
+        "code": "NOT_FOUND",
+        "message": "no such run"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "codeがない",
+      "rejected_by": "schema",
+      "message": {
+        "message": "head.pan[3] slope 180 deg/s exceeds 120",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "path": "tracks.head.pan[3]"
+      }
+    },
+    {
+      "name": "知らないコード",
+      "rejected_by": "schema",
+      "message": {
+        "code": "NOPE",
+        "message": ""
+      }
+    }
+  ]
+}

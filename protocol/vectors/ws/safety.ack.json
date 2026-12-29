@@ -1,0 +1,98 @@
+{
+  "schema": "ws.schema.json#/$defs/client_message",
+  "type": "safety.ack",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "RESTARTED"
+        ]
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "RESTARTED"
+        ],
+        "future_field": 1
+      }
+    },
+    {
+      "name": "複数の理由",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "COMM_LOST",
+          "TILT"
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "request_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "reasons": [
+          "RESTARTED"
+        ]
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "unknown.type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "RESTARTED"
+        ]
+      }
+    },
+    {
+      "name": "知らない理由",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": [
+          "SOMETHING"
+        ]
+      }
+    },
+    {
+      "name": "理由が空",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": []
+      }
+    },
+    {
+      "name": "理由が配列でない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "safety.ack",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "reasons": "RESTARTED"
+      }
+    }
+  ]
+}

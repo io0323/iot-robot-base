@@ -1,0 +1,6 @@
+*
+!requirements.lock
+!robot
+!simulator/robot_base_sim
+**/build*
+**/__pycache__

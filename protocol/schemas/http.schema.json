@@ -1,0 +1,554 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://robot-base.invalid/schemas/http.schema.json",
+  "title": "HTTP の本文",
+  "$comment": "x-minimum、x-maximum、x-equals、x-max-items、x-max-length は constants.json の値を名前で指す（先頭の - は符号の反転）。数値はここに書かない",
+  "$defs": {
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/error_code"
+        },
+        "message": {
+          "type": "string"
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "error_code": {
+      "enum": [
+        "INVALID_REQUEST",
+        "UNAUTHORIZED",
+        "PAIRING_CLOSED",
+        "PAIRING_FAILED",
+        "NOT_CONTROLLER",
+        "CONTROL_BUSY",
+        "INVALID_STATE",
+        "SAFETY_NOT_OK",
+        "REASON_REMAINS",
+        "ROUTE_INCOMPLETE",
+        "BATTERY_LOW",
+        "ACTION_INVALID",
+        "BUILTIN_READONLY",
+        "NOT_FOUND",
+        "BACKEND_UNAVAILABLE"
+      ]
+    },
+    "marker_id": {
+      "type": "integer",
+      "x-minimum": "patrol.marker_id_min",
+      "x-maximum": "patrol.marker_id_max"
+    },
+    "pair.request": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "string",
+          "minLength": 1
+        },
+        "device_name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "secret",
+        "device_name"
+      ]
+    },
+    "pair.response": {
+      "type": "object",
+      "properties": {
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "client_id",
+        "token"
+      ]
+    },
+    "info.response": {
+      "type": "object",
+      "properties": {
+        "robot_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "type": "integer",
+          "x-equals": "protocol.version"
+        },
+        "pairing_open": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "robot_id",
+        "name",
+        "version",
+        "protocol",
+        "pairing_open"
+      ]
+    },
+    "route": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "home": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/home"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waypoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/waypoint"
+          },
+          "x-max-items": "patrol.max_waypoints"
+        }
+      },
+      "required": [
+        "revision",
+        "home",
+        "waypoints"
+      ]
+    },
+    "route.put_response": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "revision"
+      ]
+    },
+    "home": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "x-max-length": "patrol.name_max_chars"
+        },
+        "marker_id": {
+          "$ref": "#/$defs/marker_id"
+        }
+      },
+      "required": [
+        "name",
+        "marker_id"
+      ]
+    },
+    "waypoint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "x-max-length": "patrol.name_max_chars"
+        },
+        "marker_id": {
+          "$ref": "#/$defs/marker_id"
+        },
+        "temp_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "temp_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "humid_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "humid_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warn_action_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "marker_id",
+        "temp_min",
+        "temp_max",
+        "humid_min",
+        "humid_max",
+        "warn_action_id"
+      ]
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "started_at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "enum": [
+                "completed",
+                "return_failed",
+                "cancelled",
+                "safety_stop",
+                "power_loss"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "early_return": {
+          "type": "boolean"
+        },
+        "clock_synced": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "started_at",
+        "ended_at",
+        "duration_ms",
+        "result",
+        "early_return",
+        "clock_synced"
+      ]
+    },
+    "visit": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "waypoint_name": {
+          "type": "string"
+        },
+        "marker_id": {
+          "$ref": "#/$defs/marker_id"
+        },
+        "result": {
+          "enum": [
+            "reached",
+            "unreached"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "not_found",
+                "blocked",
+                "lost",
+                "low_battery"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "temp_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "humid_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "abnormal": {
+          "type": "boolean"
+        },
+        "photo_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visited_at": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "seq",
+        "waypoint_name",
+        "marker_id",
+        "result",
+        "reason",
+        "temp_c",
+        "humid_pct",
+        "abnormal",
+        "photo_id",
+        "visited_at"
+      ],
+      "if": {
+        "properties": {
+          "result": {
+            "const": "unreached"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "reason": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "runs.response": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/run"
+          },
+          "x-max-items": "patrol.runs_page_max"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "runs",
+        "next"
+      ]
+    },
+    "run.response": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "started_at": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_ms": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "enum": [
+                "completed",
+                "return_failed",
+                "cancelled",
+                "safety_stop",
+                "power_loss"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "early_return": {
+          "type": "boolean"
+        },
+        "clock_synced": {
+          "type": "boolean"
+        },
+        "visits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/visit"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "started_at",
+        "ended_at",
+        "duration_ms",
+        "result",
+        "early_return",
+        "clock_synced",
+        "visits"
+      ]
+    },
+    "runs.delete_response": {
+      "type": "object",
+      "properties": {
+        "deleted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "deleted"
+      ]
+    },
+    "actions.response": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "https://robot-base.invalid/schemas/action.schema.json"
+          }
+        }
+      },
+      "required": [
+        "actions"
+      ]
+    },
+    "action": {
+      "$ref": "https://robot-base.invalid/schemas/action.schema.json"
+    }
+  }
+}

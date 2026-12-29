@@ -1,0 +1,38 @@
+# 版を選んだ理由は docs/decisions/0001-toolchain.md に書く
+[versions]
+kotlin = "2.5.0"
+agp = "9.4.1"
+compose = "1.13.0"
+coroutines = "1.11.0"
+serialization = "1.13.0"
+activity = "1.13.1"
+ktlint = "1.8.0"
+ktlintGradle = "15.0.1"
+android-compileSdk = "37"
+android-compileSdkMinor = "1"
+android-targetSdk = "37"
+android-minSdk = "28"
+# P2 以降で使う版。組み合わせの確認だけ済ませ、使うフェーズで依存に加える
+ktor = "3.6.3"
+koin = "4.2.2"
+datetime = "0.9.1"
+room = "3.0.2"
+ksp = "2.3.16"
+
+[libraries]
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose" }
+compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose" }
+compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+
+[plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose" }
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlintGradle" }

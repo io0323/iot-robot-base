@@ -1,0 +1,84 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "drive",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "ttl_ms": 300,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "ttl_ms": 300,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "seqがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "drive",
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "ttl_ms": 300,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "seq": 1,
+        "linear_mps": 0.3,
+        "angular_rps": 0.0,
+        "ttl_ms": 300,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "上限超え",
+      "rejected_by": "limit",
+      "message": {
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": 0.51,
+        "angular_rps": 0.0,
+        "ttl_ms": 300,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "速度が文字列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "drive",
+        "seq": 1,
+        "linear_mps": "0",
+        "angular_rps": 0.0,
+        "ttl_ms": 300,
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    }
+  ]
+}

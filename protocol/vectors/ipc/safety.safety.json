@@ -1,0 +1,146 @@
+{
+  "schema": "ipc.schema.json#/$defs/safety_to_api",
+  "type": "safety",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "safety",
+        "safety": "E_STOP",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        }
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "safety",
+        "safety": "E_STOP",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "future_field": 1
+      }
+    },
+    {
+      "name": "安全",
+      "message": {
+        "type": "safety",
+        "safety": "OK",
+        "reasons": [],
+        "allow": {
+          "forward": true,
+          "backward": true,
+          "rotate": true,
+          "limit_mps": 0.3
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "safetyがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "safety",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        }
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "safety": "E_STOP",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        }
+      }
+    },
+    {
+      "name": "知らないsafety",
+      "rejected_by": "schema",
+      "message": {
+        "type": "safety",
+        "safety": "UNKNOWN",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        }
+      }
+    },
+    {
+      "name": "理由の重複",
+      "rejected_by": "schema",
+      "message": {
+        "type": "safety",
+        "safety": "E_STOP",
+        "reasons": [
+          "TILT",
+          "TILT"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        }
+      }
+    },
+    {
+      "name": "上限の超過",
+      "rejected_by": "limit",
+      "message": {
+        "type": "safety",
+        "safety": "E_STOP",
+        "reasons": [
+          "RESTARTED",
+          "APP_ESTOP"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.6
+        }
+      }
+    }
+  ]
+}
