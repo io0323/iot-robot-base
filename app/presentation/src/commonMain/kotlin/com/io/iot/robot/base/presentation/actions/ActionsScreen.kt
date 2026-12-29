@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.presentation.common.Notice
 import com.io.iot.robot.base.presentation.common.QuestionCard
 import com.io.iot.robot.base.presentation.common.RobotTab
@@ -60,8 +62,14 @@ internal fun ActionsScreen(
         if (state.active) {
             Playing(state, viewModel::stop)
         }
+        // 下の方のアクションを再生していても、止まった理由と終わり方が見えるように、案内が出たら先頭へ戻す
+        val scroll = rememberScrollState()
+        val connected = state.connection is ConnectionState.Connected
+        LaunchedEffect(connected, state.status?.safety, state.ended, state.failure, drive.notice) {
+            scroll.animateScrollTo(0)
+        }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+            Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 24.dp),
             Arrangement.spacedBy(12.dp),
         ) {
             ConnectionMessage(state.connection)

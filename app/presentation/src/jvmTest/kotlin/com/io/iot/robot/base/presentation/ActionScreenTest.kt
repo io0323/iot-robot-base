@@ -152,12 +152,13 @@ internal class ActionScreenTest : UiTest() {
     fun explainsEveryEnding() =
         portrait {
             for (ending in ActionEnding.entries - ActionEnding.UNKNOWN) {
-                play()
-                gateway.events.tryEmit(RobotEvent(0, "action.finished", ending.name.lowercase(), "nod"))
+                // 一覧の一番下のものを再生しても、案内が見える
+                play("喜ぶのコピー")
+                gateway.events.tryEmit(RobotEvent(0, "action.finished", ending.name.lowercase(), "wave"))
                 gateway.status.value = gateway.status.value?.copy(mode = Mode.IDLE)
                 waitForIdle()
-                val expected = "「うなずく」：${text(ending.text)}"
-                onNodeWithText(expected).performScrollTo().assertIsDisplayed()
+                val expected = "「喜ぶのコピー」：${text(ending.text)}"
+                checkWhole(onNodeWithText(expected), "$ending")
                 if (ending == ActionEnding.BLOCKED) save("actions-blocked")
             }
             val texts = ActionEnding.entries.map { text(it.text) }
@@ -192,8 +193,10 @@ internal class ActionScreenTest : UiTest() {
     @Test
     fun stopReasonsCanBeAnsweredHere() =
         portrait {
+            onNodeWithContentDescription("喜ぶのコピーを再生").performScrollTo()
             gateway.status.value = status(safety = SafetyState.SAFE_STOP, reasons = setOf(StopReason.CLIFF))
             waitForIdle()
+            checkWhole(onNodeWithText(text(StopReason.CLIFF.text.title)), "the reason")
             onNodeWithContentDescription("うなずくを再生").performScrollTo().assertIsNotEnabled()
             onNodeWithText("確認しました").performScrollTo().performClick()
             waitForIdle()
