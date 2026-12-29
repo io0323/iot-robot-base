@@ -43,11 +43,17 @@ class ControlLease:
         if self._client_id == client_id:
             self._client_id = self._connection = None
 
-    def holder(self, connection: object) -> Holder:
+    def holder(self, client_id: str, connection: object) -> Holder:
+        """client_id の端末の connection から見た、操縦権の持ち主。"""
         self._expire()
         if self._client_id is None:
             return "none"
-        return "self" if self.holds(connection) else "other"
+        if self.holds(connection):
+            return "self"
+        if self._connection is None and self._client_id == client_id:
+            # つなぎ直した端末は待たずに取り直せる。「ほかの端末が操縦中」と見せない
+            return "none"
+        return "other"
 
     def _expire(self) -> None:
         waited_ms = (self._now() - self._lost_at) * 1000

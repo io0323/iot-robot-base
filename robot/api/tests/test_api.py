@@ -300,7 +300,8 @@ async def test_only_a_normal_close_ends_manual(
             await connection.close(code)
         await asyncio.sleep(0.2)
         assert [m["type"] for m in robot.backend.to_behavior] == ["mode.stop"] * stops
-        await receive(watcher, "status", controller="other")
+        # watcher は同じ端末なので、待たずに取り直せる
+        await receive(watcher, "status", controller="none")
 
 
 async def test_close_without_the_lease_does_not_stop_the_other(robot: Robot) -> None:
@@ -332,6 +333,27 @@ async def test_lease_is_kept_10_seconds_for_the_same_device(robot: Robot) -> Non
         assert await ask(other, "control.acquire") == "CONTROL_BUSY"
         robot.clock.ahead_s += 1
         assert await ask(other, "control.acquire") == "OK"
+
+
+async def test_controller_tells_each_device_whether_it_can_take_the_lease(robot: Robot) -> None:
+    token = (await pair(robot)).json()["token"]
+    first = await robot.connect()
+    async with robot.connect() as same, robot.connect(token=token) as other:
+        await ask(first, "control.acquire")
+        await receive(first, "status", controller="self")
+        # 持っている接続が生きている間は、同じ端末の別の接続にも other
+        await receive(same, "status", controller="other")
+        await receive(other, "status", controller="other")
+
+        first.transport.abort()
+        await receive(same, "status", controller="none")
+        async with robot.connect() as again, robot.connect(token=token) as other_again:
+            assert (await receive(again, "status"))["controller"] == "none"
+            assert (await receive(other_again, "status"))["controller"] == "other"
+        assert await ask(other, "control.acquire") == "CONTROL_BUSY"
+
+        robot.clock.ahead_s += 10
+        await receive(other, "status", controller="none")
 
 
 async def test_unpairing_closes_every_connection_of_the_device(robot: Robot) -> None:
