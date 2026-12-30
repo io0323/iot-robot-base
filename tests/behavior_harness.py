@@ -114,6 +114,11 @@ class FakeCamera:
             raise CameraError("broken")
         return Frame(time.monotonic_ns(), np.zeros((48, 64, 3) if color else (48, 64), np.uint8))
 
+    def video(self) -> Frame:
+        if self.broken:
+            raise CameraError("broken")
+        return Frame(time.monotonic_ns(), np.zeros((480, 640, 3), np.uint8))
+
 
 class FakeVision:
     """隠していないマーカーが、いつも正面 50 cm に見える。"""

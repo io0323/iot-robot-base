@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import itertools
 import logging
 import math
 import threading
@@ -141,6 +142,18 @@ class Recognizer:
         self._recent.clear()
 
 
+def _report_period(starts: list[float]) -> None:
+    """ほかの処理が検出を遅らせていないかを、後から確かめられるようにする。"""
+    if len(starts) < 2:
+        return
+    longest_s = max(after - before for before, after in itertools.pairwise(starts))
+    mean_s = (starts[-1] - starts[0]) / (len(starts) - 1)
+    logger.info(
+        "vision.timing",
+        extra={"count": len(starts), "mean_ms": mean_s * 1000, "max_ms": longest_s * 1000},
+    )
+
+
 class Vision:
     """巡回の間だけ、専用のスレッドで毎秒10回調べる。結果は本体のループへ渡す。"""
 
@@ -163,7 +176,9 @@ class Vision:
 
         def work() -> None:
             next_at = time.monotonic()
+            starts: list[float] = []
             while not ended.is_set():
+                starts.append(time.monotonic())
                 sighting = self._look(frozenset(wanted))
                 if sighting is not None and not ended.is_set():
                     # ループが先に終わっていたら、渡す相手はいない
@@ -172,6 +187,7 @@ class Vision:
                 # 遅れた分を、続けて調べて取り戻さない
                 next_at = max(next_at + PERIOD_S, time.monotonic())
                 ended.wait(next_at - time.monotonic())
+            _report_period(starts)
 
         # 固まったカメラを待って、プロセスが終われなくなるのを防ぐ
         threading.Thread(target=work, name="vision", daemon=True).start()

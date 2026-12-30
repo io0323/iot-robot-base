@@ -11,7 +11,7 @@ GCOVR := .venv/bin/gcovr --root . --object-directory $(MOTIOND)/build-cov --txt-
 PLAYBACK_TESTS := robot/behavior/tests/test_playback.py
 PATROL_TESTS := robot/behavior/tests/test_patrol.py robot/behavior/tests/test_patrol_job.py
 # 35章「品質ゲート」。どれも網羅率は85%以上
-COVERED := action patrol vision
+COVERED := action patrol vision video
 BEHAVIOR_COV := $(foreach name,$(COVERED),--cov=robot_base_behavior.$(name)) --cov-report=
 COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain

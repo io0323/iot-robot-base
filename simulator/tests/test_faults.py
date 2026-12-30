@@ -18,6 +18,7 @@ def test_parses_commands() -> None:
     assert faults.parse("proc.kill motiond") == faults.ProcessFault("kill", "motiond")
     assert faults.parse("cliff.set rear_left") == faults.WorldFault("cliff.set", "rear_left")
     assert faults.parse("battery.set 6.7") == faults.WorldFault("battery.set", 6.7)
+    assert faults.parse("camera.freeze") == faults.WorldFault("camera.freeze")
     assert faults.parse("power.cut") == faults.WorldFault("power.cut")
 
 

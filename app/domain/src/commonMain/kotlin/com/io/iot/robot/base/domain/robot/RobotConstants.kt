@@ -138,4 +138,16 @@ object RobotConstants {
         const val CUSTOM_MAX_COUNT: Int = 20
         const val CONTROLLER_SILENT_MS: Int = 2000
     }
+
+    object Video {
+        const val WIDTH_PX: Int = 640
+        const val HEIGHT_PX: Int = 480
+        const val FPS: Int = 15
+        const val MAX_FRAME_BYTES: Int = 262144
+        const val MAX_WIDTH_PX: Int = 1280
+        const val MAX_HEIGHT_PX: Int = 960
+        const val STALE_AFTER_MS: Int = 1000
+        const val SEND_TIMEOUT_MS: Int = 3000
+        const val SEND_BUFFER_BYTES: Int = 131072
+    }
 }

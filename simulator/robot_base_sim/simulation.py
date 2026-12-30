@@ -79,6 +79,8 @@ class Simulation:
         self._power = True
         self._hidden: set[int] = set()
         self._blocked: set[int] = set()
+        self.camera_works = asyncio.Event()
+        self.camera_works.set()
         self._scenario_at = start_s
         self._pending_faults = list(self.scenario.faults)
         self._climate = (TEMP_C, HUMID_PCT)
@@ -247,6 +249,10 @@ class Simulation:
             case WorldFault("path.clear"):
                 self._blocked.clear()
                 self._place_walls()
+            case WorldFault("camera.freeze"):
+                self.camera_works.clear()
+            case WorldFault("camera.thaw"):
+                self.camera_works.set()
             case _:
                 raise ValueError(fault)
 
@@ -264,6 +270,7 @@ class Simulation:
         self._broken_ranges.clear()
         self._hidden.clear()
         self._blocked.clear()
+        self.camera_works.set()
         self._battery_v = BATTERY_V
         self._power = True
         self.world.jammed.clear()

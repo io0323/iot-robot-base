@@ -3,6 +3,7 @@
 import contextlib
 import json
 import socket
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -13,10 +14,12 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from robot_base_common.framing import HEADER_BYTES, encode, parse_object
+from robot_base_common.constants import Video
+from robot_base_common.framing import HEADER_BYTES, Message, encode, parse_object
 
 TIMEOUT_S = 1.0
 JPEG_QUALITY = 85
+VIDEO_WAIT_S = 1 / Video.FPS
 
 type Image = NDArray[np.uint8]
 
@@ -36,6 +39,39 @@ class Camera(Protocol):
     def capture(self, color: bool = False) -> Frame:
         """今の1枚。color でなければ、明るさだけの画像。"""
         ...
+
+
+class Device(Camera, Protocol):
+    """カメラそのもの。"""
+
+    def video(self) -> Frame:
+        """配信用の、小さい今の1枚。"""
+        ...
+
+
+class SharedCamera:
+    """1つのカメラを分け合う。認識と撮影が使っている間は、映像の1枚を諦める。"""
+
+    def __init__(self, device: Device) -> None:
+        self._device = device
+        self._changed = threading.Condition()
+        self._urgent = 0
+
+    def capture(self, color: bool = False) -> Frame:
+        with self._changed:
+            self._urgent += 1
+        try:
+            return self._device.capture(color)
+        finally:
+            with self._changed:
+                self._urgent -= 1
+                self._changed.notify_all()
+
+    def video(self) -> Frame | None:
+        with self._changed:
+            if not self._changed.wait_for(lambda: self._urgent == 0, VIDEO_WAIT_S):
+                return None
+        return self._device.video()
 
 
 class Calibration(BaseModel):
@@ -66,6 +102,9 @@ class MissingCamera:
     def capture(self, color: bool = False) -> Frame:
         raise CameraError("no camera")
 
+    def video(self) -> Frame:
+        raise CameraError("no camera")
+
 
 class SimCamera:
     """仮想の部屋のカメラ。1枚ごとにつなぐので、部屋が落ちても次から戻る。"""
@@ -74,9 +113,15 @@ class SimCamera:
         self._path = path
 
     def capture(self, color: bool = False) -> Frame:
+        return self._ask({"color": color}, color)
+
+    def video(self) -> Frame:
+        return self._ask({"color": True, "video": True}, True)
+
+    def _ask(self, request: Message, color: bool) -> Frame:
         try:
             with self._connect() as connection:
-                connection.sendall(encode({"color": color}))
+                connection.sendall(encode(request))
                 length = int.from_bytes(_read(connection, HEADER_BYTES), "big")
                 header = parse_object(bytes(_read(connection, length)))
                 shape = [header["height"], header["width"], header["channels"]]
@@ -108,8 +153,8 @@ def _read(connection: socket.socket, size: int) -> bytearray:
     return data
 
 
-def encode_jpeg(image: Image) -> bytes:
-    options: list[Any] = [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY]
+def encode_jpeg(image: Image, quality: int = JPEG_QUALITY) -> bytes:
+    options: list[Any] = [cv2.IMWRITE_JPEG_QUALITY, quality]
     ok, data = cv2.imencode(".jpg", image, options)
     if not ok:
         raise CameraError("cannot encode a photo")

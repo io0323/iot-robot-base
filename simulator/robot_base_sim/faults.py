@@ -84,6 +84,8 @@ _WITHOUT_VALUE = (
     "power.restore",
     "marker.show",
     "path.clear",
+    "camera.freeze",
+    "camera.thaw",
 )
 
 
