@@ -65,6 +65,8 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 `action.finished`の`code`は`completed`、`cancelled`、`disconnected`、`safety_stop`、`blocked`のどれか、`detail`はアクションの`id`です。
 
+`patrol.visit`の`code`は`reached`か`unreached`、`patrol.finished`の`code`は巡回の結果です。`detail`は、どちらも巡回の`id`です。地点の名前や計測値は、履歴のAPIで読みます。保存できなかった地点は、`patrol.visit`を`not_saved`で送ります（P4bで実装）。
+
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
 
 ## エラーコード
@@ -78,6 +80,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `NOT_CONTROLLER` | 操縦権がない | 403 |
 | `CONTROL_BUSY` | ほかの端末が操縦中 | 409 |
 | `INVALID_STATE` | 今の状態ではできない | 409 |
+| `REVISION_CONFLICT` | `revision`が古い（P4bで実装。それまでは`INVALID_STATE`） | 409 |
 | `SAFETY_NOT_OK` | 安全状態がOKではない | 409 |
 | `REASON_REMAINS` | 停止の原因が残っている | 409 |
 | `ROUTE_INCOMPLETE` | 出発点か地点が足りない | 409 |
