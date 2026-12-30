@@ -78,6 +78,13 @@ def stall(connection: ClientConnection) -> None:
     connection.transport.pause_reading()
 
 
+def resume(connection: ClientConnection) -> None:
+    """通信が戻った端末。溜めが小さいままだと、Linux では1枚に何秒もかかり、遅いままになる。"""
+    raw = connection.transport.get_extra_info("socket")
+    raw.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+    connection.transport.resume_reading()
+
+
 async def test_pictures_are_passed_only_while_someone_watches(robot: Robot, camera: Camera) -> None:
     await asyncio.sleep(0.3)
     assert camera.connections == 0
@@ -137,7 +144,7 @@ async def test_a_viewer_that_falls_behind_jumps_to_the_latest(robot: Robot, came
         resumed = camera.seq
         # この1枚が robot-api に届いてから読み始める。届く途中だと、1つ前が最新になる
         await asyncio.sleep(0.1)
-        slow.transport.resume_reading()
+        resume(slow)
         numbers = [(await frame(slow)).seq for _ in range(12)]
         skipped = max(after - before for before, after in itertools.pairwise(numbers))
         assert skipped > 10
