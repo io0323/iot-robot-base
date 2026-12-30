@@ -4,9 +4,6 @@ import com.io.iot.robot.base.data.remote.decodeAction
 import com.io.iot.robot.base.data.remote.encodeAction
 import com.io.iot.robot.base.domain.action.ActionDraft
 import com.io.iot.robot.base.domain.action.ActionDraftStore
-import com.io.iot.robot.base.domain.robot.RobotError
-import com.io.iot.robot.base.domain.robot.robotFailure
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -28,7 +25,7 @@ class RoomActionDraftStore(
         robotId: String,
         draft: ActionDraft,
     ): Result<Unit> =
-        guarded {
+        storing {
             database.actionDrafts().save(
                 ActionDraftRow(
                     robotId = robotId,
@@ -44,25 +41,15 @@ class RoomActionDraftStore(
     override suspend fun remove(
         robotId: String,
         actionId: String,
-    ): Result<Unit> = guarded { database.actionDrafts().remove(robotId, actionId) }
+    ): Result<Unit> = storing { database.actionDrafts().remove(robotId, actionId) }
 
     override suspend fun removeAll(robotId: String): Result<Unit> =
-        guarded { database.actionDrafts().removeAll(robotId) }
+        storing { database.actionDrafts().removeAll(robotId) }
 
     private fun ActionDraftRow.toDraft(): ActionDraft? =
         try {
             ActionDraft(decodeAction(definition), base?.let(::decodeAction), baseRevision)
         } catch (_: SerializationException) {
             null
-        }
-
-    private suspend fun guarded(block: suspend () -> Unit): Result<Unit> =
-        try {
-            block()
-            Result.success(Unit)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            robotFailure(RobotError.STORAGE_FAILED)
         }
 }

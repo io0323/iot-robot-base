@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -11,6 +12,9 @@ from harness import SECRET, TOKEN, Robot, receive, send
 from jsonschema import Draft202012Validator
 from robot_base_behavior.action.definition import ActionDefinition, ActionInvalid
 from robot_base_behavior.action.interpolate import angle_at
+from robot_base_behavior.patrol.route import Route, RouteInvalid
+from robot_base_behavior.patrol.storage import RouteStore
+from robot_base_behavior.store import Refused, RobotStore
 from robot_base_common import messages
 from robot_base_common.framing import parse_object
 from schema_check import CONSTANTS, LIMIT_RULES, PROTOCOL, SCHEMAS, constant, is_valid
@@ -178,6 +182,42 @@ def test_action_validation_agrees_with_the_vectors(kind: str, case: dict[str, An
     assert is_valid("action.schema.json", saved)
     expected = {key: value for key, value in case["message"].items() if key != "future_field"}
     assert saved == expected
+
+
+@pytest.mark.parametrize(
+    ("kind", "case"),
+    [
+        pytest.param(kind, case, id=f"{kind}:{case['name']}")
+        for kind in ("valid", "invalid")
+        for case in VECTORS["http/route.json"][kind]
+    ],
+)
+async def test_route_validation_agrees_with_the_vectors(
+    tmp_path: Path, kind: str, case: dict[str, Any]
+) -> None:
+    """警告アクションは DB で確かめるので、保存するところまで行う。"""
+    store = RobotStore(tmp_path / "robot.db")
+    try:
+        saved = [
+            {"id": item["definition"]["id"], "drives": "drive" in item["definition"]["tracks"]}
+            for item in await store.actions()
+        ]
+        assert saved == VECTORS["http/route.json"]["actions"]
+        message = case["message"]
+        if kind == "valid":
+            route = Route.parse(message)
+            await RouteStore(store).put(route.model_copy(update={"revision": 0}))
+            kept = (await RouteStore(store).get()).dump()
+            expected = {key: value for key, value in message.items() if key != "future_field"}
+            assert kept | {"revision": message["revision"]} == expected
+            return
+        with pytest.raises((RouteInvalid, Refused)) as error:
+            route = Route.parse(message)
+            await RouteStore(store).put(route.model_copy(update={"revision": 0}))
+        if "path" in case:
+            assert error.value.path == case["path"]
+    finally:
+        store.close()
 
 
 @pytest.mark.parametrize("name", INTERPOLATION)

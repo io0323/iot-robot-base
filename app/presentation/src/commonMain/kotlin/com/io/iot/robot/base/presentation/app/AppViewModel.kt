@@ -10,6 +10,9 @@ import com.io.iot.robot.base.domain.pairing.PairingApi
 import com.io.iot.robot.base.domain.pairing.RobotDiscovery
 import com.io.iot.robot.base.domain.pairing.TokenStore
 import com.io.iot.robot.base.domain.pairing.UnpairRobotUseCase
+import com.io.iot.robot.base.domain.patrol.HistoryApi
+import com.io.iot.robot.base.domain.patrol.HistoryStore
+import com.io.iot.robot.base.domain.patrol.RouteApi
 import com.io.iot.robot.base.domain.robot.ControlledRequestUseCase
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RequestIds
@@ -53,6 +56,9 @@ class AppDependencies(
     val settings: DriveSettingsStore,
     val actions: ActionApi,
     val drafts: ActionDraftStore,
+    val route: RouteApi,
+    val history: HistoryApi,
+    val historyStore: HistoryStore,
     val discovery: RobotDiscovery,
     val ids: RequestIds,
     val deviceName: String,
@@ -133,6 +139,7 @@ class AppViewModel(
                     dependencies.robots,
                     dependencies.tokens,
                     dependencies.drafts,
+                    dependencies.historyStore,
                 ),
             scope = scope,
             beforeRemoving = { it.robotId != _state.value.robot?.robotId || disconnect() },

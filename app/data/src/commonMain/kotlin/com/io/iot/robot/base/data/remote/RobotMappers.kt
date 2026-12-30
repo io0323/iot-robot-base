@@ -19,7 +19,7 @@ import com.io.iot.robot.base.domain.robot.robotFailure
 
 private const val VERSION = RobotConstants.Protocol.VERSION
 
-private inline fun <reified T : Enum<T>> parse(
+internal inline fun <reified T : Enum<T>> parse(
     name: String,
     unknown: T,
 ): T = enumValues<T>().firstOrNull { it.name == name } ?: unknown

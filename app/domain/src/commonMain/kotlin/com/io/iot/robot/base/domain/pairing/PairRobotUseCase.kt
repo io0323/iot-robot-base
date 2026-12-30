@@ -1,6 +1,7 @@
 package com.io.iot.robot.base.domain.pairing
 
 import com.io.iot.robot.base.domain.action.ActionDraftStore
+import com.io.iot.robot.base.domain.patrol.HistoryStore
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotConstants
 import com.io.iot.robot.base.domain.robot.RobotError
@@ -53,6 +54,7 @@ class UnpairRobotUseCase(
     private val robots: PairedRobotStore,
     private val tokens: TokenStore,
     private val drafts: ActionDraftStore,
+    private val history: HistoryStore,
 ) {
     /** 本体に届かなければ何も消さず、失敗を返す。 */
     suspend operator fun invoke(robot: PairedRobot): Result<Unit> {
@@ -74,6 +76,7 @@ class UnpairRobotUseCase(
             listOf(
                 tokens.remove(robot.robotId),
                 drafts.removeAll(robot.robotId),
+                history.removeAll(robot.robotId),
                 robots.remove(robot.robotId),
             )
         return results.firstOrNull { it.isFailure } ?: Result.success(Unit)

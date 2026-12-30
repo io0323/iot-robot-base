@@ -24,6 +24,8 @@ class ControlledRequestUseCaseTest {
             suspend { requests.acknowledge(setOf(StopReason.COMM_LOST)) } to
                 RobotRequest.AcknowledgeStop("id-2", setOf(StopReason.COMM_LOST)),
             suspend { requests.release() } to RobotRequest.ReleaseEmergencyStop("id-2"),
+            suspend { requests.startPatrol() } to RobotRequest.StartMode("id-2", Mode.PATROL),
+            suspend { requests.stopPatrol() } to RobotRequest.StopMode("id-2"),
         )
 
     @Test

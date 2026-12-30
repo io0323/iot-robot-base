@@ -2,6 +2,7 @@ package com.io.iot.robot.base.domain.pairing
 
 import com.io.iot.robot.base.domain.action.ActionDraft
 import com.io.iot.robot.base.domain.action.ActionDraftStore
+import com.io.iot.robot.base.domain.patrol.FakeHistory
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.RobotException
@@ -93,7 +94,8 @@ class PairingTest {
     private val api = FakeApi()
     private val store = FakeStore()
     private val pair = PairRobotUseCase(api, store, store, "端末")
-    private val unpair = UnpairRobotUseCase(api, store, store, store)
+    private val history = FakeHistory()
+    private val unpair = UnpairRobotUseCase(api, store, store, store, history)
     private val robot = PairedRobot("robot-1", "ロボット", "192.168.0.5", 8080)
 
     @Test
@@ -190,8 +192,10 @@ class PairingTest {
             api.unpaired = robotFailure(RobotError.NOT_CONNECTED)
             assertEquals(RobotError.NOT_CONNECTED, unpair(robot).robotError)
             assertEquals(1, store.tokens.size)
+            assertEquals(emptyList(), history.removed)
             unpair.forget(robot)
             assertTrue(store.robots.value.isEmpty() && store.tokens.isEmpty())
+            assertEquals(listOf("robot-1"), history.removed)
         }
 
     @Test

@@ -5,13 +5,16 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.io.iot.robot.base.data.local.AppDatabase
 import com.io.iot.robot.base.data.local.EncryptedTokenStore
+import com.io.iot.robot.base.data.local.FolderPhotoFiles
 import com.io.iot.robot.base.data.local.RobotPreferences
 import com.io.iot.robot.base.data.local.RoomActionDraftStore
+import com.io.iot.robot.base.data.local.RoomHistoryStore
 import com.io.iot.robot.base.data.local.TokenCipher
 import com.io.iot.robot.base.data.remote.ActionHttpApi
 import com.io.iot.robot.base.data.remote.Endpoints
 import com.io.iot.robot.base.data.remote.KtorControlSocketFactory
 import com.io.iot.robot.base.data.remote.PairingHttpApi
+import com.io.iot.robot.base.data.remote.PatrolHttpApi
 import com.io.iot.robot.base.data.remote.RobotHttp
 import com.io.iot.robot.base.data.remote.SystemHostResolver
 import com.io.iot.robot.base.data.remote.WebSocketRobotGateway
@@ -28,6 +31,7 @@ import com.io.iot.robot.base.domain.drive.StickInput
 import com.io.iot.robot.base.domain.pairing.HomeAddress
 import com.io.iot.robot.base.domain.pairing.PairRobotUseCase
 import com.io.iot.robot.base.domain.pairing.UnpairRobotUseCase
+import com.io.iot.robot.base.domain.patrol.HistoryUseCase
 import com.io.iot.robot.base.domain.robot.ConnectionError
 import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.ControlledRequestUseCase
@@ -93,6 +97,7 @@ private class Device(
     private val job = Job(parent.coroutineContext[Job])
     private val scope = CoroutineScope(parent.coroutineContext + job)
     private val folder = createTempDirectory().toFile()
+    val photos = File(folder, "photos")
     private val client = createRobotHttpClient()
     private val endpoints = Endpoints(SystemHostResolver(), HomeAddress(allowDevelopment = true))
     private val http = RobotHttp(client, endpoints)
@@ -113,13 +118,16 @@ private class Device(
         Room.databaseBuilder<AppDatabase>(File(folder, "test.db").path).setDriver(BundledSQLiteDriver()).build()
     private val drafts = RoomActionDraftStore(database) { System.currentTimeMillis() }
     val actions = ActionHttpApi(http, tokens)
+    val patrol = PatrolHttpApi(http, tokens)
+    val stored = RoomHistoryStore(database, FolderPhotoFiles(photos), ids, System::currentTimeMillis)
+    val history = HistoryUseCase(patrol, stored)
     private var driving: Job? = null
 
     private fun store(name: String) = PreferenceDataStoreFactory.create { File(folder, "$name.preferences_pb") }
 
     suspend fun pair(qr: String): Result<PairedRobot> = PairRobotUseCase(api, robots, tokens, name)(qr)
 
-    suspend fun unpair(robot: PairedRobot) = UnpairRobotUseCase(api, robots, tokens, drafts)(robot)
+    suspend fun unpair(robot: PairedRobot) = UnpairRobotUseCase(api, robots, tokens, drafts, stored)(robot)
 
     suspend fun connect(robot: PairedRobot) {
         gateway.connect(robot)
