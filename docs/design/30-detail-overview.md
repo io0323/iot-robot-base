@@ -56,7 +56,8 @@ iot-robot-base/
     presentation/    connect, pairing, drive, patrol, action, history,
                      settings, common
     androidApp/      起動、DI、権限
-    iosApp/
+    iosShared/       iOSのDI、権限、QRコード、画面の向き（Kotlin）
+    iosApp/          起動、画面の入れ物（Swift）、通しの試験
   robot/
     motiond/         include/robot_base/{core,hal,ipc}, src, tests
     common/          robot_base_common（ソケット、ログ、定数）

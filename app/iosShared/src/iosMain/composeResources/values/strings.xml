@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scan_start">カメラで読み取る</string>
+    <string name="scan_preview">QRコードを写してください</string>
+    <string name="scan_denied">カメラの許可がないため、読み取れません。設定画面で「カメラ」を許可してください</string>
+    <string name="scan_failed">カメラを使えません。ほかのアプリが使っていれば、終わらせてからもう一度試してください</string>
+    <string name="open_settings">設定画面を開く</string>
+</resources>

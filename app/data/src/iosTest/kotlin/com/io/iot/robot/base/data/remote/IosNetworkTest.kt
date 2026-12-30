@@ -1,9 +1,16 @@
 package com.io.iot.robot.base.data.remote
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import platform.Foundation.NSHTTPCookieAcceptPolicy
 import platform.Foundation.NSProcessInfo
+import platform.Foundation.NSURL
+import platform.Foundation.NSURLSession
+import platform.Foundation.NSURLSessionConfiguration
+import platform.Foundation.dataTaskWithURL
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -19,6 +26,30 @@ class IosNetworkTest {
         // null だと、端末の設定を使う
         val proxies = configuration.connectionProxyDictionary!!
         assertTrue(proxies.isNotEmpty() && proxies.values.all { (it as Number).toInt() == 0 })
+    }
+
+    /** CI で、応答のない代理のサーバーを端末に設定して動かす。ほかの試験が通っても、設定が効いていなければ意味がない。 */
+    @Test
+    fun theDeadProxyReallyBlocksOrdinaryConnections() =
+        runBlocking {
+            if (NSProcessInfo.processInfo.environment["ROBOT_BASE_DEAD_PROXY"] == null) {
+                return@runBlocking
+            }
+            val server = TestServer { write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n") }
+            val url = NSURL(string = "http://127.0.0.1:${server.port}/")
+            assertFalse(reaches(NSURLSessionConfiguration.defaultSessionConfiguration, url))
+            assertTrue(reaches(robotSessionConfiguration(), url))
+            server.close()
+        }
+
+    private suspend fun reaches(
+        configuration: NSURLSessionConfiguration,
+        url: NSURL,
+    ): Boolean {
+        val reached = CompletableDeferred<Boolean>()
+        val session = NSURLSession.sessionWithConfiguration(configuration)
+        session.dataTaskWithURL(url) { _, response, _ -> reached.complete(response != null) }.resume()
+        return reached.await().also { session.invalidateAndCancel() }
     }
 
     /** スリープを除いた時刻より、小さくならない。 */

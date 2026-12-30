@@ -67,8 +67,23 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
       - run: make ios-framework
       - run: make ios-app
+      - run: make ios-test
+      # 端末に設定された代理のサーバーを使うなら、応答のないここへつなぎに行って失敗する
+      - name: 代理のサーバーを使わない
+        env:
+          SIMCTL_CHILD_ROBOT_BASE_DEAD_PROXY: "1"
+        run: |
+          service=$(networksetup -listallnetworkservices | sed -n 2p)
+          sudo networksetup -setwebproxy "$service" 127.0.0.1 9
+          sudo networksetup -setproxybypassdomains "$service" Empty
+          cd app && ./gradlew :data:iosSimulatorArm64Test --rerun
 
   sim-smoke:
     runs-on: ubuntu-24.04

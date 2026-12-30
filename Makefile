@@ -25,10 +25,10 @@ ifeq ($(shell uname),Darwin)
 # Intel 版の JDK では、Kotlin/Native が iOS のビルドを警告だけで飛ばす
 export JAVA_HOME ?= $(shell /usr/libexec/java_home -v 17+ -a arm64 2>/dev/null)
 endif
-IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
+IOS_FRAMEWORK := app/iosShared/build/bin/iosSimulatorArm64/debugFramework/RobotBaseShared.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-video sim-qr vision-accuracy app-e2e android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-video sim-qr vision-accuracy app-e2e android-app ios-framework ios-app ios-test ios-e2e
 
 setup: .venv/.stamp
 
@@ -150,9 +150,32 @@ android-app:
 	$(GRADLE) :androidApp:assembleDebug
 
 ios-framework:
-	$(GRADLE) :data:compileKotlinIosSimulatorArm64 :presentation:linkDebugFrameworkIosSimulatorArm64
+	$(GRADLE) :data:compileKotlinIosSimulatorArm64 :iosShared:linkDebugFrameworkIosSimulatorArm64
 	test -d $(IOS_FRAMEWORK)
 
-ios-app:
-	xcodebuild -project app/iosApp/iosApp.xcodeproj -target iosApp -configuration Debug \
-		-sdk iphonesimulator CODE_SIGNING_ALLOWED=NO SYMROOT=$(CURDIR)/app/iosApp/build build
+# シミュレーターでは、端末内の署名（-）を使う。理由は docs/decisions/0002-ios-signing.md
+IOS_BUILD := xcodebuild -project app/iosApp/iosApp.xcodeproj CODE_SIGN_IDENTITY=-
+IOS_APPS := app/iosApp/build
+
+ios-app: setup
+	$(IOS_BUILD) -target iosApp -configuration Debug -sdk iphonesimulator SYMROOT=$(CURDIR)/$(IOS_APPS) build
+	$(IOS_BUILD) -target iosApp -configuration Release -sdk iphonesimulator SYMROOT=$(CURDIR)/$(IOS_APPS) build
+	$(PY) tools/check_ios_app.py $(IOS_APPS)/Debug-iphonesimulator/RobotBase.app \
+		$(IOS_APPS)/Release-iphonesimulator/RobotBase.app
+
+# 共通の試験を、iOS シミュレーターで動かす
+ios-test:
+	$(GRADLE) :domain:iosSimulatorArm64Test :data:iosSimulatorArm64Test :presentation:iosSimulatorArm64Test
+
+# 画面からの通しの試験。登録の受付は起動から10分で閉じるので、ビルドを終えてから起動する。
+# 記録には、打ち込んだ登録の文字列が残る。自分だけが読めるようにし、画面には結果の行だけを出す
+ios-e2e: sim-build
+	mkdir -p $(IOS_APPS)
+	device=$$(tools/ios_simulator.sh); umask 077; \
+		run="$(IOS_BUILD) -scheme iosApp -destination id=$$device -derivedDataPath $(IOS_APPS)/e2e"; \
+		$$run build-for-testing > $(IOS_APPS)/ios-e2e-build.log 2>&1 || { tail -30 $(IOS_APPS)/ios-e2e-build.log; exit 1; }; \
+		$(MAKE) sim-up || exit 1; \
+		export TEST_RUNNER_ROBOT_BASE_PAIRING="robot-base://pair?id=robot-base-01&host=127.0.0.1&port=8080&s=$$(cat simulator/.pairing.secret)"; \
+		status=0; $$run test-without-building > $(IOS_APPS)/ios-e2e.log 2>&1 || status=$$?; \
+		grep -E "error:|RETRY|Test Case .*(passed|failed)|\*\* TEST" $(IOS_APPS)/ios-e2e.log | grep -v "robot-base://"; \
+		$(MAKE) sim-down; exit $$status

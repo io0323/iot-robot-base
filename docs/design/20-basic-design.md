@@ -397,7 +397,7 @@ flowchart TB
 | `:domain` | エンティティ、ユースケース、リポジトリのインターフェース、アクションの検証と補間 | なし |
 | `:data` | Ktorの通信、DTOと変換、Roomの写し、OSごとの発見と秘密の保存 | `:domain` |
 | `:presentation` | ViewModel、画面状態、Composeの画面 | `:domain` |
-| `:androidApp`、`iosApp` | 起動、Koinの組み立て、権限の要求 | 全モジュール |
+| `:androidApp`、`:iosShared`と`iosApp` | 起動、Koinの組み立て、権限の要求 | 全モジュール |
 
 OSごとに実装が分かれるのは、mDNSの発見、秘密の保存（KeystoreとKeychain）、QRコードの読み取り、画面の消灯防止の4つです。`:domain`のインターフェースの裏に置き、共通コードから直接は呼びません。
 
