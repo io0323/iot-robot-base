@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+import socket
 import tempfile
 import time
 import uuid
@@ -136,17 +137,30 @@ class Robot:
         self.clock = clock
         self.data_dir = data_dir
         self.http = f"http://127.0.0.1:{port}"
+        self._port = port
         self._ws = f"ws://127.0.0.1:{port}"
 
     def connect(
-        self, path: str = "/v1/control", token: str | None = TOKEN, version: str | None = "1"
+        self,
+        path: str = "/v1/control",
+        token: str | None = TOKEN,
+        version: str | None = "1",
+        receive_buffer_bytes: int | None = None,
     ) -> connect:
         headers = {}
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         if version is not None:
             headers["X-Protocol-Version"] = version
-        return connect(self._ws + path, additional_headers=headers, max_size=None)
+        options: dict[str, Any] = {}
+        if receive_buffer_bytes is not None:
+            # Linux では、つないだ後に縮めると、読み直しても遅いままになる。つなぐ前に決める
+            raw = socket.socket()
+            raw.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer_bytes)
+            raw.connect(("127.0.0.1", self._port))
+            raw.setblocking(False)
+            options["sock"] = raw
+        return connect(self._ws + path, additional_headers=headers, max_size=None, **options)
 
 
 @pytest.fixture

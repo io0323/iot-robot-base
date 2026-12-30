@@ -6,6 +6,7 @@ import itertools
 import json
 import logging
 import socket
+import sys
 import time
 from collections.abc import AsyncIterator
 
@@ -78,13 +79,6 @@ def stall(connection: ClientConnection) -> None:
     connection.transport.pause_reading()
 
 
-def resume(connection: ClientConnection) -> None:
-    """通信が戻った端末。溜めが小さいままだと、Linux では1枚に何秒もかかり、遅いままになる。"""
-    raw = connection.transport.get_extra_info("socket")
-    raw.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
-    connection.transport.resume_reading()
-
-
 async def test_pictures_are_passed_only_while_someone_watches(robot: Robot, camera: Camera) -> None:
     await asyncio.sleep(0.3)
     assert camera.connections == 0
@@ -137,14 +131,17 @@ async def test_e10_a_slow_viewer_delays_nobody(robot: Robot, camera: Camera) -> 
 
 async def test_a_viewer_that_falls_behind_jumps_to_the_latest(robot: Robot, camera: Camera) -> None:
     # 本物の画像に近い大きさ。OS の中に残るのは、送受信の溜めの分だけ
-    async with robot.connect("/v1/video") as slow:
+    async with robot.connect("/v1/video", receive_buffer_bytes=65536) as slow:
         await frame(slow)
-        stall(slow)
+        if sys.platform == "darwin":
+            stall(slow)  # macOS は溜めを自動で広げるので、つないだ後にも縮める
+        else:
+            slow.transport.pause_reading()
         await asyncio.sleep(2)
         resumed = camera.seq
         # この1枚が robot-api に届いてから読み始める。届く途中だと、1つ前が最新になる
         await asyncio.sleep(0.1)
-        resume(slow)
+        slow.transport.resume_reading()
         numbers = [(await frame(slow)).seq for _ in range(12)]
         skipped = max(after - before for before, after in itertools.pairwise(numbers))
         assert skipped > 10

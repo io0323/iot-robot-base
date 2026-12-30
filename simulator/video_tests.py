@@ -321,6 +321,7 @@ async def ten_minutes(bench: ActionBench, result: Measured) -> None:
         result.note(
             f"{name} 最初 {first / 1024:.1f} MB、最後 {last / 1024:.1f} MB、"
             f"最大 {max(values) / 1024:.1f} MB"
+            f"（{MEMORY_EVERY_S} 秒ごとに {' '.join(f'{value / 1024:.1f}' for value in values)}）"
         )
         result.at_most(f"{name} の増え方", last - first, MEMORY_GROWTH_KB, "kB")
 
