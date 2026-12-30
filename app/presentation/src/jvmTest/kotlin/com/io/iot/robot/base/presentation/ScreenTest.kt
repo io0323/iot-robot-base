@@ -244,7 +244,8 @@ internal class ScreenTest : UiTest() {
 
     @Test
     fun largeTextHidesNeitherTheStopButtonNorTheReason() {
-        for ((width, height) in listOf(640 to 360, 800 to 360)) {
+        // 幅320は、iPad の画面を分割したときのいちばん狭い形
+        for ((width, height) in listOf(640 to 360, 800 to 360, 320 to 1000)) {
             for (reason in StopReason.entries) {
                 show(width, height, fontScale = 2f) {
                     val release = reason.text.action == StopAction.RELEASE
@@ -260,7 +261,12 @@ internal class ScreenTest : UiTest() {
                     val whole = title.fetchSemanticsNode().size
                     assertEquals(whole.height.toFloat(), visible.height, 1f, "$reason is cut off at $width x $height")
                     assertTrue(!visible.overlaps(stop), "$reason is under the stop button")
+                    for (stick in listOf("走行のスティック", "首のスティック")) {
+                        val node = onNodeWithContentDescription(stick).assertIsDisplayed()
+                        assertTrue(!bounds(node).overlaps(visible) && !bounds(node).overlaps(stop), "$stick at $width")
+                    }
                     if (reason == StopReason.CLIFF && width == 800) save("drive-large-text")
+                    if (reason == StopReason.CLIFF && width == 320) save("drive-narrow-large-text")
                     if (reason.text.action == StopAction.ACKNOWLEDGE) {
                         onNodeWithText("確認しました").performScrollTo().assertIsDisplayed()
                     }
