@@ -6,10 +6,15 @@ from pathlib import Path
 
 import pytest
 from robot_base_behavior.action.service import ActionService
+from robot_base_behavior.camera import MissingCamera
 from robot_base_behavior.control_server import ControlServer
 from robot_base_behavior.media import LogMedia
 from robot_base_behavior.mode import ModeManager
 from robot_base_behavior.motion_client import MotionClient
+from robot_base_behavior.patrol.job import Parts
+from robot_base_behavior.patrol.readings import Readings
+from robot_base_behavior.patrol.records import Recorder
+from robot_base_behavior.patrol.service import PatrolService
 from robot_base_behavior.settings import DriveLimits
 from robot_base_behavior.store import RobotStore
 from robot_base_common.framing import Message
@@ -26,7 +31,10 @@ TELEMETRY: Message = {
     "pan_deg": None,
     "tilt_deg": None,
     "battery_v": 7.8,
+    "temp_c": None,
+    "humid_pct": None,
 }
+LIMITS = DriveLimits(0.3, 0.15, 1.0)
 
 
 @pytest.fixture
@@ -241,8 +249,17 @@ async def test_control_requests_reach_motiond(directory: Path) -> None:
     modes = ModeManager(motion)
     motion_client = MotionClient(directory / "motion.sock")
     store = RobotStore(directory / "robot.db")
-    actions = ActionService(store, motion_client, LogMedia(), DriveLimits(0.3, 0.15, 1.0))
-    server = ControlServer(directory / "control.sock", modes, motion_client, store, actions)
+    actions = ActionService(store, motion_client, LogMedia(), LIMITS)
+    parts = Parts(
+        motion=motion_client,
+        camera=MissingCamera(),
+        readings=Readings(),
+        recorder=Recorder(store, directory / "photos", lambda: True),
+        limits=LIMITS,
+        warning=actions.warning,
+    )
+    patrol = PatrolService(store, parts, None)
+    server = ControlServer(directory / "control.sock", modes, motion_client, store, actions, patrol)
     client = IpcClient(directory / "control.sock", received.append)
     tasks = [
         asyncio.create_task(server.run(modes.finish_self_check)),

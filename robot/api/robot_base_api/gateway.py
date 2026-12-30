@@ -206,6 +206,25 @@ class Gateway:
         message = {"type": "store.actions.delete", "action_id": action_id}
         return await self._store(client_id, message)
 
+    async def get_route(self, client_id: str) -> Reply:
+        return await self._store(client_id, {"type": "store.route.get"})
+
+    async def put_route(self, client_id: str, route: Message) -> Reply:
+        return await self._store(client_id, {"type": "store.route.put", "route": route})
+
+    async def list_runs(self, client_id: str, before: str | None, limit: int) -> Reply:
+        message = {"type": "store.runs.list", "before": before, "limit": limit}
+        return await self._store(client_id, message)
+
+    async def get_run(self, client_id: str, run_id: str) -> Reply:
+        return await self._store(client_id, {"type": "store.runs.get", "run_id": run_id})
+
+    async def delete_runs(self, client_id: str) -> Reply:
+        return await self._store(client_id, {"type": "store.runs.delete"})
+
+    async def find_photo(self, client_id: str, photo_id: str) -> Reply:
+        return await self._store(client_id, {"type": "store.photos.get", "photo_id": photo_id})
+
     async def _store(self, client_id: str, message: Message) -> Reply:
         request_id = str(uuid.uuid4())
         ids = {

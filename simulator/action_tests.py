@@ -545,7 +545,7 @@ async def attempt(bench: Bench, case: Case) -> Measured:
     return result
 
 
-async def run(started: float, wanted: set[str]) -> bool:
+async def run(started: float, cases: list[tuple[str, str, Case]], wanted: set[str]) -> bool:
     ok = True
 
     def report(name: str, lines: list[str], failures: list[str]) -> None:
@@ -560,7 +560,7 @@ async def run(started: float, wanted: set[str]) -> bool:
         report("起動", [await wait_for_start(started, token, http)], [])
         bench = Bench(token, http)
         retries = 0
-        for identifier, title, case in CASES:
+        for identifier, title, case in cases:
             if wanted and identifier.upper() not in wanted:
                 continue
             for remaining in range(MAX_RETRIES, -1, -1):
@@ -583,16 +583,17 @@ async def run(started: float, wanted: set[str]) -> bool:
     return ok
 
 
-def main() -> int:
+def main(cases: list[tuple[str, str, Case]], log: str) -> int:
     ok = False
+    wanted = {argument.upper() for argument in sys.argv[1:]}
     try:
-        ok = asyncio.run(run(start_simulator(), {argument.upper() for argument in sys.argv[1:]}))
+        ok = asyncio.run(run(start_simulator(), cases, wanted))
         Path(__file__).with_name("build").mkdir(exist_ok=True)
-        save_logs("actions.log")
+        save_logs(log)
     finally:
         compose("down", "--volumes")
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(CASES, "actions.log"))

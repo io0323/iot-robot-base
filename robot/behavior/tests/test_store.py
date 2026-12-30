@@ -130,7 +130,7 @@ async def test_the_list_never_becomes_too_large(store: RobotStore) -> None:
 async def test_actions_used_as_a_warning_are_protected(store: RobotStore) -> None:
     await put(store, custom("wave"))
     await put(store, custom("other"))
-    store._db.execute(
+    store.db.execute(
         "INSERT INTO waypoints (id, name, marker_id, position, warn_action_id)"
         " VALUES ('w', '玄関', 1, 1, 'wave')"
     )
@@ -188,13 +188,13 @@ async def test_custom_actions_survive_the_upgrade(tmp_path: Path) -> None:
 
 async def test_events_and_failures(store: RobotStore) -> None:
     await store.add_event(5, "action.finished", "completed", "nod")
-    rows = store._db.execute("SELECT at, kind, code, detail FROM events").fetchall()
+    rows = store.db.execute("SELECT at, kind, code, detail FROM events").fetchall()
     assert rows == [(5, "action.finished", "completed", "nod")]
-    store._db.execute("DROP TABLE actions")
+    store.db.execute("DROP TABLE actions")
     for work in (store.actions(), store.action("nod"), store.put_action(custom("a"), None)):
         with pytest.raises(StoreError):
             await work
-    assert not store._db.in_transaction
+    assert not store.db.in_transaction
 
 
 def test_other_schema_rules(store: RobotStore) -> None:
@@ -207,7 +207,7 @@ def test_other_schema_rules(store: RobotStore) -> None:
         "INSERT INTO actions VALUES ('a', 'a', '{}', 0, 0, 0)",
     ):
         with pytest.raises(sqlite3.IntegrityError):
-            store._db.execute(sql)
+            store.db.execute(sql)
 
 
 def test_broken_database_stops_startup(tmp_path: Path) -> None:
@@ -258,7 +258,7 @@ async def test_killed_while_saving(tmp_path: Path) -> None:
         process.wait()
         process.stdout.close()
         store = RobotStore(path)
-        assert store._db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert store.db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         saved = await store.action("wave")
         store.close()
         assert saved is not None

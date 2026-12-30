@@ -12,6 +12,8 @@ from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcClient
 from robot_base_common.messages import ModeName, Source, Telemetry, describe
 
+from .vision import HeadHistory
+
 logger = logging.getLogger(__name__)
 
 BEATS_PER_REPORT = 100
@@ -22,6 +24,7 @@ class MotionClient:
         self._telemetry: Telemetry | None = None
         self._received_at = 0.0
         self._on_change: Callable[[], None] = lambda: None
+        self.heads = HeadHistory()
         self._ipc = IpcClient(path, self._receive, on_disconnect=self._disconnected)
 
     @property
@@ -95,4 +98,5 @@ class MotionClient:
             logger.warning("motion.invalid", extra={"detail": describe(error)})
             return
         self._received_at = time.monotonic()
+        self.heads.add(time.monotonic_ns(), self._telemetry.pan_deg, self._telemetry.tilt_deg)
         self._on_change()

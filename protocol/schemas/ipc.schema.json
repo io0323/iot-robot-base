@@ -95,6 +95,24 @@
         },
         {
           "$ref": "#/$defs/control.controller.lost"
+        },
+        {
+          "$ref": "#/$defs/control.store.route.get"
+        },
+        {
+          "$ref": "#/$defs/control.store.route.put"
+        },
+        {
+          "$ref": "#/$defs/control.store.runs.list"
+        },
+        {
+          "$ref": "#/$defs/control.store.runs.get"
+        },
+        {
+          "$ref": "#/$defs/control.store.runs.delete"
+        },
+        {
+          "$ref": "#/$defs/control.store.photos.get"
         }
       ]
     },
@@ -715,6 +733,194 @@
         "client_id",
         "recv_mono_ns",
         "action_id"
+      ]
+    },
+    "control.store.route.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.route.get"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.store.route.put": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.route.put"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "route": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "route"
+      ]
+    },
+    "control.store.runs.list": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.runs.list"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "x-maximum": "patrol.runs_page_max"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "before",
+        "limit"
+      ]
+    },
+    "control.store.runs.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.runs.get"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "run_id"
+      ]
+    },
+    "control.store.runs.delete": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.runs.delete"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.store.photos.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.photos.get"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "photo_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "photo_id"
       ]
     },
     "control.controller.lost": {

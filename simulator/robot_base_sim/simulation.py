@@ -33,6 +33,7 @@ BATTERY_PERIOD_S = 0.1
 ENV_PERIOD_S = 1.0
 # 開発機のスリープなどで大きく遅れたとき、まとめて計算して応答を止めない
 MAX_CATCH_UP_S = 0.5
+LATE_S = 0.05
 TRACE_S = 60
 STILL_MPS = 0.001
 TRACE_COLUMNS = (
@@ -313,6 +314,10 @@ class Simulation:
         simulated = self._now
         while True:
             now = time.monotonic()
+            if now - simulated > LATE_S:
+                # motiond にはセンサーの故障に見える。本体の問題と見分けられるように残す
+                late_ms = round((now - simulated) * 1000)
+                logger.warning("world.late", extra={"at_mono_ns": _ns(now), "late_ms": late_ms})
             simulated = max(simulated, now - MAX_CATCH_UP_S)
             while simulated + STEP_S <= now:
                 simulated += STEP_S

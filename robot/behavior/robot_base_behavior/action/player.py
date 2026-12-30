@@ -1,14 +1,13 @@
 """1つのアクションの再生。続きからの再開はしない。"""
 
-import asyncio
-import contextlib
 import logging
 import time
-from typing import Protocol
 
 from robot_base_common.constants import Action, Drive, Head
-from robot_base_common.messages import Allow, FinishCode, Source, Telemetry
+from robot_base_common.messages import Allow, FinishCode, Telemetry
 
+from ..braking import DrivingMotion, brake, is_still
+from ..interruption import Interrupted, Interruption
 from ..media import Media
 from .definition import ActionDefinition
 from .interpolate import angle_at, latest_index
@@ -18,27 +17,6 @@ logger = logging.getLogger(__name__)
 SLEEP_ID = "sleep"
 PERIOD_NS = Action.TIME_STEP_MS * 1_000_000
 RETURN_S = 1.0
-# 旋回では speed_mps が 0 のままなので、向きの変化でも止まったことを確かめる
-STILL_YAW_DEG = 0.5
-
-
-class PlayerMotion(Protocol):
-    @property
-    def telemetry(self) -> Telemetry | None: ...
-
-    def send_velocity(
-        self,
-        linear_mps: float,
-        angular_rps: float,
-        expires_mono_ns: int,
-        source: Source = "MANUAL",
-    ) -> None: ...
-
-    def send_head(self, pan_deg: float, tilt_deg: float) -> None: ...
-
-
-class _Interrupted(Exception):
-    pass
 
 
 class Playback:
@@ -47,7 +25,7 @@ class Playback:
     def __init__(
         self,
         definition: ActionDefinition,
-        motion: PlayerMotion,
+        motion: DrivingMotion,
         media: Media,
         head_deg: tuple[float, float] | None,
     ) -> None:
@@ -59,8 +37,7 @@ class Playback:
         self._head = head_deg or (0.0, 0.0)
         self._twist = (0.0, 0.0)
         self._driving = False
-        self._code: FinishCode | None = None
-        self._interrupted = asyncio.Event()
+        self._stop = Interruption[FinishCode]()
         self._eyes_index: int | None = None
         self._sound_index: int | None = None
 
@@ -70,27 +47,25 @@ class Playback:
                 await self._move_head(self._head_at(0), Head.MAX_DPS)
             await self._perform()
             if self._driving:
-                await self._brake(interruptible=True)
+                await self._settle()
             if self._definition.id != SLEEP_ID:
                 if self._definition.moves_head:
                     await self._return_head()
                 self._media.show_eyes("normal")
-            self._raise_if_interrupted()
+            self._stop.check()
             return "completed"
-        except _Interrupted:
-            assert self._code is not None  # noqa: S101
+        except Interrupted:
+            assert self._stop.code is not None  # noqa: S101
             self._media.stop_sound()
             self._media.show_eyes("normal")
             # 首は、次の目標を送らないことで止まる。安全停止では motiond が今の角度に固定する
             if self._driving:
-                await self._brake(interruptible=False)
-            return self._code
+                await brake(self._motion, "ACTION")
+            return self._stop.code
 
     def interrupt(self, code: FinishCode) -> None:
         """すぐに終わりの処理へ移る。最初の理由だけを残す。"""
-        if self._code is None:
-            self._code = code
-            self._interrupted.set()
+        self._stop.request(code)
 
     def observe(self) -> None:
         """計測値が変わるたびに、続けてよいかを調べる。分からなければ続けない。"""
@@ -120,13 +95,13 @@ class Playback:
             self._step(elapsed_ns / 1e6)
             # 遅れたときは、過ぎた周を飛ばす
             next_ns = (elapsed_ns // PERIOD_NS + 1) * PERIOD_NS
-            await self._wait_until(started_ns + min(next_ns, duration_ns))
+            await self._stop.wait_until(started_ns + min(next_ns, duration_ns))
             elapsed_ns = time.monotonic_ns() - started_ns
         self._step(self._definition.duration_ms)
 
     def _step(self, t_ms: float) -> None:
         # 始まる前に止められていたら、最初の指令も送らない
-        self._raise_if_interrupted()
+        self._stop.check()
         tracks = self._definition.tracks
         if tracks.drive is not None:
             index = latest_index(tracks.drive, t_ms)
@@ -149,7 +124,7 @@ class Playback:
         self._twist = (linear_mps, angular_rps)
         # 許可のない向きの指令は、一度も送らない
         self.observe()
-        self._raise_if_interrupted()
+        self._stop.check()
         self._driving = True
         self._send_velocity(linear_mps, angular_rps)
 
@@ -176,7 +151,7 @@ class Playback:
         elapsed_ns = 0
         while elapsed_ns < duration_ns:
             next_ns = (elapsed_ns // PERIOD_NS + 1) * PERIOD_NS
-            await self._wait_until(started_ns + next_ns)
+            await self._stop.wait_until(started_ns + next_ns)
             elapsed_ns = time.monotonic_ns() - started_ns
             share = min(1.0, elapsed_ns / duration_ns)
             self._send_head(
@@ -186,36 +161,19 @@ class Playback:
                 )
             )
 
-    async def _brake(self, interruptible: bool) -> None:
-        """速度0を送り、止まるのを最長1秒待つ。"""
+    async def _settle(self) -> None:
+        """最後まで再生した後の停止。待つ間も中断できる。"""
         self._twist = (0.0, 0.0)
         previous: Telemetry | None = None
         deadline_ns = time.monotonic_ns() + Drive.STOP_WAIT_MS * 1_000_000
         while (now_ns := time.monotonic_ns()) < deadline_ns:
             self._send_velocity(0.0, 0.0)
-            if interruptible:
-                await self._wait_until(now_ns + PERIOD_NS)
-            else:
-                await asyncio.sleep(PERIOD_NS / 1e9)
+            await self._stop.wait_until(now_ns + PERIOD_NS)
             telemetry = self._motion.telemetry
             if telemetry is not None and telemetry is not previous:
-                if previous is not None and _is_still(previous, telemetry):
+                if previous is not None and is_still(previous, telemetry):
                     return
                 previous = telemetry
-
-    async def _wait_until(self, at_ns: int) -> None:
-        while True:
-            self._raise_if_interrupted()
-            remaining_ns = at_ns - time.monotonic_ns()
-            if remaining_ns <= 0:
-                return
-            with contextlib.suppress(TimeoutError):
-                async with asyncio.timeout(remaining_ns / 1e9):
-                    await self._interrupted.wait()
-
-    def _raise_if_interrupted(self) -> None:
-        if self._code is not None:
-            raise _Interrupted
 
 
 def _is_blocked(allow: Allow, linear_mps: float, angular_rps: float) -> bool:
@@ -226,10 +184,3 @@ def _is_blocked(allow: Allow, linear_mps: float, angular_rps: float) -> bool:
         # motiond が遅くして走らせると、定義と違う動きになる
         or abs(linear_mps) > allow.limit_mps
     )
-
-
-def _is_still(previous: Telemetry, latest: Telemetry) -> bool:
-    if latest.speed_mps is None or latest.yaw_deg is None or previous.yaw_deg is None:
-        return False
-    turned_deg = abs((latest.yaw_deg - previous.yaw_deg + 180) % 360 - 180)
-    return abs(latest.speed_mps) < Drive.STOP_SPEED_MPS and turned_deg < STILL_YAW_DEG

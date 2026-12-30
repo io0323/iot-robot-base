@@ -50,12 +50,13 @@ def create_app(
     simulation: Simulation,
     proxy: Proxy,
     control_process: Callable[[str], Awaitable[Message | None]],
+    is_camera_ready: Callable[[], bool] = lambda: True,
 ) -> FastAPI:
     app = FastAPI(title="robot-base simulator")
 
     @app.get("/state")
     async def get_state() -> dict[str, Any]:
-        return simulation.state()
+        return {**simulation.state(), "camera_ready": is_camera_ready()}
 
     @app.get("/trace")
     async def get_trace(since_ns: int = 0) -> dict[str, Any]:

@@ -1,0 +1,127 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "store.route.put",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "store.route.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route": {
+          "revision": 3,
+          "home": {
+            "name": "出発点",
+            "marker_id": 0
+          },
+          "waypoints": [
+            {
+              "id": "01JG7Q7B2C",
+              "name": "玄関",
+              "marker_id": 1,
+              "temp_min": 5,
+              "temp_max": 32,
+              "humid_min": null,
+              "humid_max": 75,
+              "warn_action_id": "warn"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "store.route.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route": {
+          "revision": 3,
+          "home": {
+            "name": "出発点",
+            "marker_id": 0
+          },
+          "waypoints": [
+            {
+              "id": "01JG7Q7B2C",
+              "name": "玄関",
+              "marker_id": 1,
+              "temp_min": 5,
+              "temp_max": 32,
+              "humid_min": null,
+              "humid_max": 75,
+              "warn_action_id": "warn"
+            }
+          ]
+        },
+        "future_field": 1
+      }
+    },
+    {
+      "name": "中身は後で検証する",
+      "message": {
+        "type": "store.route.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route": {
+          "revision": "x"
+        }
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "routeがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.route.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route": {
+          "revision": 3,
+          "home": {
+            "name": "出発点",
+            "marker_id": 0
+          },
+          "waypoints": [
+            {
+              "id": "01JG7Q7B2C",
+              "name": "玄関",
+              "marker_id": 1,
+              "temp_min": 5,
+              "temp_max": 32,
+              "humid_min": null,
+              "humid_max": 75,
+              "warn_action_id": "warn"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ルートが配列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.route.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route": []
+      }
+    }
+  ]
+}

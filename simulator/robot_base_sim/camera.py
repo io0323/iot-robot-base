@@ -7,6 +7,7 @@
 import asyncio
 import logging
 import math
+import os
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -211,6 +212,13 @@ def _is_visible(view: View, point: Floats) -> bool:
     return all(wall.hit(view.x_m, view.y_m, cos, sin) > distance - 0.01 for wall in view.walls)
 
 
+def _prepare() -> None:
+    # 描くのに全部のコアを使うと、開発機や CI で、部屋の計算と motiond が遅れる
+    cv2.setNumThreads(1)
+    os.nice(10)
+    _noise()
+
+
 def _render_bytes(view: View, color: bool) -> bytes:
     image = render(view)
     return (image if color else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)).tobytes()
@@ -226,16 +234,21 @@ class CameraServer:
     def __init__(self, socket: Path, view: Callable[[], View]) -> None:
         self._socket = socket
         self._view = view
+        self.ready = False
 
     async def run(self) -> None:
         with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
-            await asyncio.get_running_loop().run_in_executor(pool, _noise)
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(pool, _prepare)
+            # 最初の1枚は遅く、本体の待ち時間を超えることがある
+            await loop.run_in_executor(pool, _render_bytes, self._view(), True)
 
             async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
                 await self._serve(pool, reader, writer)
 
             self._socket.unlink(missing_ok=True)
             async with await asyncio.start_unix_server(serve, self._socket) as server:
+                self.ready = True
                 await server.serve_forever()
 
     async def _serve(

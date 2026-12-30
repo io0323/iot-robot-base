@@ -46,6 +46,7 @@ type ErrorCode = Literal[
 type Source = Literal["MANUAL", "PATROL", "ACTION"]
 type EventKind = Literal["patrol.visit", "patrol.finished", "action.finished"]
 type FinishCode = Literal["completed", "cancelled", "disconnected", "safety_stop", "blocked"]
+type RunResult = Literal["completed", "return_failed", "cancelled", "safety_stop"]
 
 
 @dataclass(frozen=True)
@@ -195,7 +196,7 @@ class SafetyResult(Model):
 
 
 class Telemetry(Model):
-    """behavior が使う項目だけ。距離などは使うフェーズで足す。"""
+    """behavior が使う項目だけ。"""
 
     type: Literal["telemetry"]
     safety: SafetyName
@@ -206,6 +207,8 @@ class Telemetry(Model):
     pan_deg: float | None
     tilt_deg: float | None
     battery_v: float | None
+    temp_c: float | None
+    humid_pct: float | None
 
 
 class PatrolProgress(Model):
@@ -290,7 +293,48 @@ class StoreActionsDelete(ControlRequest):
     action_id: Annotated[str, Field(min_length=1)]
 
 
-type StoreRequest = StoreActionsList | StoreActionsPut | StoreActionsDelete
+class StoreRouteGet(ControlRequest):
+    type: Literal["store.route.get"]
+    request_id: RequestId
+
+
+class StoreRoutePut(ControlRequest):
+    type: Literal["store.route.put"]
+    request_id: RequestId
+    # 中身は、場所と理由を返せるように patrol の側で検証する
+    route: dict[str, Any]
+
+
+class StoreRunsList(ControlRequest):
+    type: Literal["store.runs.list"]
+    request_id: RequestId
+    # この巡回より古いものを返す。None なら最新から
+    before: Annotated[str, Field(min_length=1)] | None
+    limit: Annotated[int, Field(ge=1, le=Patrol.RUNS_PAGE_MAX)]
+
+
+class StoreRunsGet(ControlRequest):
+    type: Literal["store.runs.get"]
+    request_id: RequestId
+    run_id: Annotated[str, Field(min_length=1)]
+
+
+class StoreRunsDelete(ControlRequest):
+    type: Literal["store.runs.delete"]
+    request_id: RequestId
+
+
+class StorePhotosGet(ControlRequest):
+    type: Literal["store.photos.get"]
+    request_id: RequestId
+    photo_id: Annotated[str, Field(min_length=1)]
+
+
+type ActionRequest = StoreActionsList | StoreActionsPut | StoreActionsDelete
+type PatrolRequest = (
+    StoreRouteGet | StoreRoutePut | StoreRunsList | StoreRunsGet | StoreRunsDelete | StorePhotosGet
+)
+type StoreRequest = ActionRequest | PatrolRequest
 type ControlMessage = Annotated[
     ControlDrive
     | ControlHead
@@ -299,7 +343,13 @@ type ControlMessage = Annotated[
     | ControllerLost
     | StoreActionsList
     | StoreActionsPut
-    | StoreActionsDelete,
+    | StoreActionsDelete
+    | StoreRouteGet
+    | StoreRoutePut
+    | StoreRunsList
+    | StoreRunsGet
+    | StoreRunsDelete
+    | StorePhotosGet,
     Field(discriminator="type"),
 ]
 _CONTROL: TypeAdapter[ControlMessage] = TypeAdapter(ControlMessage)

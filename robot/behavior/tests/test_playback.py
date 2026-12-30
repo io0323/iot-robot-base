@@ -15,95 +15,17 @@ from typing import Any
 
 import pytest
 from action_samples import largest
+from behavior_harness import Body, Recorder, Service
 from robot_base_behavior.action.definition import ActionDefinition, EyePattern, SoundClip
 from robot_base_behavior.action.interpolate import angle_at
 from robot_base_behavior.action.player import Playback
-from robot_base_behavior.action.service import ActionService
-from robot_base_behavior.control_server import ControlServer
 from robot_base_behavior.media import LogMedia, ThreadedMedia
-from robot_base_behavior.mode import ModeManager
 from robot_base_behavior.settings import DriveLimits
-from robot_base_behavior.store import RobotStore
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcClient, IpcPeer, IpcServer
-from robot_base_common.messages import FinishCode, ModeName, Reply, Source, Telemetry
+from robot_base_common.messages import FinishCode, Reply
 
 CONFIG = Path(__file__).parents[2] / "deploy/robot.toml"
-LIMITS = DriveLimits(0.3, 0.15, 1.0)
-FREE = {"forward": True, "backward": True, "rotate": True, "limit_mps": 0.3}
-
-
-class Body:
-    """motiond の代わり。最後の指令のとおりに、すぐ動く。"""
-
-    def __init__(self, pan_deg: float | None = 0.0, tilt_deg: float | None = 0.0) -> None:
-        self.head: tuple[float | None, float | None] = (pan_deg, tilt_deg)
-        self.safety = "OK"
-        self.allow: dict[str, Any] = dict(FREE)
-        self.lost = False
-        # None でなければ、指令に関係なくこの速さで動き続ける
-        self.coasting_mps: float | None = None
-        self.yaw_deg = 0.0
-        self.beats: list[str] = []
-        self.heads: list[tuple[float, float, float]] = []
-        self.velocities: list[tuple[float, float, float]] = []
-        self.sources: set[str] = set()
-
-    @property
-    def telemetry(self) -> Telemetry | None:
-        if self.lost:
-            return None
-        speed, turn = self.velocities[-1][1:] if self.velocities else (0.0, 0.0)
-        self.yaw_deg += turn
-        return Telemetry.model_validate(
-            {
-                "type": "telemetry",
-                "safety": self.safety,
-                "reasons": [],
-                "allow": self.allow,
-                "speed_mps": speed if self.coasting_mps is None else self.coasting_mps,
-                "yaw_deg": self.yaw_deg,
-                "pan_deg": self.head[0],
-                "tilt_deg": self.head[1],
-                "battery_v": 7.8,
-            }
-        )
-
-    def send_beat(self, mode: ModeName) -> None:
-        self.beats.append(mode)
-
-    def send_velocity(
-        self,
-        linear_mps: float,
-        angular_rps: float,
-        expires_mono_ns: int,
-        source: Source = "MANUAL",
-    ) -> None:
-        assert 0 < expires_mono_ns - time.monotonic_ns() <= 300_000_000
-        self.sources.add(source)
-        self.velocities.append((time.monotonic(), linear_mps, angular_rps))
-
-    def send_head(self, pan_deg: float, tilt_deg: float) -> None:
-        self.head = (pan_deg, tilt_deg)
-        self.heads.append((time.monotonic(), pan_deg, tilt_deg))
-
-
-class Recorder:
-    def __init__(self) -> None:
-        self.calls: list[tuple[float, str]] = []
-
-    @property
-    def names(self) -> list[str]:
-        return [name for _, name in self.calls]
-
-    def show_eyes(self, pattern: EyePattern) -> None:
-        self.calls.append((time.monotonic(), pattern))
-
-    def play_sound(self, clip: SoundClip) -> None:
-        self.calls.append((time.monotonic(), clip))
-
-    def stop_sound(self) -> None:
-        self.calls.append((time.monotonic(), "silence"))
 
 
 def definition(duration_ms: int, action_id: str = "wave", **tracks: Any) -> ActionDefinition:
@@ -359,89 +281,6 @@ async def test_broken_media_does_not_stop_the_playback(caplog: pytest.LogCapture
 # --- モードと受付 ---
 
 
-class Service:
-    """control.sock につないだ robot-api の代わり。"""
-
-    def __init__(self, directory: Path, body: Body) -> None:
-        self.body = body
-        self.media = Recorder()
-        self.store = RobotStore(directory / "robot.db")
-        self.modes = ModeManager(body)
-        self.actions = ActionService(self.store, body, self.media, LIMITS)
-        self.server = ControlServer(
-            directory / "control.sock",
-            self.modes,
-            body,  # type: ignore[arg-type]
-            self.store,
-            self.actions,
-        )
-        self.received: list[Message] = []
-        self.client = IpcClient(directory / "control.sock", self.received.append)
-        self.tasks: list[asyncio.Task[None]] = []
-        self._count = 0
-
-    async def start(self) -> None:
-        self.tasks = [
-            asyncio.create_task(self.server.run(self.modes.finish_self_check)),
-            asyncio.create_task(self.client.run()),
-            asyncio.create_task(self._watch()),
-        ]
-        while not self.client.connected:
-            await asyncio.sleep(0.01)
-
-    async def _watch(self) -> None:
-        while True:
-            self.modes.check_safety()
-            await asyncio.sleep(0.05)
-
-    async def stop(self) -> None:
-        for task in self.tasks:
-            task.cancel()
-        await asyncio.gather(*self.tasks, return_exceptions=True)
-        self.store.close()
-
-    def send(self, kind: str, **fields: Any) -> None:
-        common = {"client_id": "dev", "recv_mono_ns": time.monotonic_ns()}
-        self.client.send({"type": kind, **common, **fields})
-
-    async def ask(self, kind: str, **fields: Any) -> Message:
-        self._count += 1
-        request_id = str(self._count)
-        self.send(kind, request_id=request_id, **fields)
-        async with asyncio.timeout(3):
-            while True:
-                for message in self.received:
-                    if message["type"] == "result" and message["request_id"] == request_id:
-                        return message
-                await asyncio.sleep(0.005)
-
-    async def play(self, action_id: str) -> str | None:
-        reply = await self.ask("mode.start", mode="ACTION", action_id=action_id)
-        code: str | None = reply["code"]
-        return code
-
-    async def finished(self, count: int = 1) -> list[Message]:
-        async with asyncio.timeout(6):
-            while len(self.events) < count:
-                await asyncio.sleep(0.01)
-        return self.events
-
-    async def saved_events(self) -> list[tuple[str, str, str]]:
-        """終わりの記録は IDLE に戻った後に別のスレッドで書くので、書かれるまで待つ。"""
-        query = "SELECT kind, code, detail FROM events"
-        async with asyncio.timeout(2):
-            while not (rows := self.store._db.execute(query).fetchall()):
-                await asyncio.sleep(0.01)
-        return rows
-
-    @property
-    def events(self) -> list[Message]:
-        return [message for message in self.received if message["type"] == "event"]
-
-    def mode(self) -> str:
-        return self.modes.mode
-
-
 @pytest.fixture
 async def service() -> AsyncIterator[Service]:
     # ソケットのパスには長さの上限があるので、短い場所に置く
@@ -490,7 +329,7 @@ async def test_reasons_not_to_start(service: Service) -> None:
     assert reply["code"] == "BACKEND_UNAVAILABLE"
 
     # 保存した後に決まりが変わった定義と、設定の上限より速い定義
-    db = service.store._db
+    db = service.store.db
     db.execute("UPDATE actions SET definition = replace(definition, '25', '90')")
     reply = await service.ask("mode.start", mode="ACTION", action_id="shake")
     assert (reply["code"], reply["path"]) == ("ACTION_INVALID", "tracks.head.pan[1].deg")
@@ -515,7 +354,7 @@ async def test_safety_lost_while_reading_does_not_start(service: Service) -> Non
         work.close()
         pytest.fail("started")
 
-    reply = await service.modes.start_action(prepare, spawn, lambda _code: None)
+    reply = await service.modes.start_job("ACTION", prepare, spawn, lambda _code: None)
     assert (reply.code, service.mode()) == ("SAFETY_NOT_OK", "IDLE")
 
 
@@ -627,11 +466,21 @@ async def test_the_process_keeps_the_beat_while_saving_and_listing() -> None:
             if message["type"] == "beat":
                 beats.append(time.monotonic())
 
+        # 測る側が止まった時間。落ちたときに、behavior の遅れと見分ける
+        stalls: list[float] = []
+
+        async def watch_this_process() -> None:
+            while True:
+                since = time.monotonic()
+                await asyncio.sleep(0.01)
+                stalls.append(time.monotonic() - since)
+
         received: list[Message] = []
         client = IpcClient(directory / "control.sock", received.append)
         tasks = [
             asyncio.create_task(IpcServer(directory / "motion.sock", on_motion).run()),
             asyncio.create_task(client.run()),
+            asyncio.create_task(watch_this_process()),
         ]
         env = os.environ | {
             "PYTHONPATH": os.pathsep.join(sys.path),
@@ -669,7 +518,7 @@ async def test_the_process_keeps_the_beat_while_saving_and_listing() -> None:
                 assert len((await ask("store.actions.list"))["body"]["actions"]) == 25
             await asyncio.sleep(0.2)
             gaps = [b - a for a, b in zip(beats[begin:], beats[begin + 1 :], strict=False)]
-            assert max(gaps) <= 0.2
+            assert max(gaps) <= 0.2, f"測る側の遅れは最大 {max(stalls):.3f} 秒"
         finally:
             process.send_signal(signal.SIGTERM)
             output, _ = await process.communicate()

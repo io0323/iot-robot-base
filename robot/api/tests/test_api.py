@@ -20,7 +20,7 @@ async def close_code(robot: Robot, **options: str | None) -> int | None:
         return connection.close_code
 
 
-async def test_info_and_later_apis(robot: Robot) -> None:
+async def test_info_and_unknown_paths(robot: Robot) -> None:
     async with httpx.AsyncClient(base_url=robot.http) as client:
         assert (await client.get("/v1/info")).json() == {
             "robot_id": "robot-base-01",
@@ -29,11 +29,6 @@ async def test_info_and_later_apis(robot: Robot) -> None:
             "protocol": 1,
             "pairing_open": True,
         }
-        assert (await client.get("/v1/runs")).status_code == 401
-        headers = {"Authorization": "Bearer test-value"}
-        for method, path in (("GET", "/v1/runs"), ("PUT", "/v1/route"), ("DELETE", "/v1/runs")):
-            response = await client.request(method, path, headers=headers)
-            assert (response.status_code, response.json()["code"]) == (409, "INVALID_STATE")
         assert (await client.get("/docs")).json()["code"] == "NOT_FOUND"
 
 
@@ -122,8 +117,9 @@ async def test_same_request_id_runs_once_but_estop_always_runs(robot: Robot) -> 
         for _ in range(2):
             await send(first, {"type": "safety.estop", "request_id": "e"})
             assert (await receive(first, "ack"))["ok"] is True
-    assert len(robot.backend.to_behavior) == 1
-    assert len(robot.backend.to_motiond) == 2
+        # 閉じた後は、切断の知らせも behavior に届く
+        assert len(robot.backend.to_behavior) == 1
+        assert len(robot.backend.to_motiond) == 2
 
 
 async def test_only_the_controller_can_operate_but_anyone_can_stop(robot: Robot) -> None:

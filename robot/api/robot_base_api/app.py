@@ -10,9 +10,10 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response, WebSocket
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
-from robot_base_common.constants import Protocol
+from robot_base_common import photos
+from robot_base_common.constants import Patrol, Protocol
 from robot_base_common.framing import Message, parse_object
 from robot_base_common.messages import ErrorCode, PairRequest, Reply, describe
 from starlette.websockets import WebSocketDisconnect
@@ -26,14 +27,6 @@ from .session import Closed, ControlSession, run_video
 from .settings import DISPLAY_NAME, VERSION, Settings
 
 logger = logging.getLogger(__name__)
-
-# 後のフェーズで作る API。成功したように見せず、今はできないと返す
-_LATER: list[tuple[str, list[str]]] = [
-    ("/v1/route", ["GET", "PUT"]),
-    ("/v1/runs", ["GET", "DELETE"]),
-    ("/v1/runs/{id}", ["GET"]),
-    ("/v1/photos/{id}", ["GET"]),
-]
 
 # 31章「エラーコード」の表
 _HTTP_STATUS: dict[ErrorCode, int] = {
@@ -218,13 +211,67 @@ def create_app(
             return _refused(reply.code, reply)
         return Response(status_code=204)
 
-    async def later(request: Request) -> JSONResponse:
-        if auth.client_id(request.headers.get("authorization")) is None:
+    async def relay(request: Request, ask: Callable[[str], Awaitable[Reply]]) -> JSONResponse:
+        """トークンを確かめてから behavior に頼み、結果をそのまま返す。"""
+        client_id = authorize(request)
+        if client_id is None:
             return _error(401, "UNAUTHORIZED", "a valid token is required")
-        return _error(409, "INVALID_STATE", "not implemented yet")
+        reply = await ask(client_id)
+        if reply.code is not None:
+            return _refused(reply.code, reply)
+        return JSONResponse(reply.body)
 
-    for path, methods in _LATER:
-        app.add_api_route(path, later, methods=methods)
+    @app.get("/v1/route")
+    async def get_route(request: Request) -> JSONResponse:
+        return await relay(request, gateway.get_route)
+
+    @app.put("/v1/route")
+    async def put_route(request: Request) -> JSONResponse:
+        async def ask(client_id: str) -> Reply:
+            try:
+                route = await _read_object(request)
+            except ValueError as error:
+                return Reply("INVALID_REQUEST", str(error))
+            return await gateway.put_route(client_id, route)
+
+        return await relay(request, ask)
+
+    @app.get("/v1/runs")
+    async def list_runs(request: Request) -> JSONResponse:
+        async def ask(client_id: str) -> Reply:
+            limit = request.query_params.get("limit", str(Patrol.RUNS_PAGE_MAX))
+            if limit not in map(str, range(1, Patrol.RUNS_PAGE_MAX + 1)):
+                detail = f"limit must be 1 to {Patrol.RUNS_PAGE_MAX}"
+                return Reply("INVALID_REQUEST", detail, "limit")
+            return await gateway.list_runs(
+                client_id, request.query_params.get("before") or None, int(limit)
+            )
+
+        return await relay(request, ask)
+
+    @app.get("/v1/runs/{run_id}")
+    async def get_run(run_id: str, request: Request) -> JSONResponse:
+        return await relay(request, lambda client_id: gateway.get_run(client_id, run_id))
+
+    @app.delete("/v1/runs")
+    async def delete_runs(request: Request) -> JSONResponse:
+        return await relay(request, gateway.delete_runs)
+
+    @app.get("/v1/photos/{photo_id}")
+    async def get_photo(photo_id: str, request: Request) -> Response:
+        client_id = authorize(request)
+        if client_id is None:
+            return _error(401, "UNAUTHORIZED", "a valid token is required")
+        reply = await gateway.find_photo(client_id, photo_id)
+        if reply.code is not None:
+            return _refused(reply.code, reply)
+        # photo_id から場所を組み立てない。DB にある名前だけを使う
+        name = (reply.body or {}).get("file_name")
+        path = photos.locate(settings.data_dir, name) if isinstance(name, str) else None
+        if path is None or not path.is_file():
+            return _error(404, "NOT_FOUND", "no such photo")
+        # 端末の中の、ほかのアプリからも見える写しを作らせない
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     async def serve(
         websocket: WebSocket, kind: str, session: Callable[[str], Awaitable[None]]

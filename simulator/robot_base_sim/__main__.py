@@ -21,12 +21,18 @@ async def run() -> None:
     directory = Path(os.environ.get("ROBOT_BASE_SIM_DIR", "/run/robot-base-sim"))
     simulation = Simulation(time.monotonic())
     proxy = Proxy(os.environ.get("ROBOT_BASE_ROBOT_HOST", "robot"), Protocol.PORT)
-    app = create_app(simulation, proxy, partial(ask_supervisor, directory / "supervisor.sock"))
+    camera = CameraServer(directory / "camera.sock", simulation.view)
+    app = create_app(
+        simulation,
+        proxy,
+        partial(ask_supervisor, directory / "supervisor.sock"),
+        lambda: camera.ready,
+    )
     config = uvicorn.Config(app, host=ANY_HOST, port=WEB_PORT, log_config=None, access_log=False)
     async with asyncio.TaskGroup() as group:
         background = [
             group.create_task(simulation.run(directory / "world.sock")),
-            group.create_task(CameraServer(directory / "camera.sock", simulation.view).run()),
+            group.create_task(camera.run()),
             group.create_task(proxy.run(ANY_HOST, Protocol.PORT)),
         ]
         # uvicorn は停止の信号を受けると戻る。残りも一緒に終える

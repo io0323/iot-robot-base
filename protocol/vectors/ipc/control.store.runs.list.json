@@ -1,0 +1,89 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "store.runs.list",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "store.runs.list",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "before": null,
+        "limit": 20
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "store.runs.list",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "before": null,
+        "limit": 20,
+        "future_field": 1
+      }
+    },
+    {
+      "name": "続き",
+      "message": {
+        "type": "store.runs.list",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "before": "01JG7Q7B2C0000000000000002",
+        "limit": 20
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "beforeがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.runs.list",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "limit": 20
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "before": null,
+        "limit": 20
+      }
+    },
+    {
+      "name": "上限を超える件数",
+      "rejected_by": "limit",
+      "message": {
+        "type": "store.runs.list",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "before": null,
+        "limit": 51
+      }
+    },
+    {
+      "name": "0件",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.runs.list",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "before": null,
+        "limit": 0
+      }
+    }
+  ]
+}
