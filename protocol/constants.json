@@ -103,6 +103,7 @@
     "marker_side_m": 0.1,
     "search_timeout_ms": 30000,
     "blocked_timeout_ms": 10000,
+    "approach_timeout_ms": 90000,
     "marker_lost_ms": 1000,
     "return_timeout_ms": 480000,
     "arrive_distance_m": 0.53,

@@ -38,6 +38,9 @@ STILL_NS = 1_000_000_000
 STILL_LIMIT_NS = 3_000_000_000
 SEARCH_NS = Patrol.SEARCH_TIMEOUT_MS * 1_000_000
 BLOCKED_NS = Patrol.BLOCKED_TIMEOUT_MS * 1_000_000
+APPROACH_NS = Patrol.APPROACH_TIMEOUT_MS * 1_000_000
+# 指令の半分も回っていなければ、向きは変わっていないとみなす
+TURNING_SHARE = 0.5
 LOST_NS = Patrol.MARKER_LOST_MS * 1_000_000
 # 見えるはずの向きへ回りきれず、見失ったと数えられない場合の上限
 UNSEEN_NS = 5_000_000_000
@@ -351,7 +354,7 @@ class Patroller:
         self._standing = None
         self._recognizer.clear()
         assert self._seen is not None and self._seen.marker_id == marker_id  # noqa: S101
-        seen_ns = self._now_ns
+        started_ns = seen_ns = self._now_ns
         missing_ns = blocked_ns = 0
         linear_mps = 0.0
         while True:
@@ -376,10 +379,16 @@ class Patroller:
                 missing_ns += elapsed_ns
             if missing_ns >= LOST_NS or self._now_ns - seen_ns >= UNSEEN_NS:
                 return "lost"
-            stuck = linear_mps > 0 and abs(self._speed_mps or 0.0) < Drive.STOP_SPEED_MPS
-            blocked_ns = blocked_ns + elapsed_ns if stuck else 0
-            if blocked_ns >= BLOCKED_NS:
+            blocked_ns = blocked_ns + elapsed_ns if self._is_stuck(linear_mps, angular_rps) else 0
+            # 少しずつ動いて数え直しになる場合も、いつかは終える
+            if blocked_ns >= BLOCKED_NS or self._now_ns - started_ns >= APPROACH_NS:
                 return "blocked"
+
+    def _is_stuck(self, linear_mps: float, angular_rps: float) -> bool:
+        """前進か旋回の指令どおりに動いていない。段差の後は、旋回だけが許されないこともある。"""
+        no_advance = linear_mps > 0 and abs(self._speed_mps or 0.0) < Drive.STOP_SPEED_MPS
+        no_turn = abs(self._turning_rps) < abs(angular_rps) * TURNING_SHARE
+        return no_advance or no_turn
 
     # --- 1周期 ---
 

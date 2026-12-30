@@ -55,6 +55,9 @@ class VirtualBody:
     hidden: set[int] = field(default_factory=set)
     # 指令を送っても動かない
     stuck: bool = False
+    # motiond の許可。段差を確認した後は、どちらもなくなる
+    can_go: bool = True
+    can_turn: bool = True
     head_works: bool = True
     # 状態に入ったときに呼ぶ
     on_enter: Callable[[State, Progress], None] = lambda _state, _progress: None
@@ -106,8 +109,8 @@ class VirtualBody:
         if self._count % 2 == 0:
             self._sightings.append(Sighting(self.now_ns, self._look()))
         self._count += 1
-        forward_mps = 0.0 if self.stuck else self._limit(linear_mps)
-        turn_mps = 0.0 if self.stuck else angular_rps * TRACK_M / 2
+        forward_mps = self._limit(linear_mps) if self.can_go and not self.stuck else 0.0
+        turn_mps = angular_rps * TRACK_M / 2 if self.can_turn and not self.stuck else 0.0
         for _ in range(STEPS):
             self.world.step(
                 (forward_mps - turn_mps) / MOTOR_MAX_MPS,

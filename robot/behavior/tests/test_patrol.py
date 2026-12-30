@@ -252,6 +252,60 @@ async def test_a_blocked_way_is_given_up_after_ten_seconds() -> None:
     assert 10 <= (times["SKIP2"] - times["APPROACH2"]) / SECOND_NS <= 20
 
 
+def give_up_the_test_after(body: VirtualBody, limit_s: float) -> None:
+    """終わらない不具合のときに、試験を止まったままにしない。"""
+
+    def step() -> None:
+        assert body.elapsed_s < limit_s, body.names()
+
+    body.on_step = step
+
+
+def approach_times_s(body: VirtualBody) -> list[float]:
+    """近づき始めてから、次の状態へ移るまでの時間。終わった後に読む。"""
+    times: list[float] = []
+    since: list[int] = []
+
+    def enter(state: State, _progress: Progress) -> None:
+        if since:
+            times.append((body.now_ns - since.pop()) / SECOND_NS)
+        if state in (State.APPROACH, State.HOME_APPROACH):
+            since.append(body.now_ns)
+
+    body.on_enter = enter
+    return times
+
+
+@pytest.mark.parametrize("can_go", [True, False], ids=["旋回だけできない", "段差を確認した後"])
+async def test_a_turn_that_does_not_happen_is_a_blocked_way(can_go: bool) -> None:
+    """マーカーは24度の向きに見え続けるので、見失うこともない。"""
+    body = VirtualBody("patrol_cliff", can_go=can_go, can_turn=False)
+    give_up_the_test_after(body, 200)
+    times = approach_times_s(body)
+    assert not await patrol(body, 1)
+    assert reasons(body) == ["blocked"]
+    assert body.names()[-1] == "FAILED"
+    # 出発点へも同じ理由で近づけず、探し直しの回数を使い切って終わる
+    assert len(times) == 5
+    assert times == pytest.approx([10.0] * 5, abs=0.2)
+    assert (body.world.x_m, body.world.y_m, body.world.heading_rad) == (0.0, 0.0, 0.0)
+
+
+async def test_one_approach_has_a_time_limit() -> None:
+    """向きが変わり続けても、いつまでも正面にならなければ終わる。"""
+
+    class Following(VirtualBody):
+        def _look(self) -> dict[int, Bearing]:
+            return {1: Bearing(math.radians(24), 1.5)}
+
+    body = Following("patrol_cliff")
+    give_up_the_test_after(body, 200)
+    times = approach_times_s(body)
+    assert not await patrol(body, 1)
+    assert reasons(body) == ["blocked"]
+    assert times == pytest.approx([90.0], abs=0.2)
+
+
 async def test_continues_when_the_way_is_cleared_in_time() -> None:
     body = VirtualBody()
     # OQ-19 の差があっても、離れれば進めて、時間も数え直す

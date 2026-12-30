@@ -116,6 +116,7 @@ inline constexpr std::int64_t kMarkerIdMax = 49;
 inline constexpr double kMarkerSideM = 0.1;
 inline constexpr std::int64_t kSearchTimeoutMs = 30000;
 inline constexpr std::int64_t kBlockedTimeoutMs = 10000;
+inline constexpr std::int64_t kApproachTimeoutMs = 90000;
 inline constexpr std::int64_t kMarkerLostMs = 1000;
 inline constexpr std::int64_t kReturnTimeoutMs = 480000;
 inline constexpr double kArriveDistanceM = 0.53;

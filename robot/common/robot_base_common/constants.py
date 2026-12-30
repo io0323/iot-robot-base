@@ -116,6 +116,7 @@ class Patrol:
     MARKER_SIDE_M: Final[float] = 0.1
     SEARCH_TIMEOUT_MS: Final[int] = 30000
     BLOCKED_TIMEOUT_MS: Final[int] = 10000
+    APPROACH_TIMEOUT_MS: Final[int] = 90000
     MARKER_LOST_MS: Final[int] = 1000
     RETURN_TIMEOUT_MS: Final[int] = 480000
     ARRIVE_DISTANCE_M: Final[float] = 0.53
