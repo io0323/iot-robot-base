@@ -7,6 +7,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .scene import Segment, box
+
 STEP_S = 0.005
 MOTOR_MAX_MPS = 0.70
 TRACK_M = 0.150
@@ -22,31 +24,11 @@ type Drive = Literal["drive", "brake", "coast"]
 # 駆動は設計書の値。短絡ブレーキと惰性は実測していない仮の値で、実機の停止距離の根拠にはしない
 TIME_CONSTANT_S: dict[Drive, float] = {"drive": 0.15, "brake": 0.05, "coast": 0.4}
 
-CLIFFS = ("front_left", "front_right", "rear_left", "rear_right")
-RANGES = ("front_left", "front_right", "rear")
-WHEELS = ("left", "right")
-
-
-@dataclass(frozen=True)
-class Room:
-    """原点を中心とする四角い部屋。"""
-
-    width_m: float = 4.0
-    depth_m: float = 3.0
-
-    def distance_to_wall(self, x_m: float, y_m: float, angle_rad: float) -> float:
-        cos, sin = math.cos(angle_rad), math.sin(angle_rad)
-        distances = []
-        if abs(cos) > 1e-9:
-            distances.append((math.copysign(self.width_m / 2, cos) - x_m) / cos)
-        if abs(sin) > 1e-9:
-            distances.append((math.copysign(self.depth_m / 2, sin) - y_m) / sin)
-        return min(distances)
-
 
 @dataclass
 class World:
-    room: Room = field(default_factory=Room)
+    # 部屋の壁と、置かれた物
+    walls: tuple[Segment, ...] = box(0.0, 0.0, 4.0, 3.0)
     x_m: float = 0.0
     y_m: float = 0.0
     heading_rad: float = 0.0
@@ -73,12 +55,16 @@ class World:
         self.turned_rad += turn_rad
         self.heading_rad = math.remainder(self.heading_rad + turn_rad, math.tau)
 
-        limit_x = self.room.width_m / 2 - BODY_RADIUS_M
-        limit_y = self.room.depth_m / 2 - BODY_RADIUS_M
         x_m = self.x_m + self.speed_mps * math.cos(middle_rad) * STEP_S
         y_m = self.y_m + self.speed_mps * math.sin(middle_rad) * STEP_S
-        self.x_m = max(-limit_x, min(limit_x, x_m))
-        self.y_m = max(-limit_y, min(limit_y, y_m))
+        for wall in self.walls:
+            # 物に触れたら、触れる位置まで押し戻す。車輪は空転する
+            wall_x, wall_y = wall.nearest(x_m, y_m)
+            distance = math.hypot(x_m - wall_x, y_m - wall_y)
+            if 0 < distance < BODY_RADIUS_M:
+                x_m = wall_x + (x_m - wall_x) * BODY_RADIUS_M / distance
+                y_m = wall_y + (y_m - wall_y) * BODY_RADIUS_M / distance
+        self.x_m, self.y_m = x_m, y_m
 
     def _wheel(self, name: str, speed_mps: float, output: float, drive: Drive) -> float:
         if name in self.jammed:
@@ -98,9 +84,12 @@ class World:
         ):
             x_m = self.x_m + forward_m * cos - side_m * sin
             y_m = self.y_m + forward_m * sin + side_m * cos
-            distance = self.room.distance_to_wall(x_m, y_m, self.heading_rad + angle)
-            result[name] = max(0.0, distance)
+            result[name] = self.distance_to_wall(x_m, y_m, self.heading_rad + angle)
         return result
+
+    def distance_to_wall(self, x_m: float, y_m: float, angle_rad: float) -> float:
+        cos, sin = math.cos(angle_rad), math.sin(angle_rad)
+        return min(wall.hit(x_m, y_m, cos, sin) for wall in self.walls)
 
     def encoder_edges(self) -> tuple[int, int]:
         per_meter = EDGES_PER_REV / (math.pi * WHEEL_DIAMETER_M)

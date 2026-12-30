@@ -5,7 +5,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY requirements.lock ./
-RUN python3 -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.lock
+# OpenCV と NumPy は、本体の OS と同じ Debian のパッケージを使う
+RUN python3 -m venv --system-site-packages /opt/venv && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r requirements.lock
 COPY robot/motiond robot/motiond
 RUN cmake -S robot/motiond -B build -G Ninja -DROBOT_BASE_TESTS=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo \
     && cmake --build build --target robot-base-motiond \
@@ -13,7 +14,7 @@ RUN cmake -S robot/motiond -B build -G Ninja -DROBOT_BASE_TESTS=OFF -DCMAKE_BUIL
 
 FROM debian:13-slim AS base
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 \
+    && apt-get install -y --no-install-recommends python3 python3-opencv \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --user-group robot-base \
     # 秘密の値のファイルを本人だけが読めるように、開発機の利用者の番号で動かす。どの番号でも書けるようにする
@@ -32,6 +33,7 @@ COPY --from=build /out/robot-base-motiond /usr/local/bin/robot-base-motiond
 COPY robot/behavior/robot_base_behavior /opt/robot-base/robot_base_behavior
 COPY robot/api/robot_base_api /opt/robot-base/robot_base_api
 COPY robot/deploy/robot.toml /etc/robot-base/robot.toml
+COPY simulator/robot_base_sim/camera.json /etc/robot-base/camera.json
 CMD ["python", "-m", "robot_base_sim.supervisor"]
 
 FROM base AS sim

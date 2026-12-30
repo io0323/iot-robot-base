@@ -10,3 +10,6 @@ clang-tidy==23.1.8
 gcovr==8.9
 segno==1.6.6
 pytest-cov==7.1.0
+# 本体とシミュレーターでは Debian のパッケージを使う。開発機の単体試験のためだけに、同じ版を入れる
+numpy==2.2.4
+opencv-python-headless==4.10.0.84

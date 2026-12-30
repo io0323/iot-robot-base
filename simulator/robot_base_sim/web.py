@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from robot_base_common.framing import FramingError, Message, encode, read_message
 
-from . import faults
+from . import faults, scene
 from .proxy import Proxy
 from .simulation import Simulation
 
@@ -23,6 +23,10 @@ class FaultRequest(BaseModel):
 
 class ResetRequest(BaseModel):
     x_m: Annotated[float, Field(ge=-1.5, le=1.5)] = 0.0
+
+
+class ScenarioRequest(BaseModel):
+    name: str
 
 
 async def ask_supervisor(socket: Path, command: str) -> Message | None:
@@ -61,6 +65,15 @@ def create_app(
     @app.post("/reset")
     async def post_reset(request: ResetRequest) -> JSONResponse:
         ok = simulation.reset_position(request.x_m)
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 409)
+
+    @app.post("/scenario")
+    async def post_scenario(request: ScenarioRequest) -> JSONResponse:
+        try:
+            scenario = scene.load(request.name)
+        except scene.ScenarioError as error:
+            return JSONResponse({"ok": False, "message": str(error)}, status_code=422)
+        ok = simulation.use(scenario)
         return JSONResponse({"ok": ok}, status_code=200 if ok else 409)
 
     @app.post("/faults")

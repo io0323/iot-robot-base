@@ -34,7 +34,9 @@ def test_parses_commands() -> None:
         "battery.set x",
         "power.cut now",
         "net.drop x",
-        "marker.hide 1",
+        "marker.hide 50",
+        "marker.hide",
+        "path.block x",
     ],
 )
 def test_rejects_others(command: str) -> None:

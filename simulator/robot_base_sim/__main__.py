@@ -8,6 +8,7 @@ import uvicorn
 from robot_base_common import jsonlog
 from robot_base_common.constants import Protocol
 
+from .camera import CameraServer
 from .proxy import Proxy
 from .simulation import Simulation
 from .web import ask_supervisor, create_app
@@ -25,6 +26,7 @@ async def run() -> None:
     async with asyncio.TaskGroup() as group:
         background = [
             group.create_task(simulation.run(directory / "world.sock")),
+            group.create_task(CameraServer(directory / "camera.sock", simulation.view).run()),
             group.create_task(proxy.run(ANY_HOST, Protocol.PORT)),
         ]
         # uvicorn は停止の信号を受けると戻る。残りも一緒に終える

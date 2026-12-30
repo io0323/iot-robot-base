@@ -26,7 +26,7 @@ endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-qr app-e2e android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-qr vision-accuracy app-e2e android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -118,6 +118,10 @@ sim-faults: setup sim-build
 # アクションの結合試験。ACTIONS="P3a-05" のように選べる
 sim-actions: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/action_tests.py $(ACTIONS)
+
+# 仮想のカメラでの、マーカーの方位と距離の誤差
+vision-accuracy: setup
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/vision_accuracy.py
 
 # アプリの通信の部品で、シミュレーターのロボットを操縦する。端末もエミュレーターも使わない
 app-e2e: sim-build
