@@ -10,6 +10,7 @@ import json
 import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from robot_base_common.constants import ControlLoop, Safety
 from sim_client import (
     SIM,
     Failure,
+    Message,
     Pilot,
     Room,
     Trace,
@@ -40,6 +42,9 @@ RUN_UP_S = 1.3
 STILL_S = 10.0
 STOP_AFTER_SLOWING_MS = 350
 MAX_RETRIES = 2
+# motiond が、角速度や段差の値を古いとみなすまでの時間
+ROOM_LATE_MS = 100
+LOG_DELAY_MS = 50
 # 記録の計算の丸めと、止まる直前のわずかな動きを除くための値
 STILL_M = 0.002
 SAFETY_FAULTS = ("COMM_LOST", "BEHAVIOR_LOST")
@@ -412,22 +417,49 @@ CASES: list[tuple[str, str, Case]] = [
 ]
 
 
-async def robot_log() -> list[str]:
-    """本体のログだけを、書いた順に返す。サービスが混ざると、順序が決まらない。"""
+async def robot_log(service: str = "robot") -> list[str]:
+    """1つのサービスのログだけを、書いた順に返す。サービスが混ざると、順序が決まらない。"""
     logs = await asyncio.to_thread(compose_logs)
-    return [line for line in logs.splitlines() if line.startswith("robot")]
+    return [line for line in logs.splitlines() if line.startswith(service)]
 
 
-def stopped_by_overrun(lines: list[str]) -> bool:
-    """SENSOR_FAULT がどれも周期の超過によると、motiond のログから確かめられれば True。"""
-    confirmed = []
+def _room_delay_ms(fault: Message, room: list[str]) -> int | None:
+    """故障の時刻と重なる、部屋の計算の遅れ。"""
+    fault_s = datetime.fromisoformat(fault["at"]).timestamp()
+    for line in room:
+        if '"world.late"' not in line:
+            continue
+        entry = json.loads(line.partition("| ")[2])
+        late_ms = int(entry["late_ms"])
+        # 遅れは、終わったときに書かれる
+        since_ms = (datetime.fromisoformat(entry["at"]).timestamp() - fault_s) * 1000
+        if late_ms >= ROOM_LATE_MS and -LOG_DELAY_MS <= since_ms <= late_ms:
+            return late_ms
+    return None
+
+
+def host_delays(lines: list[str], room: list[str]) -> list[str]:
+    """SENSOR_FAULT ごとの、開発機の遅れ。1つでもログから確かめられなければ、空にする（OQ-27）。"""
+    reasons = []
     for line in lines:
         text = line.partition("| ")[2]
         if '"safety.changed"' in text and "SENSOR_FAULT" in text and '"part"' in text:
             entry = json.loads(text)
-            late = int(entry["interval_us"]) > 2 * ControlLoop.PERIOD_MS * 1000
-            confirmed.append(entry["part"] == "timing" or late)
-    return bool(confirmed) and all(confirmed)
+            interval_us = int(entry["interval_us"])
+            if entry["part"] == "timing" or interval_us > 2 * ControlLoop.PERIOD_MS * 1000:
+                reasons.append(f"周期の超過 {interval_us / 1000:.0f} ms")
+            elif (late_ms := _room_delay_ms(entry, room)) is not None:
+                reasons.append(f"部屋の計算の遅れ {late_ms} ms")
+            else:
+                return []
+    return reasons
+
+
+def retry_note(retries: list[str]) -> str:
+    """やり直しがなくても、0回と書く。"""
+    return f"開発機の遅れによるやり直し {len(retries)} 回" + "".join(
+        f"、{item}" for item in retries
+    )
 
 
 async def attempt(bench: Bench, case: Case) -> Measured:
@@ -480,7 +512,7 @@ async def run(started: float, wanted: set[str]) -> bool:
     async with httpx.AsyncClient(timeout=5) as http:
         report("起動", [await wait_for_start(started, token, http)], [])
         bench = Bench(token, http)
-        retries = 0
+        retries: list[str] = []
         for identifier, title, case in CASES:
             if wanted and identifier not in wanted:
                 continue
@@ -488,21 +520,18 @@ async def run(started: float, wanted: set[str]) -> bool:
                 logged = len(await robot_log())
                 result = await attempt(bench, case)
                 # F-06 は motiond を固める試験なので、周期の超過は故障そのもの
-                retry = (
-                    bool(result.failures)
-                    and remaining > 0
-                    and identifier != "F-06"
-                    and stopped_by_overrun((await robot_log())[logged:])
-                )
-                if not retry:
+                if not result.failures or remaining == 0 or identifier == "F-06":
                     break
-                retries += 1
+                delays = host_delays((await robot_log())[logged:], await robot_log("sim"))
+                if not delays:
+                    break
+                retries.append(f"{identifier}（{'、'.join(delays)}）")
                 lines = "; ".join(result.lines + result.failures)
-                print(f"RETRY {identifier} {title}: 周期の超過による失敗: {lines}", flush=True)
+                print(f"RETRY {identifier} {title}: {'、'.join(delays)}: {lines}", flush=True)
             report(f"{identifier} {title}", result.lines, result.failures)
         trace = (await http.get(f"{SIM}/trace")).text
     logs = await asyncio.to_thread(compose_logs)
-    report("制御周期", [loop_timing(logs), f"超過によるやり直し {retries} 回"], [])
+    report("制御周期", [loop_timing(logs), retry_note(retries)], [])
     secrets = [token, hashlib.sha256(token.encode()).hexdigest(), read_pairing_secret()]
     try:
         report("P2a-12", [check_secrets({"logs": logs, "/trace": trace}, secrets)], [])

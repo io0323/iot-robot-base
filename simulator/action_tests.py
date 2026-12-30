@@ -17,7 +17,15 @@ from typing import Any
 
 import httpx
 from action_samples import Definition, custom, driving, largest
-from fault_tests import MAX_RETRIES, STILL_M, Measured, loop_timing, robot_log, stopped_by_overrun
+from fault_tests import (
+    MAX_RETRIES,
+    STILL_M,
+    Measured,
+    host_delays,
+    loop_timing,
+    retry_note,
+    robot_log,
+)
 from robot_base_behavior.action.definition import ActionDefinition
 from robot_base_behavior.action.interpolate import angle_at
 from robot_base_common.constants import Protocol, Safety
@@ -561,23 +569,25 @@ async def run(started: float, cases: list[tuple[str, str, Case]], wanted: set[st
     async with httpx.AsyncClient(timeout=10) as http:
         report("起動", [await wait_for_start(started, token, http)], [])
         bench = Bench(token, http)
-        retries = 0
+        retries: list[str] = []
         for identifier, title, case in cases:
             if wanted and identifier.upper() not in wanted:
                 continue
             for remaining in range(MAX_RETRIES, -1, -1):
                 lines = len(await robot_log())
                 result = await attempt(bench, case)
-                # 開発機が止まったことによる SENSOR_FAULT だけを、記録を残してやり直す（OQ-10）
-                overrun = stopped_by_overrun((await robot_log())[lines:])
-                if not (result.failures and remaining and overrun):
+                if not result.failures or remaining == 0:
                     break
-                retries += 1
+                # 開発機の遅れによる SENSOR_FAULT だけを、記録を残してやり直す（OQ-10、OQ-27）
+                delays = host_delays((await robot_log())[lines:], await robot_log("sim"))
+                if not delays:
+                    break
+                retries.append(f"{identifier}（{'、'.join(delays)}）")
                 detail = "; ".join(result.lines + result.failures)
-                print(f"RETRY {identifier} {title}: 周期の超過による失敗: {detail}", flush=True)
+                print(f"RETRY {identifier} {title}: {'、'.join(delays)}: {detail}", flush=True)
             report(f"{identifier} {title}", result.lines, result.failures)
     logs = await asyncio.to_thread(compose_logs)
-    report("制御周期", [loop_timing(logs), f"超過によるやり直し {retries} 回"], [])
+    report("制御周期", [loop_timing(logs), retry_note(retries)], [])
     try:
         report("秘密の値", [check_secrets({"logs": logs}, bench.secrets)], [])
     except Failure as error:

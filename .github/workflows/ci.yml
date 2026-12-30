@@ -125,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: ["E-04", "E-05 E-06 E-07 OQ-19 E-08 E-09 P4a-11 F-12 STOP"]
+        tests: ["E-04", "E-05 E-06 E-07 OQ-19 CLIFF E-08 E-09 P4a-11 F-12 STOP"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

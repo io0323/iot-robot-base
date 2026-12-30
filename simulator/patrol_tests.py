@@ -43,6 +43,7 @@ from sim_client import (
 ROUNDS = 5
 HOME_M = 0.50
 HOME_ERROR_M = 0.05
+HOME_BEARING_DEG = 5
 HOT = 3
 CRUISE_MPS = 0.27
 PATROL_LIMIT_S = 240
@@ -130,20 +131,27 @@ class Bench(ActionBench):
         await self.pilot.wait_status(lambda status: status["mode"] == "IDLE")
         return run
 
-    async def position(self) -> tuple[float, float]:
-        """出発点のマーカーまでの距離と、正面からのずれ（度）。"""
+    async def position(self) -> tuple[float, float, float]:
+        """出発点のマーカーまでの距離、車体から見た方位（度）、マーカーの正面からの角度（度）。"""
         state = await self.room.state()
         home = self.room_markers[0]
         x_m, y_m = state["x_m"] - home.x_m, state["y_m"] - home.y_m
-        off = math.remainder(math.atan2(y_m, x_m) - home.facing_rad, math.tau)
-        return math.hypot(x_m, y_m), math.degrees(off)
+        angle = math.atan2(y_m, x_m)
+        bearing = math.remainder(angle + math.pi - state["heading_rad"], math.tau)
+        off = math.remainder(angle - home.facing_rad, math.tau)
+        return math.hypot(x_m, y_m), math.degrees(bearing), math.degrees(off)
 
     async def at_home(self, result: Measured) -> None:
         await asyncio.sleep(0.3)
-        distance_m, off_deg = await self.position()
-        text = f"出発点まで {distance_m * 100:.1f} cm（合格 50±5 cm）、正面から {off_deg:.0f} 度"
+        distance_m, bearing_deg, off_deg = await self.position()
+        text = (
+            f"出発点まで {distance_m * 100:.1f} cm（合格 50±5 cm）、"
+            f"方位 {bearing_deg:.1f} 度（合格 ±{HOME_BEARING_DEG} 度）"
+        )
         result.note(text)
-        if abs(distance_m - HOME_M) > HOME_ERROR_M:
+        # 正面へ回り込む動きはないので、合否には使わない（OQ-28）
+        result.note(f"正面から {off_deg:.0f} 度")
+        if abs(distance_m - HOME_M) > HOME_ERROR_M or abs(bearing_deg) > HOME_BEARING_DEG:
             result.failures.append(text)
 
     async def photos(self, run: Message) -> None:
@@ -266,6 +274,29 @@ async def blocked(bench: Bench, result: Measured) -> None:
     check(outcomes(run) == ["reached", "blocked", "reached", "reached"], outcomes(run))
     check(run["result"] == "completed", run)
     await bench.at_home(result)
+
+
+async def after_a_cliff(bench: Bench, result: Measured) -> None:
+    """段差を確認した後は、旋回も前進も許されない。見えていても、いつかは終わる。"""
+    await bench.enter("patrol_cliff")
+    await bench.body("PUT", "route", json=route(1, (await bench.body("GET", "route"))["revision"]))
+    await bench.room.fault("cliff.set front_left")
+    await bench.pilot.wait_safety("SAFE_STOP", "CLIFF")
+    await acknowledge(bench.pilot)
+    await bench.pilot.wait_status(lambda status: not status["allow"]["rotate"])
+    at_ns = await bench.start()
+    lines = len(await robot_log())
+    run = await bench.ended()
+    check((run["result"], outcomes(run)) == ("return_failed", ["blocked"]), run)
+    trace = await bench.room.trace(at_ns)
+    check(all(map(is_still, trace.since(at_ns))), "moved with the cliff in front")
+    # 記録は60秒分なので、始めからの動きは位置で確かめる
+    state = await bench.room.state()
+    moved = (state["x_m"], state["y_m"], state["heading_rad"])
+    check(all(abs(value) < 0.005 for value in moved), f"moved to {moved}")
+    states = [entry["state"] for entry in logged((await robot_log())[lines:], "patrol.state")]
+    check("HOME_APPROACH" in states, states)
+    result.note(f"動かずに blocked と「帰還できず」で終わる、{run['duration_ms'] / 1000:.0f} 秒")
 
 
 async def disconnected(bench: Bench, result: Measured) -> None:
@@ -436,6 +467,7 @@ CASES: list[tuple[str, str, Case]] = [
     ("E-07", "出発点のマーカーを隠す", in_the_room(hidden_home)),
     ("E-07", "巡回中に 6.9 V", in_the_room(low_battery)),
     ("OQ-19", "途中がふさがれた地点", in_the_room(blocked)),
+    ("CLIFF", "段差を確認した後の巡回", in_the_room(after_a_cliff)),
     ("E-08", "巡回中の切断", in_the_room(disconnected)),
     ("E-09", "書き込み中の強制終了", in_the_room(killed_while_writing)),
     ("P4a-11", "巡回中の段差", in_the_room(cliff)),
