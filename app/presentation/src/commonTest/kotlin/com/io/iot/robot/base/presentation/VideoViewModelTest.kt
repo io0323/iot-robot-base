@@ -1,6 +1,8 @@
 package com.io.iot.robot.base.presentation
 
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.RobotConstants.Video
 import com.io.iot.robot.base.domain.robot.RobotRequest
@@ -23,6 +25,27 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
+/** iOS では、画面を作る前に本物の画像を作れない。ここでは、同じ画像かどうかだけを見る。 */
+private class TestImage : ImageBitmap {
+    override val width = 1
+    override val height = 1
+    override val colorSpace = ColorSpaces.Srgb
+    override val hasAlpha = false
+    override val config = ImageBitmapConfig.Argb8888
+
+    override fun readPixels(
+        buffer: IntArray,
+        startX: Int,
+        startY: Int,
+        width: Int,
+        height: Int,
+        bufferOffset: Int,
+        stride: Int,
+    ) = error("描かない")
+
+    override fun prepareToDraw() = Unit
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class VideoViewModelTest {
     private val gateway = FakeGateway()
@@ -32,7 +55,7 @@ internal class VideoViewModelTest {
         VideoViewModel(gateway, StandardTestDispatcher(testScheduler)) { jpeg ->
             decoded += jpeg.single().toInt()
             require(jpeg.single() >= 0) { "壊れた画像" }
-            ImageBitmap(1, 1)
+            TestImage()
         }
 
     private fun TestScope.give(
