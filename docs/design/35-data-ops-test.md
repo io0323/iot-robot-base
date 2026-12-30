@@ -93,6 +93,8 @@ CREATE TABLE meta (
 - 版上げは`migrations/0001_init.sql`からの連番で、起動時に`user_version`より新しいものを順に適用します。失敗したら元に戻し、起動を止めます。適用の前にDBの写しを1つ残します。
 - 標準のアクション5種は、`robot.db`の版上げで入れます。版上げの処理は2つのDBで共通です（`robot_base_common.database`）。
 - 写真は`/var/lib/robot-base/photos/`に、DBは`/var/lib/robot-base/robot.db`に置きます。
+- 終わりを保存できなかった巡回は、次の巡回の開始か起動のときに`power_loss`として閉じます。
+- 古い記録の削除は、起動時と1時間ごとに行い、巡回中は行いません。30日を過ぎた`events`も消します。
 
 ## 設定ファイル
 
@@ -178,6 +180,8 @@ us_per_deg = 10.0
 | 2 m | 0.01度未満 | 1.1 cm | 1.4 cm |
 | 3 m | 0.01度 | 3.1 cm | 6.4 cm |
 
+部屋の計算が50 ms以上遅れたら、`world.late`として記録します。遅れは、motiondにはセンサーの故障に見えるためです。
+
 ぶれ、レンズのゆがみ、暗さは描いていないので、実機の誤差の根拠にはしません。
 
 ## 故障の試験
@@ -240,11 +244,13 @@ H-01〜H-04に合格するまで、床では走らせません。
 | 対象 | 確認すること |
 | --- | --- |
 | C++ | 警告なしのビルド、clang-tidy、AddressSanitizerとUBSan、`core`の分岐の網羅率90%以上 |
-| Python | ruff、mypyの厳格設定、pytest。`patrol`と`action`の網羅率85%以上 |
+| Python | ruff、mypyの厳格設定、pytest。`patrol`、`vision`、`action`の網羅率85%以上 |
 | Kotlin | ktlint、共通コードの試験、AndroidとiOSのビルド、`:domain`の網羅率85%以上 |
 | 共通 | 契約テスト、故障の試験、依存部品の脆弱性の確認、秘密の値の混入の確認 |
 | 依存の向き | `:domain`がKtorやComposeを、`core`が`hal`の実装を参照していないこと |
 
 アクションの結合試験は`make sim-actions`です。走行中の停止はF-03、F-05、F-07と同じ時間で判定し、操縦する端末の異常な切断は500 ms以内に減速を始めることを確かめます。
 
-CIは変更ごとに単体、契約、短い結合試験を動かします。巡回を含む長い試験は、フェーズの完了時と夜間に動かします。
+CIは変更ごとに単体、契約、短い結合試験を動かします。巡回の結合試験（`make sim-patrol`）も変更ごとに動かし、E-04の5回と、そのほかの2つに分けて並べます。
+
+巡回の結合試験は、E-04〜E-09、巡回中のF-03、F-05、F-07、F-12を確かめます。部屋は`scenarios/patrol.toml`と、出発点が直接は見えない`scenarios/patrol_detour.toml`です。

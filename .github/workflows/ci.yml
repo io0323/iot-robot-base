@@ -106,6 +106,22 @@ jobs:
           cache-dependency-path: requirements-dev.lock
       - run: make sim-actions
 
+  sim-patrol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ["E-04", "E-05 E-06 E-07 OQ-19 E-08 E-09 P4a-11 F-12 STOP"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+      - run: make sim-patrol PATROL="${{ matrix.tests }}"
+
   app-e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

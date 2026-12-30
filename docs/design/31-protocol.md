@@ -123,7 +123,11 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 - 保存済みのものと同じ内容なら、版を比べずに今の版を返します。応答だけが失われた後の送り直しを、ほかの端末の変更と取り違えないためです。
 - 番号はアクション全体で1つを増やします。削除して作り直したものが、前と同じ版になりません。
 
-`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。
+`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。まだ保存していなければ、`home`は`null`、`waypoints`は空、`revision`は0です。
+
+- `marker_id`は、出発点と地点のすべてで違う値にします。
+- `warn_action_id`は、`drive`を含まない、保存済みのアクションだけを選べます。
+- 保存済みのものと同じ内容なら、アクションと同じく、版を比べずに今の版を返します。
 
 ```json
 {
@@ -136,6 +140,14 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
   ]
 }
 ```
+
+履歴と写真の決まりです。
+
+- `runs`は開始した順の新しいものからで、`next`を次の`before`に渡します。続きがなければ`null`です。並びに時刻を使わないので、時刻の同期の前後でも入れ替わりません。
+- `limit`が1〜50の外なら422で断ります。
+- 結果は`completed`、`return_failed`、`cancelled`、`safety_stop`、`power_loss`です。
+- `power_loss`の終わりの時刻は、最後に確定した時刻です。経過時間は分からないので空にします。
+- 写真は、DBにある名前だけから探します。`id`からファイルの場所を組み立てません。端末や途中の機器に残らないよう、`Cache-Control: no-store`を付けます。
 
 ## プロセス間通信
 
@@ -170,6 +182,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 - `control.sock`は、WebSocketの要求に`client_id`と`recv_mono_ns`を付けて渡します。ルート、履歴、アクションの読み書きは`store.*`の要求で行います。
 - アクションの要求は、`store.actions.list`、`store.actions.put`（`definition`）、`store.actions.delete`（`action_id`）です。robot-apiは結果を最長5秒待ちます。
+- ルートと履歴の要求は、`store.route.get`、`store.route.put`、`store.runs.list`、`store.runs.get`、`store.runs.delete`、`store.photos.get`です。写真は、中身でなくファイルの名前を返し、robot-apiが読みます。
 - `controller.lost`（`client_id`、`recv_mono_ns`）は、操縦権を持つ接続が切れたことの知らせです。応答はありません。
 - behaviorは、要求の結果を`result`（`client_id`、`request_id`、`ok`、`code`。必要なときだけ`message`、`path`、`body`）、出来事を`event`（WebSocketと同じ項目。`v`はない）、状態を5 Hzの`state`（`mode`、`speed_mps`、`pan_deg`、`tilt_deg`、`battery_v`、`patrol`）で返します。`safety`は含めません。
 - `video.sock`は、WebSocketと同じ16バイトの見出しを使います。robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。
