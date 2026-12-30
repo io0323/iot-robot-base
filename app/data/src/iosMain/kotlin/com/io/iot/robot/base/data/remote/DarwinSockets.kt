@@ -1,76 +1,85 @@
 package com.io.iot.robot.base.data.remote
 
-import com.io.iot.robot.base.data.websocket.ROBOT_SOCKET_CUT
-import com.io.iot.robot.base.data.websocket.ROBOT_SOCKET_EMPTY
-import com.io.iot.robot.base.data.websocket.robot_socket_cancel
-import com.io.iot.robot.base.data.websocket.robot_socket_create
-import com.io.iot.robot.base.data.websocket.robot_socket_receive
-import com.io.iot.robot.base.data.websocket.robot_socket_send_close
-import com.io.iot.robot.base.data.websocket.robot_socket_send_text
-import com.io.iot.robot.base.data.websocket.robot_socket_start
+import com.io.iot.robot.base.data.tcp.robot_tcp_cancel
+import com.io.iot.robot.base.data.tcp.robot_tcp_create
+import com.io.iot.robot.base.data.tcp.robot_tcp_open
+import com.io.iot.robot.base.data.tcp.robot_tcp_receive
+import com.io.iot.robot.base.data.tcp.robot_tcp_send
 import com.io.iot.robot.base.domain.pairing.AccessToken
 import com.io.iot.robot.base.domain.robot.RobotConstants.Protocol
+import io.ktor.http.websocket.websocketServerAccept
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.InternalAPI
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readLine
+import io.ktor.utils.io.writeFully
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.RawWebSocket
+import io.ktor.websocket.WebSocketSession
+import io.ktor.websocket.readBytes
+import io.ktor.websocket.readReason
+import io.ktor.websocket.readText
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.Foundation.NSData
-import platform.Network.nw_ws_opcode_close
-import platform.Network.nw_ws_opcode_text
+import platform.Foundation.create
 import platform.posix.memcpy
+import kotlin.concurrent.Volatile
+import kotlin.io.encoding.Base64
+import kotlin.random.Random
 
 private const val OPEN_TIMEOUT_MS = 5000L
 private const val CLOSE_WAIT_MS = 500L
-
-/**
- * 同時に待ち受ける受信の数。
- *
- * OS は、待ち受けていない間に届いたものと閉じたコードを、切れたときに捨てる。続けて届いてから閉じられても残るようにする。
- */
-private const val PENDING_RECEIVES = 32
-
-/** 相手が閉じずに切れたことを表す番号。相手からは届かない。 */
-private const val ABNORMAL_CLOSURE = 1006
+private const val KEY_BYTES = 16
+private const val BUFFER_BYTES = 65536
 
 /** 文に送った内容を入れない。 */
 private class SocketException : Exception("the socket is closed")
 
 /**
- * iOS の WebSocket。
+ * iOS の WebSocket。OS からは TCP だけを借り、フレームは Ktor の部品で読み書きする。
  *
- * Ktor の iOS 用の部品と NSURLSessionWebSocketTask は、閉じる合図を送らずに切ることがある（後者は iOS 27 で確かめた）。
- * 本体には通信断に見え、正常な切断と止まり方が変わるので、Network の部品を直接使う。
+ * OS の WebSocket の部品（NSURLSessionWebSocketTask）と、それを使う Ktor の部品は、閉じる合図を送らずに切ることがある。
+ * 本体には通信断に見え、正常な切断と止まり方が変わる。Network の WebSocket は、断られると代理のサーバーへ
+ * 要求を送り直すことがあり、トークンが漏れる。
  */
 class DarwinControlSocketFactory : ControlSocketFactory {
     override suspend fun open(
         endpoint: Endpoint,
         token: AccessToken,
-    ): ControlSocket = DarwinControlSocket(openSocket(endpoint, token, "/v1/control", Channel.UNLIMITED))
+    ): ControlSocket = DarwinControlSocket(openSocket(endpoint, token, "/v1/control"))
 }
 
 class DarwinVideoSocketFactory : VideoSocketFactory {
-    // 新しい1枚だけを持つ。古い画像を溜めないため
     override suspend fun open(
         endpoint: Endpoint,
         token: AccessToken,
-    ): VideoSocket = DarwinVideoSocket(openSocket(endpoint, token, "/v1/video", Channel.CONFLATED))
+    ): VideoSocket = DarwinVideoSocket(openSocket(endpoint, token, "/v1/video"))
 }
 
 private suspend fun openSocket(
     endpoint: Endpoint,
     token: AccessToken,
     path: String,
-    capacity: Int,
 ): DarwinSocket {
-    val url = "ws://${endpoint.address}:${endpoint.port}$path"
-    val socket = DarwinSocket(url, token, capacity)
+    val socket = DarwinSocket(endpoint)
     var opened = false
     try {
-        opened = withTimeoutOrNull(OPEN_TIMEOUT_MS) { socket.open() } != null
+        opened = withTimeoutOrNull(OPEN_TIMEOUT_MS) { socket.open(token, path) } != null
     } finally {
         // 途中でやめたときも、つながったまま残さない
         if (!opened) socket.cancel()
@@ -78,98 +87,142 @@ private suspend fun openSocket(
     return if (opened) socket else throw SocketException()
 }
 
-private class Message(
-    val opcode: Int,
-    val data: NSData?,
-)
-
 @OptIn(ExperimentalForeignApi::class)
 private class DarwinSocket(
-    url: String,
-    token: AccessToken,
-    capacity: Int,
+    private val endpoint: Endpoint,
 ) {
-    private val connection =
-        robot_socket_create(
-            url,
-            mapOf(
-                "Authorization" to "Bearer ${token.value}",
-                "X-Protocol-Version" to Protocol.VERSION.toString(),
-            ),
-        )
-    private val opened = CompletableDeferred<Unit>()
+    private val connection = robot_tcp_create(endpoint.address, endpoint.port.toString())
+    private val fromRobot = ByteChannel()
+    private val toRobot = ByteChannel()
 
     /** 相手が閉じたときのコード。通信断なら null。 */
     private val closed = CompletableDeferred<Int?>()
-    private val incoming = Channel<Message>(capacity)
-    private val sending = Mutex()
 
-    /** 通知のキューでだけ変える。 */
-    private var emptySeen = false
+    // 拾わないと、通信の部品の中の例外でアプリが落ちる
+    private val scope =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> end(null) })
+    private lateinit var frames: WebSocketSession
 
-    suspend fun open() {
-        // つなぐ前から待ち受ける。後にすると、つながってすぐ閉じられたときに、届いたものを失う
-        repeat(PENDING_RECEIVES) { read() }
-        robot_socket_start(connection) { ready ->
-            // つながった後の切断は、閉じたコードが届くので、読む側で終わらせる
-            if (ready) opened.complete(Unit) else opened.completeExceptionally(SocketException())
-        }
-        opened.await()
+    /** こちらから閉じる合図を送ったか。2回は送らない。 */
+    @Volatile
+    private var closing = false
+
+    suspend fun open(
+        token: AccessToken,
+        path: String,
+    ) {
+        val opened = CompletableDeferred<Boolean>()
+        robot_tcp_open(connection) { opened.complete(it) }
+        if (!opened.await()) throw SocketException()
+        scope.launch { pumpFromRobot() }
+        scope.launch { pumpToRobot() }
+        shakeHands(token, path)
+        frames = RawWebSocket(fromRobot, toRobot, masking = true, coroutineContext = scope.coroutineContext)
     }
 
-    private fun read() {
-        robot_socket_receive(connection) { opcode, closeCode, data ->
-            when (opcode) {
-                nw_ws_opcode_close -> {
-                    opened.complete(Unit)
-                    end(closeCode.takeIf { it != ABNORMAL_CLOSURE })
+    @OptIn(InternalAPI::class)
+    private suspend fun shakeHands(
+        token: AccessToken,
+        path: String,
+    ) {
+        val key = Base64.encode(Random.nextBytes(KEY_BYTES))
+        val request =
+            listOf(
+                "GET $path HTTP/1.1",
+                "Host: ${endpoint.address}:${endpoint.port}",
+                "Upgrade: websocket",
+                "Connection: Upgrade",
+                "Sec-WebSocket-Key: $key",
+                "Sec-WebSocket-Version: 13",
+                "Authorization: Bearer ${token.value}",
+                "X-Protocol-Version: ${Protocol.VERSION}",
+            )
+        toRobot.writeFully(request.joinToString("\r\n", postfix = "\r\n\r\n").encodeToByteArray())
+        toRobot.flush()
+        val status = fromRobot.readLine()
+        val headers =
+            buildMap {
+                while (true) {
+                    val line = fromRobot.readLine() ?: throw SocketException()
+                    if (line.isEmpty()) break
+                    put(line.substringBefore(':').lowercase(), line.substringAfter(':').trim())
                 }
+            }
+        val accepted = headers["sec-websocket-accept"] == websocketServerAccept(key)
+        if (status?.split(' ')?.getOrNull(1) != "101" || !accepted) throw SocketException()
+    }
 
-                ROBOT_SOCKET_CUT -> {
+    /** 読む側が遅ければ、受け取りも遅らせる。古い画像を溜めないため。 */
+    private suspend fun pumpFromRobot() {
+        while (true) {
+            val received = CompletableDeferred<Pair<NSData?, Boolean>>()
+            robot_tcp_receive(connection) { data, ended -> received.complete(data to ended) }
+            val (data, ended) = received.await()
+            if (data != null) {
+                fromRobot.writeFully(data.toByteArray())
+                fromRobot.flush()
+            }
+            if (ended) break
+        }
+        fromRobot.flushAndClose()
+    }
+
+    private suspend fun pumpToRobot() {
+        val buffer = ByteArray(BUFFER_BYTES)
+        while (true) {
+            val size = toRobot.readAvailable(buffer)
+            if (size < 0) break
+            val sent = CompletableDeferred<Boolean>()
+            robot_tcp_send(connection, buffer.copyOf(size).toData()) { sent.complete(it) }
+            if (!sent.await()) {
+                // 送る側を待たせたままにしない
+                toRobot.cancel(SocketException())
+                break
+            }
+        }
+    }
+
+    /** 次の1件。閉じていれば null。 */
+    suspend fun receive(): Frame? {
+        while (true) {
+            when (val frame = frames.incoming.receiveCatching().getOrNull()) {
+                null -> {
                     end(null)
+                    return null
                 }
 
-                ROBOT_SOCKET_EMPTY -> {
-                    // つなぐ前から待ち受けると、OS は中身より先に、空の終わりを1つ返す。切れたのは2つ目から
-                    if (emptySeen) end(null)
-                    emptySeen = true
+                is Frame.Close -> {
+                    val reason = frame.readReason()
+                    answerClose(reason)
+                    end(reason?.code?.toInt())
+                    return null
                 }
+
+                is Frame.Ping -> {
+                    frames.outgoing.trySend(Frame.Pong(frame.readBytes()))
+                }
+
+                is Frame.Pong -> {}
 
                 else -> {
-                    opened.complete(Unit)
-                    incoming.trySend(Message(opcode, data))
-                    read()
+                    return frame
                 }
             }
         }
     }
 
-    private fun end(code: Int?) {
-        closed.complete(code)
-        incoming.close()
-        // 呼び出し側は、相手が閉じた接続を閉じないことがある
-        cancel()
-    }
-
-    suspend fun receive(): Message? = incoming.receiveCatching().getOrNull()
-
-    suspend fun send(text: String) =
-        sending.withLock {
-            val sent = CompletableDeferred<Boolean>()
-            robot_socket_send_text(connection, text) { sent.complete(it) }
-            if (!sent.await()) throw SocketException()
-        }
+    suspend fun send(text: String) = frames.send(Frame.Text(text))
 
     suspend fun closeCode(): Int? = withTimeoutOrNull(CLOSE_WAIT_MS) { closed.await() }
 
-    /** 閉じる合図を渡し終えるまで待つ。先に切ると、正常な切断と伝わらない。 */
+    /** 閉じる合図に、相手が答えるまで待つ。先に切ると、正常な切断と伝わらない。 */
     suspend fun close(code: Int) {
         try {
             withTimeoutOrNull(CLOSE_WAIT_MS) {
-                sending.withLock {
-                    val sent = CompletableDeferred<Boolean>()
-                    robot_socket_send_close(connection, code) { sent.complete(it) }
-                    sent.await()
+                if (!closed.isCompleted) {
+                    sendClose(CloseReason(code.toShort(), ""))
+                    // 読み残しがあると、相手の答えまで進まない
+                    while (receive() != null) continue
                 }
             }
         } finally {
@@ -177,7 +230,33 @@ private class DarwinSocket(
         }
     }
 
-    fun cancel() = robot_socket_cancel(connection)
+    /** 届かなくても、相手が閉じたことは変わらない。 */
+    private suspend fun answerClose(reason: CloseReason?) {
+        if (closing) return
+        try {
+            withTimeoutOrNull(CLOSE_WAIT_MS) { sendClose(reason) }
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+        }
+    }
+
+    private suspend fun sendClose(reason: CloseReason?) {
+        closing = true
+        frames.send(if (reason == null) Frame.Close() else Frame.Close(reason))
+        frames.flush()
+    }
+
+    private fun end(code: Int?) {
+        closed.complete(code)
+        // 呼び出し側は、相手が閉じた接続を閉じないことがある
+        cancel()
+    }
+
+    fun cancel() {
+        closed.complete(null)
+        robot_tcp_cancel(connection)
+        scope.cancel()
+    }
 }
 
 private class DarwinControlSocket(
@@ -185,13 +264,8 @@ private class DarwinControlSocket(
 ) : ControlSocket {
     override suspend fun receive(): String? {
         while (true) {
-            val message = socket.receive() ?: return null
-            if (message.opcode == nw_ws_opcode_text) {
-                return message.data
-                    ?.toByteArray()
-                    ?.decodeToString()
-                    .orEmpty()
-            }
+            val frame = socket.receive() ?: return null
+            if (frame is Frame.Text) return frame.readText()
         }
     }
 
@@ -205,10 +279,7 @@ private class DarwinControlSocket(
 private class DarwinVideoSocket(
     private val socket: DarwinSocket,
 ) : VideoSocket {
-    override suspend fun receive(): ByteArray? {
-        val message = socket.receive() ?: return null
-        return message.data?.toByteArray() ?: ByteArray(0)
-    }
+    override suspend fun receive(): ByteArray? = socket.receive()?.readBytes()
 
     override suspend fun send(text: String) = socket.send(text)
 
@@ -226,3 +297,7 @@ internal fun NSData.toByteArray(): ByteArray {
     }
     return result
 }
+
+/** 空では呼ばない。 */
+@OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+private fun ByteArray.toData(): NSData = usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }

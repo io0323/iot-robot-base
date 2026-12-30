@@ -10,7 +10,9 @@ import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionConfiguration
 import platform.Foundation.dataTaskWithURL
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -24,48 +26,42 @@ class IosNetworkTest {
         assertNull(configuration.HTTPCookieStorage)
         assertNull(configuration.URLCredentialStorage)
         assertEquals(NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever, configuration.HTTPCookieAcceptPolicy)
-        // null だと、端末の設定を使う
-        val proxies = configuration.connectionProxyDictionary!!
-        assertTrue(proxies.isNotEmpty() && proxies.values.all { (it as Number).toInt() == 0 })
+        // null だと、端末の設定を使う。本当に通らないことは、下の試験で確かめる
+        assertEquals(emptyMap<Any?, Any?>(), configuration.connectionProxyDictionary)
     }
 
     /**
-     * CI で、応答のない代理のサーバーを端末に設定して動かす。ほかの試験が通っても、設定が効いていなければ意味がない。
+     * P5a-07。CI で、受け取ったものを覚える代理のサーバー（tools/recording_proxy.py）を端末に設定して動かす。
      *
-     * 127.0.0.1 へは、どの設定でも代理を通らない。環境変数で受け取る、家庭内と同じ形のアドレスで比べる。
+     * 設定が効いていなければ意味がないので、普通の設定なら代理へ届くことも確かめる。
+     * 直接つなげない相手を使う。つなげないときに、代理へ回す部品があるため。
      */
     @Test
-    fun theDeadProxyReallyBlocksOrdinaryConnections() =
+    fun givesNothingToTheProxyOfTheDevice() =
         runBlocking {
-            val address =
-                NSProcessInfo.processInfo.environment["ROBOT_BASE_DEAD_PROXY"] as String? ?: return@runBlocking
-            val server =
-                TestServer(address) {
-                    if (header("Upgrade") == null) {
-                        write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
-                    } else {
-                        upgrade()
-                        sendText("reached")
-                        awaitClose()
-                    }
-                }
-            val url = NSURL(string = "http://$address:${server.port}/")
-            assertFalse(reaches(NSURLSessionConfiguration.defaultSessionConfiguration, url))
-            assertTrue(reaches(robotSessionConfiguration(), url))
-            val socket = DarwinControlSocketFactory().open(Endpoint(address, server.port), AccessToken("t0ken"))
-            assertEquals("reached", socket.receive())
-            socket.close(1000)
-            server.close()
+            val proxy = NSProcessInfo.processInfo.environment["ROBOT_BASE_PROXY"] as String? ?: return@runBlocking
+            load(NSURLSessionConfiguration.defaultSessionConfiguration, "http://$UNREACHABLE:8080/ordinary")
+            load(robotSessionConfiguration(), "http://$UNREACHABLE:8080/ours")
+            assertFails {
+                DarwinControlSocketFactory().open(Endpoint(UNREACHABLE, 8080), AccessToken("t0ken"))
+            }
+            val seen = checkNotNull(load(NSURLSessionConfiguration.ephemeralSessionConfiguration, "http://$proxy/seen"))
+            assertContains(seen, "/ordinary")
+            assertFalse("/ours" in seen)
+            assertFalse("t0ken" in seen || "/v1/control" in seen)
         }
 
-    private suspend fun reaches(
+    private suspend fun load(
         configuration: NSURLSessionConfiguration,
-        url: NSURL,
-    ): Boolean {
-        val reached = CompletableDeferred<Boolean>()
+        url: String,
+    ): String? {
+        val loaded = CompletableDeferred<String?>()
         val session = NSURLSession.sessionWithConfiguration(configuration)
-        session.dataTaskWithURL(url) { _, response, _ -> reached.complete(response != null) }.resume()
-        return reached.await().also { session.invalidateAndCancel() }
+        session
+            .dataTaskWithURL(NSURL(string = url)) { data, _, _ ->
+                loaded.complete(data?.toByteArray()?.decodeToString())
+            }.resume()
+        return loaded.await().also { session.invalidateAndCancel() }
     }
 
     /** スリープを除いた時刻より、小さくならない。 */
@@ -75,5 +71,10 @@ class IosNetworkTest {
         val first = continuousTimeMs()
         assertTrue(first >= awakeMs - 10, "$first < $awakeMs")
         assertTrue(continuousTimeMs() >= first)
+    }
+
+    private companion object {
+        /** 家庭内と同じ形で、どこにもない相手。 */
+        const val UNREACHABLE = "10.77.0.1"
     }
 }

@@ -262,7 +262,9 @@ iOSでは、次のようにします（OQ-34）。
 - Androidの平文HTTPは、IPアドレスの範囲では制限できません。アプリ側で、接続先を家庭内のアドレス（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、169.254.0.0/16）に限ります。ホスト名は、解決した後のアドレスで確認します。
 - 例外として、開発用ビルドだけ`localhost`と`10.0.2.2`を許します。
 - iOSの平文HTTPとWebSocketは、IPアドレスへの接続も`NSAllowsLocalNetworking`だけで通ります。`NSAllowsArbitraryLoads`は使いません。
-- iOSのWebSocketは、KtorのDarwin用の部品でも`NSURLSessionWebSocketTask`でもなく、OSのNetworkフレームワークを直接使います。前の2つは、アプリから送った1000を本体に届けずに切ることがありました（`NSURLSessionWebSocketTask`はOS 27で確認）。操縦の終わりと通信断を、本体が取り違えないためです。Networkの値をKotlinで直接受け取ると落ちることがあるので、`app/data`の`websocket.def`（Objective-C）で受け取ります。
+- iOSのWebSocketは、OSのNetworkフレームワークからTCPだけを借り、フレームはKtorの`RawWebSocket`で読み書きします。OSの`NSURLSessionWebSocketTask`と、それを使うKtorのDarwin用の部品は、アプリから送った1000を本体に届けずに切ることがあり（OS 27で確認）、本体が操縦の終わりと通信断を取り違えます。
+- iOSの端末に設定された代理のサーバーへ、トークンを渡しません。HTTPは`connectionProxyDictionary`を空にします。「使わない」を並べる形では、OS 27は代理へ送ります。WebSocketは、代理を通っていないことをOSの接続の報告で確かめてから、トークンを送ります。
+- Networkの値をKotlinで直接受け取ると落ちることがあるので、`app/data`の`tcp.def`（Objective-C）で受け取ります。
 - iOSでは、前面でなくなった時点（通知の画面を引き出しただけのときも含む）で操縦を終えます。
 - 操縦画面と巡回の進み具合の画面、アクションの再生中は、画面を消灯させません。
 

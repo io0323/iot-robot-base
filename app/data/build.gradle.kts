@@ -35,7 +35,7 @@ kotlin {
         target.compilations
             .getByName("main")
             .cinterops
-            .create("websocket")
+            .create("tcp")
     }
 
     applyDefaultHierarchyTemplate()

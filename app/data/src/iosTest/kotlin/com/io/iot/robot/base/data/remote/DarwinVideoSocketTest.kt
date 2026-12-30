@@ -8,9 +8,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class DarwinVideoSocketTest {
-    /** 古い画像を溜めない。読む前に閉じられても、断られた理由を失うと、つなぎ直しを繰り返す。 */
+    /** 読む前に閉じられても、断られた理由を失うと、つなぎ直しを繰り返す。 */
     @Test
-    fun keepsTheNewestAndTheCodeWhenReadLate() =
+    fun keepsTheFramesAndTheCodeWhenReadLate() =
         runBlocking {
             val server =
                 TestServer {
@@ -21,8 +21,10 @@ class DarwinVideoSocketTest {
             try {
                 val socket =
                     DarwinVideoSocketFactory().open(Endpoint("127.0.0.1", server.port), AccessToken("t0ken"))
-                delay(READ_DELAY_MS)
-                assertEquals("frame ${FRAMES - 1}", socket.receive()?.decodeToString())
+                repeat(FRAMES) {
+                    delay(READ_DELAY_MS)
+                    assertEquals("frame $it", socket.receive()?.decodeToString())
+                }
                 assertNull(socket.receive())
                 assertEquals(4401, socket.closeCode())
             } finally {

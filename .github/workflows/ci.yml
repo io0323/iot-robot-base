@@ -74,23 +74,29 @@ jobs:
           cache-dependency-path: requirements-dev.lock
       - run: make ios-framework
       - run: make ios-test
-      # 端末に設定された代理のサーバーを使うなら、応答のないここへつなぎに行って失敗する
+      # 受け取ったものを覚える代理のサーバーを、端末に設定する。トークンが渡れば失敗する
       - name: 代理のサーバーを使わない
         run: |
           interface=$(route -n get default | awk '/interface:/ {print $2}')
           service=$(networksetup -listallhardwareports | grep -B1 "Device: $interface$" | sed -n 's/^Hardware Port: //p')
-          # 127.0.0.1 へは代理を通らないので、対照の試験は、家庭内と同じ形のアドレスを自分に足してつなぐ
-          export SIMCTL_CHILD_ROBOT_BASE_DEAD_PROXY=10.88.0.1
-          sudo ifconfig lo0 alias "$SIMCTL_CHILD_ROBOT_BASE_DEAD_PROXY"
+          python3 tools/recording_proxy.py 18999 &
+          proxy=$!
+          curl --silent --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18999/seen
+          # 失敗しても戻す。残すと、CI がこのジョブの記録を送れない
+          reset() {
+            echo "代理が受け取ったもの："; curl --silent http://127.0.0.1:18999/seen | grep 10.77 || true
+            for kind in web secureweb socksfirewall; do
+              sudo networksetup "-set${kind}proxystate" "$service" off
+            done
+            kill "$proxy"
+          }
+          trap reset EXIT
           for kind in web secureweb socksfirewall; do
-            sudo networksetup "-set${kind}proxy" "$service" 127.0.0.1 9
+            sudo networksetup "-set${kind}proxy" "$service" 127.0.0.1 18999
           done
           sudo networksetup -setproxybypassdomains "$service" Empty
-          scutil --proxy
-          (cd app && ./gradlew :data:iosSimulatorArm64Test --rerun)
-          for kind in web secureweb socksfirewall; do
-            sudo networksetup "-set${kind}proxystate" "$service" off
-          done
+          export SIMCTL_CHILD_ROBOT_BASE_PROXY=127.0.0.1:18999
+          cd app && ./gradlew :data:iosSimulatorArm64Test --rerun
       - run: make ios-app
 
   sim-smoke:

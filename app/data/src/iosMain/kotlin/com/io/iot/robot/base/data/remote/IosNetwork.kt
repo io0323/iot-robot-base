@@ -56,13 +56,11 @@ internal fun robotSessionConfiguration(): NSURLSessionConfiguration =
         HTTPShouldSetCookies = false
         HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever
         URLCredentialStorage = null
-        // 端末に設定された代理のサーバーへ、トークンを渡さない。null にすると、端末の設定を使う
-        connectionProxyDictionary = PROXY_KEYS.associateWith { 0 }
+        // 端末に設定された代理のサーバーへ、トークンを渡さない。null にすると、端末の設定を使う。
+        // 使わない（0）と1つずつ書いても、iOS 27 では代理へ送る。空にしたときだけ直接つなぐ
+        connectionProxyDictionary = emptyMap<Any?, Any>()
         timeoutIntervalForRequest = CONNECT_TIMEOUT_S
     }
-
-private val PROXY_KEYS =
-    listOf("HTTPEnable", "HTTPSEnable", "SOCKSEnable", "ProxyAutoConfigEnable", "ProxyAutoDiscoveryEnable")
 
 /** OS の名前の解決を使う。本体は IPv4 で待ち受けるので、IPv6 は使わない。 */
 @OptIn(ExperimentalForeignApi::class)
