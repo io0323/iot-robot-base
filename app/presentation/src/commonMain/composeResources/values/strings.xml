@@ -32,6 +32,8 @@
     <string name="network_reason">同じWi-Fiにいるロボットを探し、操縦するために使います。ほかの目的には使いません</string>
     <string name="network_allow">次へ</string>
     <string name="network_denied">許可がないため、ロボットに接続できません。設定画面で「付近のデバイス」を許可してください</string>
+    <string name="network_denied_local">許可がないため、ロボットに接続できません。設定画面で「ローカルネットワーク」を許可してください</string>
+    <string name="network_check">つながらないときは、設定画面で「ローカルネットワーク」が許可されているかも確認してください</string>
     <string name="network_open_settings">設定画面を開く</string>
 
     <string name="pairing_title">ロボットの登録</string>

@@ -109,6 +109,7 @@ internal val RobotError.text: StringResource
             RobotError.SECRET_UNREADABLE -> Res.string.connection_secret
             RobotError.STORAGE_FAILED -> Res.string.error_storage_failed
             RobotError.NOT_SUPPORTED -> Res.string.not_supported
+            RobotError.NETWORK_DENIED -> Res.string.network_denied_local
             RobotError.UNKNOWN -> Res.string.error_unknown
         }
 

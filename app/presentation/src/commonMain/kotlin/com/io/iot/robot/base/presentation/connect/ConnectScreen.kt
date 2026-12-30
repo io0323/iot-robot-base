@@ -41,10 +41,10 @@ internal fun ConnectScreen(
 ) {
     ScreenColumn(stringResource(Res.string.connect_title)) {
         // 家庭内の通信を許していなくても、取り込んだ履歴は見られる
-        val granted = state.network == NetworkAccess.GRANTED
+        val granted = state.network == NetworkAccess.GRANTED || state.network == NetworkAccess.UNKNOWN
         Paired(state.paired, if (granted) viewModel::open else null, onHistory)
         if (!granted) {
-            NetworkCard(state.network, effects)
+            NetworkCard(state, effects)
         } else {
             DisposableEffect(viewModel) {
                 viewModel.startSearch()
@@ -55,6 +55,12 @@ internal fun ConnectScreen(
             }
             Found(state, viewModel::open)
             Address(state, viewModel)
+            if (state.accessDoubtful) {
+                Text(stringResource(Res.string.network_check))
+                OutlinedButton(onClick = effects::openAppSettings) {
+                    Text(stringResource(Res.string.network_open_settings))
+                }
+            }
             Button(onClick = onPair) { Text(stringResource(Res.string.connect_pair)) }
         }
         TextButton(onClick = onSettings) { Text(stringResource(Res.string.settings)) }
@@ -63,14 +69,15 @@ internal fun ConnectScreen(
 
 @Composable
 private fun NetworkCard(
-    access: NetworkAccess,
+    state: ConnectUiState,
     effects: DeviceEffects,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.network_title), style = MaterialTheme.typography.titleMedium)
-            if (access == NetworkAccess.DENIED) {
-                Text(stringResource(Res.string.network_denied))
+            if (state.network == NetworkAccess.DENIED) {
+                val denied = if (state.accessReadable) Res.string.network_denied else Res.string.network_denied_local
+                Text(stringResource(denied))
                 Button(onClick = effects::openAppSettings) { Text(stringResource(Res.string.network_open_settings)) }
             } else {
                 Text(stringResource(Res.string.network_reason))

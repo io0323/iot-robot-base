@@ -18,8 +18,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** ローカルネットワークの許可。許可の要らない OS では GRANTED にする。 */
-enum class NetworkAccess { GRANTED, NEEDED, DENIED }
+/**
+ * ローカルネットワークの許可。許可の要らない OS では GRANTED にする。
+ *
+ * UNKNOWN は、許可の状態を調べられない OS で使う。使わせるが、つながらなければ、許可の設定も案内する。
+ */
+enum class NetworkAccess { GRANTED, NEEDED, DENIED, UNKNOWN }
 
 data class ConnectUiState(
     val network: NetworkAccess = NetworkAccess.GRANTED,
@@ -33,7 +37,15 @@ data class ConnectUiState(
     val address: String = "",
     val checking: Boolean = false,
     val error: RobotError? = null,
-)
+    /** 許可の状態を調べられる OS か。設定画面での名前が違う。 */
+    val accessReadable: Boolean = true,
+) {
+    /** 許可がないせいかもしれないが、断定できない。 */
+    val accessDoubtful: Boolean
+        get() =
+            network == NetworkAccess.UNKNOWN &&
+                (notFound || discoveryError != null || error == RobotError.NOT_CONNECTED)
+}
 
 class ConnectViewModel(
     private val api: PairingApi,
@@ -53,7 +65,9 @@ class ConnectViewModel(
     }
 
     fun setNetworkAccess(access: NetworkAccess) {
-        _state.update { it.copy(network = access) }
+        _state.update {
+            it.copy(network = access, accessReadable = it.accessReadable && access != NetworkAccess.UNKNOWN)
+        }
     }
 
     /** 接続画面を出している間だけ探す。 */
@@ -69,6 +83,14 @@ class ConnectViewModel(
                 discovery.discover().collect { result ->
                     _state.update {
                         it.copy(
+                            network =
+                                if (result.robotError ==
+                                    RobotError.NETWORK_DENIED
+                                ) {
+                                    NetworkAccess.DENIED
+                                } else {
+                                    it.network
+                                },
                             found = result.getOrDefault(emptyList()),
                             notFound = it.notFound && result.getOrDefault(emptyList()).isEmpty(),
                             discoveryError = result.robotError,

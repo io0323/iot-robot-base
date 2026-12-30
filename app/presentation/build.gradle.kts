@@ -32,13 +32,8 @@ kotlin {
     }
     // 端末やエミュレーターなしで画面を試験するための対象。配るものには含まない
     jvm()
-    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
-        target.binaries.framework {
-            baseName = "RobotBasePresentation"
-            isStatic = true
-            binaryOption("bundleId", "com.io.iot.robot.base.presentation")
-        }
-    }
+    iosArm64()
+    iosSimulatorArm64()
 
     sourceSets {
         commonMain.dependencies {
@@ -51,9 +46,12 @@ kotlin {
             // 履歴の日時を、端末の地域の時刻で出すため
             implementation(libs.kotlinx.datetime)
         }
-        jvmTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
+        }
+        // 画面の試験は、PC の窓と画像の部品を使うので、JVM だけで動かす
+        jvmTest.dependencies {
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
         }
