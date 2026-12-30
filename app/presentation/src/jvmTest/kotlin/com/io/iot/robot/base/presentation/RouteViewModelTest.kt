@@ -169,6 +169,23 @@ class RouteViewModelTest {
         }
 
     @Test
+    fun readsAgainOnlyWhenTheConnectionComesBack() =
+        runTest {
+            opened()
+            val before = routes.loadCount
+            for (delay in 21..25) {
+                gateway.connection.value = ConnectionState.Connected(delay)
+                runCurrent()
+            }
+            assertEquals(before, routes.loadCount)
+            gateway.connection.value = ConnectionState.Reconnecting(1)
+            runCurrent()
+            gateway.connection.value = ConnectionState.Connected(20)
+            runCurrent()
+            assertEquals(before + 1, routes.loadCount)
+        }
+
+    @Test
     fun anotherRobotStartsEmpty() =
         runTest {
             val app = opened()

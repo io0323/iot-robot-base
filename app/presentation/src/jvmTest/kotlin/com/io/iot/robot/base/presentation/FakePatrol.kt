@@ -23,7 +23,12 @@ internal class FakeRoutes(
 ) : RouteApi {
     var answer: suspend () -> Result<Unit> = { Result.success(Unit) }
 
-    override suspend fun load(robot: PairedRobot): Result<Route> = answer().map { saved }
+    var loadCount = 0
+
+    override suspend fun load(robot: PairedRobot): Result<Route> {
+        loadCount++
+        return answer().map { saved }
+    }
 
     override suspend fun save(
         robot: PairedRobot,

@@ -40,8 +40,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -334,9 +335,10 @@ class AppViewModel(
         connecting?.cancel()
         connecting =
             scope.launch {
-                gateway.connection.filterIsInstance<ConnectionState.Connected>().collect {
+                // 遅延の値が変わっただけでは、読み直さない
+                gateway.connection.map { it is ConnectionState.Connected }.distinctUntilChanged().collect { connected ->
                     // つながる前に開いて読めなかった分と、切れている間にほかの端末が変えた分
-                    if (_state.value.screen == Screen.PATROL) route.refresh()
+                    if (connected && _state.value.screen == Screen.PATROL) route.refresh()
                 }
             }
         scope.launch {
