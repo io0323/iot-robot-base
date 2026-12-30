@@ -117,9 +117,9 @@ sim-smoke: setup sim-build
 sim-faults: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/fault_tests.py $(FAULTS)
 
-# アクションの結合試験。ACTIONS="P3a-05" のように選べる
+# アクションの結合試験。ACTIONS="P3a-05" のように選べる。ROUNDS=20 で、選んだ試験を繰り返す
 sim-actions: setup sim-build
-	PYTHONPATH=$(PACKAGES) $(PY) simulator/action_tests.py $(ACTIONS)
+	PYTHONPATH=$(PACKAGES) ROUNDS=$(or $(ROUNDS),1) $(PY) simulator/action_tests.py $(ACTIONS)
 
 # 巡回の結合試験。PATROL="E-05 E-06" のように選べる
 sim-patrol: setup sim-build

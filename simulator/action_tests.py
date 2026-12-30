@@ -7,6 +7,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import random
 import sys
 import time
@@ -596,4 +597,6 @@ def main(cases: list[tuple[str, str, Case]], log: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(CASES, "actions.log"))
+    # ときどきだけ起きる遅れを見つけるために、同じ試験を続けて行う
+    rounds = int(os.environ.get("ROUNDS", "1"))
+    sys.exit(main(CASES * rounds, "actions.log"))
