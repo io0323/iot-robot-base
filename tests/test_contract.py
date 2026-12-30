@@ -215,6 +215,7 @@ async def test_route_validation_agrees_with_the_vectors(
             route = Route.parse(message)
             await RouteStore(store).put(route.model_copy(update={"revision": 0}))
         if "path" in case:
+            assert isinstance(error.value, RouteInvalid | Refused)
             assert error.value.path == case["path"]
     finally:
         store.close()

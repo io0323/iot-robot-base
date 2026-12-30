@@ -417,7 +417,7 @@ async def test_store_requests(service: Service) -> None:
     reply = await service.ask("store.actions.put", revision=None, definition=wave)
     assert (reply["ok"], reply["body"]) == (True, {"revision": 2, "definition": wave})
     reply = await service.ask("store.actions.put", revision=1, definition=wave | {"name": "x"})
-    assert reply["code"] == "INVALID_STATE"
+    assert reply["code"] == "REVISION_CONFLICT"
     reply = await service.ask(
         "store.actions.put", revision=None, definition=wave | {"duration_ms": 1}
     )
