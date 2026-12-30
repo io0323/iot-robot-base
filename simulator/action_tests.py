@@ -204,7 +204,8 @@ async def plays_builtin(bench: Bench, result: Measured) -> None:
         trace = await bench.room.trace(start_ns)
         log = (await robot_log())[lines:]
         begin_ns = int(logged(log, "action.performing")[0]["at_mono_ns"])
-        end_ns = trace.rows[-1]["at_ns"]
+        # 部屋の記録は 5 ms 刻みなので、最後の行は、実際の終わりより早いことがある
+        end_ns = int(logged(log, "action.finished")[0]["at_mono_ns"])
 
         # 目と音の時刻
         media = [

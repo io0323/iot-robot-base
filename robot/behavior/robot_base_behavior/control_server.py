@@ -137,7 +137,8 @@ class ControlServer:
         self._finish_request(peer, message, reply)
 
     def _action_finished(self, action_id: str, code: FinishCode) -> None:
-        logger.info("action.finished", extra={"action_id": action_id, "code": code})
+        extra = {"action_id": action_id, "code": code, "at_mono_ns": time.monotonic_ns()}
+        logger.info("action.finished", extra=extra)
         self._notify("action.finished", code, action_id)
 
     def _visited(self, run_id: str, visit: Visit) -> None:
