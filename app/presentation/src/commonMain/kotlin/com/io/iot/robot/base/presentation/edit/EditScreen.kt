@@ -77,6 +77,8 @@ internal fun EditScreen(
         }
         if (state.confirmingClose) {
             CloseQuestion(viewModel)
+        } else if (state.conflict) {
+            ConflictQuestion(viewModel, enabled = !state.saving)
         }
         state.failure?.let {
             Text(
@@ -103,6 +105,20 @@ private fun CloseQuestion(viewModel: EditViewModel) {
         Button(onClick = viewModel::continueEditing) { Text(stringResource(Res.string.edit_continue)) }
         TextButton(onClick = viewModel::keepAndClose) { Text(stringResource(Res.string.edit_keep)) }
         TextButton(onClick = viewModel::discard) { Text(stringResource(Res.string.edit_discard)) }
+    }
+}
+
+@Composable
+private fun ConflictQuestion(
+    viewModel: EditViewModel,
+    enabled: Boolean,
+) {
+    val suffix = stringResource(Res.string.action_copy_suffix)
+    QuestionCard(stringResource(Res.string.edit_conflict_question)) {
+        Button(onClick = viewModel::reload, enabled = enabled) { Text(stringResource(Res.string.edit_reload)) }
+        TextButton(onClick = { viewModel.saveCopy(suffix) }, enabled = enabled) {
+            Text(stringResource(Res.string.edit_save_copy))
+        }
     }
 }
 

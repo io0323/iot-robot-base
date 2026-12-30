@@ -4,6 +4,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import com.io.iot.robot.base.data.remote.encodeAction
 import com.io.iot.robot.base.domain.action.ActionDefinition
 import com.io.iot.robot.base.domain.action.ActionDraft
 import com.io.iot.robot.base.domain.action.ActionPoint
@@ -14,6 +16,10 @@ import com.io.iot.robot.base.domain.robot.robotError
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -154,24 +160,51 @@ class StoresTest {
             val editing = base.copy(name = "", durationMs = 100, pan = base.pan!! + ActionPoint.Head(500, 90.0))
             val first = database()
             with(RoomActionDraftStore(first) { 1 }) {
-                assertTrue(save("robot-1", ActionDraft(base, base = null)).isSuccess)
-                assertTrue(save("robot-1", ActionDraft(editing, base)).isSuccess)
-                assertTrue(save("robot-2", ActionDraft(base, base = null)).isSuccess)
+                assertTrue(save("robot-1", ActionDraft(base, base = null, baseRevision = null)).isSuccess)
+                assertTrue(save("robot-1", ActionDraft(editing, base, 7)).isSuccess)
+                assertTrue(save("robot-2", ActionDraft(base, base = null, baseRevision = null)).isSuccess)
             }
             first.close()
 
             val second = database()
             with(RoomActionDraftStore(second) { 2 }) {
-                assertEquals(listOf(ActionDraft(editing, base)), drafts("robot-1").first())
+                assertEquals(listOf(ActionDraft(editing, base, 7)), drafts("robot-1").first())
                 assertTrue(remove("robot-1", "wave").isSuccess)
                 assertEquals(emptyList(), drafts("robot-1").first())
                 assertEquals(1, drafts("robot-2").first().size)
                 assertTrue(removeAll("robot-2").isSuccess)
                 assertEquals(emptyList(), drafts("robot-2").first())
             }
-            second.actionDrafts().save(ActionDraftRow("robot-1", "x", "{", null, 0))
+            second.actionDrafts().save(ActionDraftRow("robot-1", "x", "{", null, null, 0))
             assertEquals(emptyList(), RoomActionDraftStore(second) { 3 }.drafts("robot-1").first())
             second.close()
+        }
+
+    /** 版 1 のアプリで残した下書きを、更新で失わない。 */
+    @Test
+    fun draftsSurviveTheUpgrade() =
+        runTest {
+            val base = ActionDefinition("wave", "手を振る", 1000)
+            val schema = Json.parseToJsonElement(File("schemas/${AppDatabase::class.qualifiedName}/1.json").readText())
+            val old = schema.jsonObject.getValue("database").jsonObject
+            val table =
+                old
+                    .getValue("entities")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            val create = table.getValue("createSql").jsonPrimitive.content
+            BundledSQLiteDriver().open(File(folder, "test.db").path).use { file ->
+                file.execSQL(create.replace("\${TABLE_NAME}", "action_drafts"))
+                old.getValue("setupQueries").jsonArray.forEach { file.execSQL(it.jsonPrimitive.content) }
+                file.execSQL("PRAGMA user_version = 1")
+                val text = encodeAction(base)
+                file.execSQL("INSERT INTO action_drafts VALUES ('robot-1', 'wave', '$text', '$text', 5)")
+            }
+            val database = database()
+            val drafts = RoomActionDraftStore(database) { 1 }.drafts("robot-1").first()
+            assertEquals(listOf(ActionDraft(base, base, baseRevision = null)), drafts)
+            database.close()
         }
 
     @Test
@@ -181,7 +214,7 @@ class StoresTest {
             val database = database()
             val drafts = RoomActionDraftStore(database) { 1 }
             assertEquals(emptyList(), drafts.drafts("robot-1").first())
-            val draft = ActionDraft(ActionDefinition("wave", "手", 1000), base = null)
+            val draft = ActionDraft(ActionDefinition("wave", "手", 1000), base = null, baseRevision = null)
             assertEquals(RobotError.STORAGE_FAILED, drafts.save("robot-1", draft).robotError)
             database.close()
         }

@@ -67,6 +67,8 @@ class ControlLoop:
     MAX_CONSECUTIVE_OVERRUNS: Final[int] = 5
     BEHAVIOR_BEAT_INTERVAL_MS: Final[int] = 100
     BEHAVIOR_BEAT_TIMEOUT_MS: Final[int] = 300
+    API_BEAT_INTERVAL_MS: Final[int] = 100
+    API_BEAT_TIMEOUT_MS: Final[int] = 500
 
 
 class Safety:
@@ -114,6 +116,7 @@ class Patrol:
     MARKER_SIDE_M: Final[float] = 0.1
     SEARCH_TIMEOUT_MS: Final[int] = 30000
     BLOCKED_TIMEOUT_MS: Final[int] = 10000
+    APPROACH_TIMEOUT_MS: Final[int] = 90000
     MARKER_LOST_MS: Final[int] = 1000
     RETURN_TIMEOUT_MS: Final[int] = 480000
     ARRIVE_DISTANCE_M: Final[float] = 0.53
@@ -134,3 +137,4 @@ class Action:
     ANGULAR_MAX_RPS: Final[float] = 1.0
     INTERPOLATION_TOLERANCE_DEG: Final[float] = 0.001
     CUSTOM_MAX_COUNT: Final[int] = 20
+    CONTROLLER_SILENT_MS: Final[int] = 2000

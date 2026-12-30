@@ -47,6 +47,7 @@ class Backend:
             "patrol": None,
         }
         self.to_motiond: list[Message] = []
+        self.api_beats: list[float] = []
         self.to_behavior: list[Message] = []
         self.behavior_delay_s = 0.0
         # 操縦を始められない理由。なければ始める
@@ -74,6 +75,9 @@ class Backend:
         self.safety |= {"safety": safety, "reasons": sorted(reasons)}
 
     async def _on_safety(self, peer: IpcPeer, message: Message) -> None:
+        if message["type"] == "beat":
+            self.api_beats.append(time.monotonic())
+            return
         self.to_motiond.append(message)
         if not self.motiond_alive:
             return

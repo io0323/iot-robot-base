@@ -78,17 +78,28 @@ class RobotHttpTest {
     fun readsAndWritesActions() =
         runBlocking {
             val nod = encodeAction(action.copy(id = "nod"))
-            body = """{"actions":[$nod,${encodeAction(action)},{"schema":2,"id":"future"}]}"""
+            val future = """{"revision":3,"definition":{"schema":2,"id":"future"}}"""
+            val wave = """{"revision":2,"definition":${encodeAction(action)}}"""
+            body = """{"actions":[{"revision":1,"definition":$nod},$wave,$future]}"""
             val list = actions().list(robot).getOrThrow()
             assertEquals(listOf("nod" to true, "wave" to false), list.actions.map { it.definition.id to it.builtin })
+            assertEquals(listOf(1, 2), list.actions.map { it.revision })
             assertEquals(1, list.unreadable)
 
             body = ""
-            assertTrue(actions().save(robot, action).isSuccess)
-            assertEquals(action, decodeAction(bodies.last()))
+            assertTrue(actions().save(robot, action, revision = null).isSuccess)
+            // 新しいものでも、項目を省かずに null を送る
+            assertEquals("""{"revision":null,"definition":${encodeAction(action)}}""", bodies.last())
+            assertTrue(actions().save(robot, action, revision = 2).isSuccess)
+            assertEquals("""{"revision":2,"definition":${encodeAction(action)}}""", bodies.last())
             assertTrue(actions().delete(robot, "wave").isSuccess)
             assertEquals(
-                listOf("GET /v1/actions", "PUT /v1/actions/wave", "DELETE /v1/actions/wave").map { "$it Bearer t0ken" },
+                listOf(
+                    "GET /v1/actions",
+                    "PUT /v1/actions/wave",
+                    "PUT /v1/actions/wave",
+                    "DELETE /v1/actions/wave",
+                ).map { "$it Bearer t0ken" },
                 received,
             )
         }
@@ -97,8 +108,12 @@ class RobotHttpTest {
     fun actionFailuresKeepTheReason() =
         runBlocking {
             status = 409
+            for (error in listOf(RobotError.ACTION_LIMIT, RobotError.ACTIONS_TOO_LARGE, RobotError.ACTION_IN_USE)) {
+                body = """{"code":"$error","message":""}"""
+                assertEquals(error, actions().save(robot, action, revision = 1).robotError)
+            }
             body = """{"code":"INVALID_STATE","message":"t0ken"}"""
-            val refused = actions().save(robot, action)
+            val refused = actions().save(robot, action, revision = 1)
             assertEquals(RobotError.INVALID_STATE, refused.robotError)
             assertFalse("t0ken" in refused.exceptionOrNull()!!.stackTraceToString())
             status = 200

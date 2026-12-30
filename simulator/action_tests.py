@@ -7,6 +7,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import random
 import sys
 import time
@@ -16,7 +17,15 @@ from typing import Any
 
 import httpx
 from action_samples import Definition, custom, driving, largest
-from fault_tests import MAX_RETRIES, STILL_M, Measured, loop_timing, robot_log, stopped_by_overrun
+from fault_tests import (
+    MAX_RETRIES,
+    STILL_M,
+    Measured,
+    host_delays,
+    loop_timing,
+    retry_note,
+    robot_log,
+)
 from robot_base_behavior.action.definition import ActionDefinition
 from robot_base_behavior.action.interpolate import angle_at
 from robot_base_common.constants import Protocol, Safety
@@ -49,6 +58,9 @@ LONG = driving("long", 10_000, SPEED_MPS)
 # 目標を送る周期と、首が目標に追いつくまでの遅れ
 HEAD_LAG_MS = 150
 HEAD_ERROR_DEG = 0.5
+API_LOST_LIMIT_MS = 540  # F-12。心拍の途絶えの 500 ms と、制御の2周
+API_WATCHDOG_S = 10  # 固まった robot-api を、監視が落とすまで
+SILENT_LIMIT_MS = 2600  # OQ-23。途絶えたとみなす 2 秒と、中断して減速を始めるまで
 DISCONNECT_LIMIT_MS = 500
 BEAT_LIMIT_MS = 200
 
@@ -60,6 +72,8 @@ class Bench:
         self.room = Room(http)
         self.pilot: Pilot
         self.others: list[Pilot] = []
+        # 最後に見た版
+        self.revisions: dict[str, int] = {}
         self.secrets = [token, hashlib.sha256(token.encode()).hexdigest(), read_pairing_secret()]
 
     # --- API ---
@@ -69,21 +83,31 @@ class Bench:
         headers = {"Authorization": f"Bearer {self.token}"}
         return await self.http.request(method, path, headers=headers, **options)
 
-    async def save(self, definition: Definition) -> None:
-        response = await self.call("PUT", definition["id"], json=definition)
+    async def put(self, definition: Definition, revision: int | None) -> httpx.Response:
+        body = {"revision": revision, "definition": definition}
+        return await self.call("PUT", definition["id"], json=body)
+
+    async def save(self, definition: Definition) -> int:
+        """覚えている版で保存する。ほかの端末の変更があれば、断られて失敗になる。"""
+        response = await self.put(definition, self.revisions.get(definition["id"]))
         check(response.status_code == 200, response.text[:300])
+        revision = int(response.json()["revision"])
+        self.revisions[definition["id"]] = revision
+        return revision
 
     async def list(self) -> list[Definition]:
         response = await self.call("GET")
         check(response.status_code == 200, response.text[:300])
-        actions: list[Definition] = response.json()["actions"]
-        return actions
+        actions = response.json()["actions"]
+        self.revisions = {item["definition"]["id"]: item["revision"] for item in actions}
+        return [item["definition"] for item in actions]
 
     async def clear(self) -> None:
         for action in await self.list():
             if action["id"] not in BUILTIN:
                 response = await self.call("DELETE", action["id"])
                 check(response.status_code == 204, response.text)
+                del self.revisions[action["id"]]
 
     # --- 準備 ---
 
@@ -118,6 +142,7 @@ class Bench:
 
     async def run_up(self) -> None:
         """走行を含むアクションを始め、速さが落ち着くまで待つ。"""
+        await self.list()
         await self.save(LONG)
         await self.play("long")
         await asyncio.sleep(RUN_UP_S)
@@ -187,7 +212,8 @@ async def plays_builtin(bench: Bench, result: Measured) -> None:
         trace = await bench.room.trace(start_ns)
         log = (await robot_log())[lines:]
         begin_ns = int(logged(log, "action.performing")[0]["at_mono_ns"])
-        end_ns = trace.rows[-1]["at_ns"]
+        # 部屋の記録は 5 ms 刻みなので、最後の行は、実際の終わりより早いことがある
+        end_ns = int(logged(log, "action.finished")[0]["at_mono_ns"])
 
         # 目と音の時刻
         media = [
@@ -242,10 +268,11 @@ async def saves_restarts_plays_deletes(bench: Bench, result: Measured) -> None:
     code = await bench.pilot.ask("mode.start", mode="ACTION", action_id="wave")
     check(code == "NOT_FOUND", code)
     too_fast = driving("back", 1000, -0.16)
-    refused = await bench.call("PUT", "back", json=too_fast)
+    refused = await bench.put(too_fast, None)
     check(refused.json()["path"] == "tracks.drive[0].linear_mps", refused.text)
     for method in ("PUT", "DELETE"):
-        response = await bench.call(method, "nod", json=wave | {"id": "nod"})
+        body = {"revision": 1, "definition": wave | {"id": "nod"}}
+        response = await bench.call(method, "nod", json=body)
         check(response.json()["code"] == "BUILTIN_READONLY", response.text)
     result.note("保存、再起動、再生、削除ができる。後退 0.16 m/s と標準の変更は断る")
 
@@ -281,15 +308,14 @@ async def disconnected(bench: Bench, result: Measured, how: str) -> None:
         bench.pilot.quiet = True
         await asyncio.sleep(1)
         silent_ns = (await bench.room.trace(2**62)).last_from_app_ns
-        await asyncio.sleep(Protocol.ROBOT_DISCONNECT_AFTER_MS / 1000)
+        await asyncio.sleep(SILENT_LIMIT_MS / 1000)
     await asyncio.sleep(1.5)
     trace = await bench.room.trace()
     if how == "silent":
         assert silent_ns is not None  # noqa: S101
         at_ns = silent_ns
         slowing = trace.slowing_ms(at_ns)
-        limit = Protocol.ROBOT_DISCONNECT_AFTER_MS + DISCONNECT_LIMIT_MS
-        result.at_most("最後の通信から減速の開始", slowing, limit)
+        result.at_most("最後の通信から減速の開始", slowing, SILENT_LIMIT_MS)
     else:
         at_ns = (
             start_ns
@@ -302,10 +328,18 @@ async def disconnected(bench: Bench, result: Measured, how: str) -> None:
     check([entry["code"] for entry in ended] == ["disconnected"], ended)
     if how == "api":
         await wait_for_start(time.monotonic(), bench.token, bench.http)
+    if how == "silent":
+        # 接続を切るまでの 5 秒は変えていない
+        closed_after_s = Protocol.ROBOT_DISCONNECT_AFTER_MS / 1000
+        async with asyncio.timeout(closed_after_s + 1):
+            await bench.pilot.connection.wait_closed()
+        check(bench.pilot.connection.close_code == Protocol.WS_CLOSE_IDLE, "closed otherwise")
     # つなぎ直して操縦権を取り直しても、続きは始まらない
     bench.pilot = await Pilot.open(bench.token)
     await bench.pilot.must("control.acquire")
     check("COMM_LOST" not in bench.pilot.status["reasons"], bench.pilot.status)
+    # robot-api が落ちたときは、再生の中断と、motiond の理由の両方が残る
+    check(("API_LOST" in bench.pilot.status["reasons"]) == (how == "api"), bench.pilot.status)
     result.note(await bench.nothing_restarts(at_ns))
 
 
@@ -361,12 +395,36 @@ async def stuck_behavior(bench: Bench, result: Measured) -> None:
     await bench.room.fault("proc.stop behavior")
     await asyncio.sleep(1)
     trace = await bench.room.trace()
-    at_ns = trace.fault_ns("proc.stop behavior")
-    result.at_most("減速の開始", trace.slowing_ms(at_ns), 340)
+    at_ns = trace.signal_ns("proc.stop behavior")
+    slowing_ms = trace.slowing_ms(at_ns)
+    result.at_most("減速の開始", slowing_ms, 340)
+    result.note(trace.signal_delay("proc.stop behavior", slowing_ms))
     result.note(f"停止 {trace.stop_ms(at_ns):.0f} ms、{trace.distance_m(at_ns):.3f} m")
     await bench.pilot.wait_safety("SAFE_STOP", "BEHAVIOR_LOST")
     # 監視で落とされて、起動し直すのを待つ
     await bench.pilot.wait_status(lambda status: status["mode"] == "UNKNOWN")
+    result.note(await bench.nothing_restarts(at_ns))
+
+
+async def stuck_api(bench: Bench, result: Measured) -> None:
+    """F-12。アプリの緊急停止が届かない間は、動かさない。"""
+    await bench.prepare(START_X_M)
+    await bench.run_up()
+    await bench.room.fault("proc.stop api")
+    await asyncio.sleep(1.2)
+    trace = await bench.room.trace()
+    at_ns = trace.signal_ns("proc.stop api")
+    slowing_ms = trace.slowing_ms(at_ns)
+    result.at_most("減速の開始", slowing_ms, API_LOST_LIMIT_MS)
+    result.note(trace.signal_delay("proc.stop api", slowing_ms))
+    result.note(f"停止 {trace.stop_ms(at_ns):.0f} ms、{trace.distance_m(at_ns):.3f} m")
+    # 監視で落とされて、起動し直すのを待つ
+    await bench.pilot.close()
+    await asyncio.sleep(API_WATCHDOG_S)
+    await wait_for_start(time.monotonic(), bench.token, bench.http)
+    bench.pilot = await Pilot.open(bench.token)
+    await bench.pilot.must("control.acquire")
+    check("API_LOST" in bench.pilot.status["reasons"], bench.pilot.status)
     result.note(await bench.nothing_restarts(at_ns))
 
 
@@ -381,8 +439,8 @@ async def twenty_largest(bench: Bench, result: Measured) -> None:
         started = time.monotonic()
         await bench.save(largest(f"largest-{i:02}"))
         saving.append((time.monotonic() - started) * 1000)
-    refused = await bench.call("PUT", "extra", json=custom("extra", 100))
-    check(refused.json()["code"] == "INVALID_STATE", refused.text)
+    refused = await bench.put(custom("extra", 100), None)
+    check(refused.json()["code"] == "ACTION_LIMIT", refused.text)
     await bench.save(largest("largest-00"))
     for _ in range(20):
         started = time.monotonic()
@@ -406,6 +464,7 @@ async def twenty_largest(bench: Bench, result: Measured) -> None:
 
 async def blocked_by_a_wall(bench: Bench, result: Measured) -> None:
     """OQ-19。壁の前で止めた後は、許可も戻らない。"""
+    await bench.list()
     await bench.save(LONG)
     await bench.prepare(x_m=0.9)
     start_ns = (await bench.room.trace(2**62)).now_ns
@@ -435,7 +494,7 @@ async def killed_while_saving(bench: Bench, result: Measured) -> None:
     current, outcomes = "0", {"済み": 0, "していない": 0}
     for trial in range(1, 7):
         definition = largest("kept") | {"name": str(trial)}
-        task = asyncio.create_task(bench.call("PUT", "kept", json=definition))
+        task = asyncio.create_task(bench.put(definition, bench.revisions["kept"]))
         await asyncio.sleep(chooser.uniform(0.0, 0.03))
         await bench.room.fault("proc.kill behavior")
         accepted = (await task).status_code == 200
@@ -479,6 +538,7 @@ CASES: list[tuple[str, str, Case]] = [
     ("P3a-07", "再生中の緊急停止", with_option(estop, False)),
     ("P3a-07", "操縦権のない端末の緊急停止", with_option(estop, True)),
     ("P3a-08", "再生中の behavior の固まり", stuck_behavior),
+    ("F-12", "再生中の robot-api の固まり", stuck_api),
     ("P3a-09", "上限の大きさの20件", twenty_largest),
     ("P3a-10", "保存中の強制終了", killed_while_saving),
 ]
@@ -495,7 +555,7 @@ async def attempt(bench: Bench, case: Case) -> Measured:
     return result
 
 
-async def run(started: float, wanted: set[str]) -> bool:
+async def run(started: float, cases: list[tuple[str, str, Case]], wanted: set[str]) -> bool:
     ok = True
 
     def report(name: str, lines: list[str], failures: list[str]) -> None:
@@ -509,23 +569,25 @@ async def run(started: float, wanted: set[str]) -> bool:
     async with httpx.AsyncClient(timeout=10) as http:
         report("起動", [await wait_for_start(started, token, http)], [])
         bench = Bench(token, http)
-        retries = 0
-        for identifier, title, case in CASES:
+        retries: list[str] = []
+        for identifier, title, case in cases:
             if wanted and identifier.upper() not in wanted:
                 continue
             for remaining in range(MAX_RETRIES, -1, -1):
                 lines = len(await robot_log())
                 result = await attempt(bench, case)
-                # 開発機が止まったことによる SENSOR_FAULT だけを、記録を残してやり直す（OQ-10）
-                overrun = stopped_by_overrun((await robot_log())[lines:])
-                if not (result.failures and remaining and overrun):
+                if not result.failures or remaining == 0:
                     break
-                retries += 1
+                # 開発機の遅れによる SENSOR_FAULT だけを、記録を残してやり直す（OQ-10、OQ-27）
+                delays = host_delays((await robot_log())[lines:], await robot_log("sim"))
+                if not delays:
+                    break
+                retries.append(f"{identifier}（{'、'.join(delays)}）")
                 detail = "; ".join(result.lines + result.failures)
-                print(f"RETRY {identifier} {title}: 周期の超過による失敗: {detail}", flush=True)
+                print(f"RETRY {identifier} {title}: {'、'.join(delays)}: {detail}", flush=True)
             report(f"{identifier} {title}", result.lines, result.failures)
     logs = await asyncio.to_thread(compose_logs)
-    report("制御周期", [loop_timing(logs), f"超過によるやり直し {retries} 回"], [])
+    report("制御周期", [loop_timing(logs), retry_note(retries)], [])
     try:
         report("秘密の値", [check_secrets({"logs": logs}, bench.secrets)], [])
     except Failure as error:
@@ -533,16 +595,19 @@ async def run(started: float, wanted: set[str]) -> bool:
     return ok
 
 
-def main() -> int:
+def main(cases: list[tuple[str, str, Case]], log: str) -> int:
     ok = False
+    wanted = {argument.upper() for argument in sys.argv[1:]}
     try:
-        ok = asyncio.run(run(start_simulator(), {argument.upper() for argument in sys.argv[1:]}))
+        ok = asyncio.run(run(start_simulator(), cases, wanted))
         Path(__file__).with_name("build").mkdir(exist_ok=True)
-        save_logs("actions.log")
+        save_logs(log)
     finally:
         compose("down", "--volumes")
     return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # ときどきだけ起きる遅れを見つけるために、同じ試験を続けて行う
+    rounds = int(os.environ.get("ROUNDS", "1"))
+    sys.exit(main(CASES * rounds, "actions.log"))

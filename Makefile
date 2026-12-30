@@ -9,8 +9,10 @@ GCOV := $(if $(filter Darwin,$(shell uname)),xcrun llvm-cov gcov,gcov)
 GCOVR := .venv/bin/gcovr --root . --object-directory $(MOTIOND)/build-cov --txt-metric branch \
 	--exclude-throw-branches --gcov-executable "$(GCOV)" $(MOTIOND)/build-cov
 PLAYBACK_TESTS := robot/behavior/tests/test_playback.py
-# 35章「品質ゲート」。action の網羅率は85%以上
-ACTION_COV := --cov=robot_base_behavior.action --cov-report=
+PATROL_TESTS := robot/behavior/tests/test_patrol.py robot/behavior/tests/test_patrol_job.py
+# 35章「品質ゲート」。どれも網羅率は85%以上
+COVERED := action patrol vision
+BEHAVIOR_COV := $(foreach name,$(COVERED),--cov=robot_base_behavior.$(name)) --cov-report=
 COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain
 CXX_SOURCES = $(shell find $(MOTIOND)/include $(MOTIOND)/src $(MOTIOND)/tests -name '*.?pp')
@@ -26,7 +28,7 @@ endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-qr app-e2e android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-qr vision-accuracy app-e2e android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -46,14 +48,14 @@ test: test-python test-cpp test-kotlin
 # 互いに関係のない組を並べて動かす。どれかが失敗したら全体も失敗にする
 test-python: setup
 	@pids=(); \
-	COVERAGE_FILE=.coverage.units $(PY) -m pytest -q $(ACTION_COV) robot/common robot/behavior simulator --ignore $(PLAYBACK_TESTS) & pids+=($$!); \
-	COVERAGE_FILE=.coverage.playback $(PY) -m pytest -q $(ACTION_COV) $(PLAYBACK_TESTS) & pids+=($$!); \
+	COVERAGE_FILE=.coverage.units $(PY) -m pytest -q $(BEHAVIOR_COV) robot/common robot/behavior simulator $(addprefix --ignore=,$(PLAYBACK_TESTS) $(PATROL_TESTS)) & pids+=($$!); \
+	COVERAGE_FILE=.coverage.playback $(PY) -m pytest -q $(BEHAVIOR_COV) $(PLAYBACK_TESTS) & pids+=($$!); \
 	$(PY) -m pytest -q robot/api/tests/test_api.py & pids+=($$!); \
 	$(PY) -m pytest -q robot/api --ignore robot/api/tests/test_api.py & pids+=($$!); \
-	$(PY) -m pytest -q tests & pids+=($$!); \
+	{ $(PY) -m pytest -q tests && COVERAGE_FILE=.coverage.patrol $(PY) -m pytest -q $(BEHAVIOR_COV) $(PATROL_TESTS); } & pids+=($$!); \
 	status=0; for pid in "$${pids[@]}"; do wait $$pid || status=1; done; exit $$status
-	@$(PY) -m coverage combine --quiet .coverage.units .coverage.playback
-	$(PY) -m coverage report --fail-under=85
+	@$(PY) -m coverage combine --quiet .coverage.units .coverage.playback .coverage.patrol
+	for name in $(COVERED); do $(PY) -m coverage report --include="*/robot_base_behavior/$$name/*,*/robot_base_behavior/$$name.py" --fail-under=85 || exit 1; done
 
 $(MOTIOND_BUILD)/build.ninja: $(MOTIOND)/CMakeLists.txt
 	cmake -S $(MOTIOND) -B $(MOTIOND_BUILD) -G Ninja -DCMAKE_BUILD_TYPE=Debug -DROBOT_BASE_SANITIZE=ON
@@ -115,9 +117,17 @@ sim-smoke: setup sim-build
 sim-faults: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/fault_tests.py $(FAULTS)
 
-# アクションの結合試験。ACTIONS="P3a-05" のように選べる
+# アクションの結合試験。ACTIONS="P3a-05" のように選べる。ROUNDS=20 で、選んだ試験を繰り返す
 sim-actions: setup sim-build
-	PYTHONPATH=$(PACKAGES) $(PY) simulator/action_tests.py $(ACTIONS)
+	PYTHONPATH=$(PACKAGES) ROUNDS=$(or $(ROUNDS),1) $(PY) simulator/action_tests.py $(ACTIONS)
+
+# 巡回の結合試験。PATROL="E-05 E-06" のように選べる
+sim-patrol: setup sim-build
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/patrol_tests.py $(PATROL)
+
+# 仮想のカメラでの、マーカーの方位と距離の誤差
+vision-accuracy: setup
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/vision_accuracy.py
 
 # アプリの通信の部品で、シミュレーターのロボットを操縦する。端末もエミュレーターも使わない
 app-e2e: sim-build

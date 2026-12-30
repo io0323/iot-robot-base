@@ -30,6 +30,7 @@ struct Head {
 using MotionMessage = std::variant<Beat, Velocity, Head>;
 
 // robot-api → motiond
+struct ApiBeat {};
 struct Estop {
   std::string request_id;
 };
@@ -40,7 +41,7 @@ struct Ack {
   std::string request_id;
   std::uint32_t reasons{0};
 };
-using SafetyMessage = std::variant<Estop, Release, Ack>;
+using SafetyMessage = std::variant<ApiBeat, Estop, Release, Ack>;
 
 // motiond → behavior
 struct Telemetry {

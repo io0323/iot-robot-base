@@ -26,24 +26,24 @@ class ActionHttpApi(
     override suspend fun list(robot: PairedRobot): Result<ActionList> =
         call(robot, HttpMethod.Get, "/v1/actions") { text ->
             val elements = protocolJson.decodeFromString<ActionsResponseDto>(text).actions
-            val definitions =
+            val actions =
                 elements.mapNotNull {
                     try {
-                        protocolJson.decodeFromJsonElement<ActionDto>(it).toDomain()
+                        val saved = protocolJson.decodeFromJsonElement<SavedActionDto>(it)
+                        val definition = saved.definition.toDomain()
+                        SavedAction(definition, saved.revision, builtin = definition.id in BUILTIN_ACTION_IDS)
                     } catch (_: SerializationException) {
                         null
                     }
                 }
-            ActionList(
-                actions = definitions.map { SavedAction(it, builtin = it.id in BUILTIN_ACTION_IDS) },
-                unreadable = elements.size - definitions.size,
-            )
+            ActionList(actions, unreadable = elements.size - actions.size)
         }
 
     override suspend fun save(
         robot: PairedRobot,
         definition: ActionDefinition,
-    ): Result<Unit> = callFor(robot, HttpMethod.Put, definition.id, encodeAction(definition))
+        revision: Int?,
+    ): Result<Unit> = callFor(robot, HttpMethod.Put, definition.id, encodeSave(definition, revision))
 
     override suspend fun delete(
         robot: PairedRobot,

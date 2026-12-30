@@ -94,6 +94,7 @@ class AppViewModel(
         EditViewModel(
             api = dependencies.actions,
             drafts = dependencies.drafts,
+            ids = ids,
             scope = scope,
             onClosed = {
                 _state.update { if (it.screen == Screen.ACTION_EDIT) it.copy(screen = Screen.ACTIONS) else it }
@@ -163,8 +164,20 @@ class AppViewModel(
     }
 
     fun editAction(item: ActionItem) {
-        if (!item.builtin) {
-            openEditor(item.definition, item.saved?.definition)
+        val draft = item.draft
+        val saved = item.saved
+        when {
+            item.builtin -> {}
+
+            // 下書きの後に変わっていなければ、今の版の続きとして扱う
+            draft == null || draft.base == saved?.definition -> {
+                openEditor(item.definition, saved?.definition, saved?.revision)
+            }
+
+            // 最新の版を渡すと、下書きの後にほかの端末が加えた変更を、断られずに消してしまう
+            else -> {
+                openEditor(draft.definition, draft.base, draft.baseRevision)
+            }
         }
     }
 
@@ -172,14 +185,15 @@ class AppViewModel(
     fun duplicateAction(
         item: ActionItem,
         suffix: String,
-    ) = openEditor(item.definition.duplicate(ids.next(), suffix), base = null)
+    ) = openEditor(item.definition.duplicate(ids.next(), suffix), base = null, baseRevision = null)
 
     private fun openEditor(
         definition: ActionDefinition,
         base: ActionDefinition?,
+        baseRevision: Int?,
     ) {
         val robot = _state.value.robot ?: return
-        edit.open(robot, definition, base)
+        edit.open(robot, definition, base, baseRevision)
         _state.update { it.copy(screen = Screen.ACTION_EDIT) }
         scope.launch { endOperation() }
     }

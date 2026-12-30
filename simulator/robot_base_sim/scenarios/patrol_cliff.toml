@@ -1,0 +1,23 @@
+# 旋回できないと近づけない部屋。始めの向きから、番号1は左、出発点は右へ24度に見え続ける
+seed = 20261230
+
+[room]
+width_m = 3.4
+depth_m = 2.8
+
+[start]
+x_m = 0.0
+y_m = 0.0
+heading_deg = 0
+
+[[markers]]
+id = 0
+x_m = 1.4
+y_m = -0.623
+facing_deg = 180
+
+[[markers]]
+id = 1
+x_m = 1.4
+y_m = 0.623
+facing_deg = 180

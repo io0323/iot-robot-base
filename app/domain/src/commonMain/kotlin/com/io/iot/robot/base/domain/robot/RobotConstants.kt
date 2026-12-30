@@ -66,6 +66,8 @@ object RobotConstants {
         const val MAX_CONSECUTIVE_OVERRUNS: Int = 5
         const val BEHAVIOR_BEAT_INTERVAL_MS: Int = 100
         const val BEHAVIOR_BEAT_TIMEOUT_MS: Int = 300
+        const val API_BEAT_INTERVAL_MS: Int = 100
+        const val API_BEAT_TIMEOUT_MS: Int = 500
     }
 
     object Safety {
@@ -113,6 +115,7 @@ object RobotConstants {
         const val MARKER_SIDE_M: Double = 0.1
         const val SEARCH_TIMEOUT_MS: Int = 30000
         const val BLOCKED_TIMEOUT_MS: Int = 10000
+        const val APPROACH_TIMEOUT_MS: Int = 90000
         const val MARKER_LOST_MS: Int = 1000
         const val RETURN_TIMEOUT_MS: Int = 480000
         const val ARRIVE_DISTANCE_M: Double = 0.53
@@ -133,5 +136,6 @@ object RobotConstants {
         const val ANGULAR_MAX_RPS: Double = 1.0
         const val INTERPOLATION_TOLERANCE_DEG: Double = 0.001
         const val CUSTOM_MAX_COUNT: Int = 20
+        const val CONTROLLER_SILENT_MS: Int = 2000
     }
 }

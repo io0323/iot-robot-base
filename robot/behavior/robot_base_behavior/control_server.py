@@ -16,8 +16,13 @@ from robot_base_common.messages import (
     ControllerLost,
     ControlStart,
     ControlStop,
+    EventKind,
     FinishCode,
     Reply,
+    RunResult,
+    StoreActionsDelete,
+    StoreActionsList,
+    StoreActionsPut,
     StoreRequest,
     describe,
     parse_control,
@@ -26,6 +31,8 @@ from robot_base_common.messages import (
 from .action.service import ActionService
 from .mode import ModeManager
 from .motion_client import MotionClient
+from .patrol.machine import Visit
+from .patrol.service import PatrolService
 from .store import RobotStore, StoreError
 
 logger = logging.getLogger(__name__)
@@ -39,11 +46,13 @@ class ControlServer:
         motion: MotionClient,
         store: RobotStore,
         actions: ActionService,
+        patrol: PatrolService,
     ) -> None:
         self._modes = modes
         self._motion = motion
         self._store = store
         self._actions = actions
+        self._patrol = patrol
         self._ipc = IpcServer(path, self._receive, self._disconnected)
         self._tasks: asyncio.TaskGroup | None = None
 
@@ -62,7 +71,7 @@ class ControlServer:
             "pan_deg": telemetry.pan_deg if telemetry else None,
             "tilt_deg": telemetry.tilt_deg if telemetry else None,
             "battery_v": telemetry.battery_v if telemetry else None,
-            "patrol": None,
+            "patrol": self._patrol.progress,
         }
 
     async def _publish(self) -> None:
@@ -99,6 +108,13 @@ class ControlServer:
         self._finish_request(peer, message, reply)
 
     async def _start(self, request: ControlStart) -> Reply:
+        if request.mode == "PATROL":
+            return await self._modes.start_job(
+                "PATROL",
+                lambda: self._patrol.prepare(request.recv_mono_ns, self._visited),
+                self._spawn,
+                self._patrol_finished,
+            )
         if request.mode != "ACTION":
             code = await self._modes.start(request.mode)
             if code is None:
@@ -106,27 +122,47 @@ class ControlServer:
             return Reply(code)
         action_id = request.action_id
         assert action_id is not None  # noqa: S101  ControlStart が確かめている
-        return await self._modes.start_action(
+        return await self._modes.start_job(
+            "ACTION",
             lambda: self._actions.prepare(action_id, request.recv_mono_ns),
             self._spawn,
             lambda code: self._action_finished(action_id, code),
         )
 
     async def _store_request(self, peer: IpcPeer, message: Message, request: StoreRequest) -> None:
-        self._finish_request(peer, message, await self._actions.handle(request))
+        if isinstance(request, StoreActionsList | StoreActionsPut | StoreActionsDelete):
+            reply = await self._actions.handle(request)
+        else:
+            reply = await self._patrol.handle(request)
+        self._finish_request(peer, message, reply)
 
     def _action_finished(self, action_id: str, code: FinishCode) -> None:
+        extra = {"action_id": action_id, "code": code, "at_mono_ns": time.monotonic_ns()}
+        logger.info("action.finished", extra=extra)
+        self._notify("action.finished", code, action_id)
+
+    def _visited(self, run_id: str, visit: Visit) -> None:
+        """地点を確定した後に呼ぶ。受け取った端末が、すぐに記録を読めるようにする。"""
+        self._notify("patrol.visit", "reached" if visit.reason is None else "unreached", run_id)
+
+    def _patrol_finished(self, result: RunResult) -> None:
+        progress = self._patrol.progress
+        assert progress is not None  # noqa: S101
+        self._patrol.finished()
+        logger.info("patrol.finished", extra={"run_id": progress["run_id"], "code": result})
+        self._notify("patrol.finished", result, progress["run_id"])
+
+    def _notify(self, kind: EventKind, code: str, detail: str) -> None:
         at_ms = time.time_ns() // 1_000_000
         # 出来事を受け取った端末に、終わる前の状態を見せない
         self._ipc.broadcast(self.state())
-        event = {"at_ms": at_ms, "kind": "action.finished", "code": code, "detail": action_id}
+        event = {"at_ms": at_ms, "kind": kind, "code": code, "detail": detail}
         self._ipc.broadcast({"type": "event", **event})
-        logger.info("action.finished", extra={"action_id": action_id, "code": code})
-        self._spawn(self._save_event(at_ms, code, action_id))
+        self._spawn(self._save_event(at_ms, kind, code, detail))
 
-    async def _save_event(self, at_ms: int, code: FinishCode, action_id: str) -> None:
+    async def _save_event(self, at_ms: int, kind: EventKind, code: str, detail: str) -> None:
         try:
-            await self._store.add_event(at_ms, "action.finished", code, action_id)
+            await self._store.add_event(at_ms, kind, code, detail)
         except StoreError as error:
             logger.error("event.not_saved", extra={"detail": str(error)})
 

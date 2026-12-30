@@ -47,6 +47,9 @@
     "safety_to_motiond": {
       "oneOf": [
         {
+          "$ref": "#/$defs/safety.beat"
+        },
+        {
           "$ref": "#/$defs/safety.estop"
         },
         {
@@ -92,6 +95,24 @@
         },
         {
           "$ref": "#/$defs/control.controller.lost"
+        },
+        {
+          "$ref": "#/$defs/control.store.route.get"
+        },
+        {
+          "$ref": "#/$defs/control.store.route.put"
+        },
+        {
+          "$ref": "#/$defs/control.store.runs.list"
+        },
+        {
+          "$ref": "#/$defs/control.store.runs.get"
+        },
+        {
+          "$ref": "#/$defs/control.store.runs.delete"
+        },
+        {
+          "$ref": "#/$defs/control.store.photos.get"
         }
       ]
     },
@@ -304,6 +325,17 @@
         "temp_c",
         "humid_pct",
         "ranges_m"
+      ]
+    },
+    "safety.beat": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "beat"
+        }
+      },
+      "required": [
+        "type"
       ]
     },
     "safety.estop": {
@@ -650,6 +682,17 @@
         },
         "definition": {
           "type": "object"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -657,7 +700,8 @@
         "request_id",
         "client_id",
         "recv_mono_ns",
-        "definition"
+        "definition",
+        "revision"
       ]
     },
     "control.store.actions.delete": {
@@ -689,6 +733,194 @@
         "client_id",
         "recv_mono_ns",
         "action_id"
+      ]
+    },
+    "control.store.route.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.route.get"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.store.route.put": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.route.put"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "route": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "route"
+      ]
+    },
+    "control.store.runs.list": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.runs.list"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "x-maximum": "patrol.runs_page_max"
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "before",
+        "limit"
+      ]
+    },
+    "control.store.runs.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.runs.get"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "run_id"
+      ]
+    },
+    "control.store.runs.delete": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.runs.delete"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns"
+      ]
+    },
+    "control.store.photos.get": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "store.photos.get"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recv_mono_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "photo_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "client_id",
+        "recv_mono_ns",
+        "photo_id"
       ]
     },
     "control.controller.lost": {
@@ -969,7 +1201,8 @@
         "SENSOR_FAULT",
         "RESTARTED",
         "APP_ESTOP",
-        "DRIVE_POWER_OFF"
+        "DRIVE_POWER_OFF",
+        "API_LOST"
       ]
     },
     "error_code": {
@@ -987,6 +1220,9 @@
         "BATTERY_LOW",
         "ACTION_INVALID",
         "BUILTIN_READONLY",
+        "ACTION_LIMIT",
+        "ACTIONS_TOO_LARGE",
+        "ACTION_IN_USE",
         "NOT_FOUND",
         "BACKEND_UNAVAILABLE"
       ]

@@ -623,6 +623,9 @@
         "BATTERY_LOW",
         "ACTION_INVALID",
         "BUILTIN_READONLY",
+        "ACTION_LIMIT",
+        "ACTIONS_TOO_LARGE",
+        "ACTION_IN_USE",
         "NOT_FOUND",
         "BACKEND_UNAVAILABLE"
       ]
@@ -637,7 +640,8 @@
         "SENSOR_FAULT",
         "RESTARTED",
         "APP_ESTOP",
-        "DRIVE_POWER_OFF"
+        "DRIVE_POWER_OFF",
+        "API_LOST"
       ]
     },
     "allow": {

@@ -9,6 +9,7 @@
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
         "recv_mono_ns": 123456789000,
+        "revision": 3,
         "definition": {
           "schema": 1,
           "id": "nod",
@@ -56,6 +57,7 @@
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
         "recv_mono_ns": 123456789000,
+        "revision": 3,
         "definition": {
           "id": "x"
         }
@@ -68,6 +70,7 @@
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
         "recv_mono_ns": 123456789000,
+        "revision": 3,
         "definition": {
           "schema": 1,
           "id": "nod",
@@ -108,6 +111,54 @@
         },
         "future_field": 1
       }
+    },
+    {
+      "name": "新しいもの",
+      "message": {
+        "type": "store.actions.put",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "revision": null,
+        "definition": {
+          "schema": 1,
+          "id": "nod",
+          "name": "うなずく",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "invalid": [
@@ -118,7 +169,8 @@
         "type": "store.actions.put",
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
-        "recv_mono_ns": 123456789000
+        "recv_mono_ns": 123456789000,
+        "revision": 3
       }
     },
     {
@@ -129,6 +181,7 @@
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
         "recv_mono_ns": 123456789000,
+        "revision": 3,
         "definition": []
       }
     },
@@ -137,6 +190,55 @@
       "rejected_by": "schema",
       "message": {
         "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "revision": 3,
+        "definition": {
+          "schema": 1,
+          "id": "nod",
+          "name": "うなずく",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "revisionがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.actions.put",
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
         "recv_mono_ns": 123456789000,

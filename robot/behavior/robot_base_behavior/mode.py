@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import Protocol
+from typing import Any, Protocol
 
 from robot_base_common.constants import Drive
 from robot_base_common.messages import ErrorCode, FinishCode, ModeName, Reply, Telemetry
@@ -29,10 +29,10 @@ class Motion(Protocol):
     def send_head(self, pan_deg: float, tilt_deg: float) -> None: ...
 
 
-class Job(Protocol):
-    """自分で進んで終わる動作。終わったら IDLE に戻る。"""
+class Job[C](Protocol):
+    """自分で進んで終わる動作。終わったら IDLE に戻る。C は終わり方。"""
 
-    async def run(self) -> FinishCode: ...
+    async def run(self) -> C: ...
 
     def interrupt(self, code: FinishCode) -> None: ...
 
@@ -46,7 +46,7 @@ class ModeManager:
         self._lock = asyncio.Lock()
         # 終了の処理を始めたら、IDLE になるまで新しい指令を使わない
         self._ending = False
-        self._job: Job | None = None
+        self._job: Job[Any] | None = None
         self._job_ended = asyncio.Event()
 
     @property
@@ -60,7 +60,7 @@ class ModeManager:
 
     async def start(self, mode: str) -> ErrorCode | None:
         async with self._lock:
-            # アクションは start_action、巡回は P4 で足す
+            # アクションと巡回は start_job で始める
             if mode != "MANUAL" or self._mode != "IDLE":
                 return "INVALID_STATE"
             if not self._safe():
@@ -69,11 +69,12 @@ class ModeManager:
             self._change("MANUAL")
             return None
 
-    async def start_action(
+    async def start_job[C](
         self,
-        prepare: Callable[[], Awaitable[Job | Reply]],
+        mode: ModeName,
+        prepare: Callable[[], Awaitable[Job[C] | Reply]],
         spawn: Callable[[Coroutine[None, None, None]], object],
-        on_finish: Callable[[FinishCode], None],
+        on_finish: Callable[[C], None],
     ) -> Reply:
         """始めたら、終わりを待たずに返す。on_finish は IDLE に戻った後に呼ぶ。"""
         async with self._lock:
@@ -89,11 +90,11 @@ class ModeManager:
                 return Reply("SAFETY_NOT_OK", "the robot is stopped")
             self._job = job
             self._job_ended.clear()
-            self._change("ACTION")
+            self._change(mode)
             spawn(self._run_job(job, on_finish))
             return Reply()
 
-    async def _run_job(self, job: Job, on_finish: Callable[[FinishCode], None]) -> None:
+    async def _run_job[C](self, job: Job[C], on_finish: Callable[[C], None]) -> None:
         # 想定外の例外は止めずに伝え、プロセスごと落とす。motiond が BEHAVIOR_LOST で止める
         code = await job.run()
         self._job = None

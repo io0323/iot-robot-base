@@ -1,0 +1,61 @@
+{
+  "schema": "ipc.schema.json#/$defs/control_to_behavior",
+  "type": "store.photos.get",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "type": "store.photos.get",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "photo_id": "01JG7Q7B2C0000000000000002"
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "type": "store.photos.get",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "photo_id": "01JG7Q7B2C0000000000000002",
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "photo_idがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.photos.get",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "知らないtype",
+      "rejected_by": "schema",
+      "message": {
+        "type": "unknown_type",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "photo_id": "01JG7Q7B2C0000000000000002"
+      }
+    },
+    {
+      "name": "空の番号",
+      "rejected_by": "schema",
+      "message": {
+        "type": "store.photos.get",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "photo_id": ""
+      }
+    }
+  ]
+}

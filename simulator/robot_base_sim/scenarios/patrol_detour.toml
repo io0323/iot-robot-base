@@ -1,0 +1,45 @@
+# 仕切りの向こうに出発点がある。最後の地点からは見えず、1番の地点まで戻ると見える
+seed = 20261231
+
+[room]
+width_m = 3.4
+depth_m = 2.8
+
+[start]
+x_m = -1.2
+y_m = -0.7
+heading_deg = 180
+
+[[walls]]
+start = [0.0, -1.4]
+end = [0.0, 0.2]
+
+[[markers]]
+id = 0
+x_m = -1.7
+y_m = -0.7
+facing_deg = 0
+
+[[markers]]
+id = 1
+x_m = -0.3
+y_m = 1.4
+facing_deg = -90
+
+[[markers]]
+id = 2
+x_m = 1.7
+y_m = 0.2
+facing_deg = 180
+
+[[markers]]
+id = 3
+x_m = 1.1
+y_m = -1.4
+facing_deg = 90
+
+[[markers]]
+id = 4
+x_m = 0.0
+y_m = -0.6
+facing_deg = 0

@@ -13,10 +13,15 @@ data class ActionList(
 interface ActionApi {
     suspend fun list(robot: PairedRobot): Result<ActionList>
 
-    /** 同じ id があれば置き換える。 */
+    /**
+     * revision は、変更する元の版。新しいものでは null。
+     *
+     * ほかの端末が先に変えていたら INVALID_STATE で断られ、本体のものは変わらない。
+     */
     suspend fun save(
         robot: PairedRobot,
         definition: ActionDefinition,
+        revision: Int?,
     ): Result<Unit>
 
     suspend fun delete(
@@ -25,10 +30,11 @@ interface ActionApi {
     ): Result<Unit>
 }
 
-/** 本体へ保存していない編集。base は、編集を始めたときに本体にあった定義。新しいものでは null。 */
+/** 本体へ保存していない編集。base と baseRevision は、編集の元にした本体の定義と版。新しいものでは null。 */
 data class ActionDraft(
     val definition: ActionDefinition,
     val base: ActionDefinition?,
+    val baseRevision: Int?,
 )
 
 /** 編集中の定義を、アプリが終わっても残す。 */

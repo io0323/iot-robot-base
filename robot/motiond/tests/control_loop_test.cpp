@@ -117,6 +117,41 @@ TEST(ControlLoop, ExpiredCommandSlowsDownAndStaysStopped) {
   EXPECT_NEAR(rig.left_m, before, 0.002);
 }
 
+TEST(ControlLoop, StopsByItselfWhenTheApiHangs) {
+  for (const Mode mode : {Mode::Action, Mode::Patrol}) {
+    Rig rig;
+    rig.start_manual();
+    rig.in.command.mode = mode;
+    rig.in.command.twist = {0.2, 0.0};
+    rig.run(milliseconds(1000));
+    ASSERT_GT(rig.speed(), 0.18);
+    // 指令も behavior の心拍も続いている
+    rig.api_beating = false;
+    rig.run(milliseconds(480));
+    EXPECT_EQ(rig.out.safety.reasons, 0u);
+    rig.run(milliseconds(20));
+    EXPECT_EQ(rig.out.safety.reasons, core::ApiLost);
+    rig.run(milliseconds(1500));
+    rig.api_beating = true;
+    const double stopped = rig.left_m;
+    rig.run(milliseconds(2000));
+    EXPECT_NEAR(rig.left_m, stopped, 0.002);
+    // 確認しても、動いていたモードのままでは続きを走らない
+    EXPECT_EQ(rig.request(core::SafetyRequest::Kind::Acknowledge, core::ApiLost),
+              core::RequestResult::Done);
+    rig.run(milliseconds(1000));
+    EXPECT_NEAR(rig.left_m, stopped, 0.002);
+  }
+}
+
+TEST(ControlLoop, ManualDriveIgnoresTheApiBeat) {
+  Rig rig;
+  rig.start_manual();
+  rig.api_beating = false;
+  rig.run(milliseconds(1500));
+  EXPECT_EQ(rig.out.safety.reasons, 0u);
+}
+
 TEST(ControlLoop, JammedWheelStops) {
   Rig rig;
   rig.start_manual();

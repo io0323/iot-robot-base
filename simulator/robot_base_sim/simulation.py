@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import random
 import time
 from collections import deque
@@ -11,13 +12,14 @@ from typing import Any
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcPeer, IpcServer
 
-from .faults import WorldFault
+from .camera import View
+from .faults import CLIFFS, RANGES, WorldFault
+from .scene import DEFAULT, Scenario, load
 from .watchdog import HeartbeatWatchdog
-from .world import CLIFFS, RANGE_MAX_M, RANGES, STEP_S, Drive, World
+from .world import RANGE_MAX_M, STEP_S, Drive, World
 
 logger = logging.getLogger(__name__)
 
-SEED = 20261229
 BATTERY_V = 7.8
 TEMP_C = 24.0
 HUMID_PCT = 45.0
@@ -31,6 +33,7 @@ BATTERY_PERIOD_S = 0.1
 ENV_PERIOD_S = 1.0
 # 開発機のスリープなどで大きく遅れたとき、まとめて計算して応答を止めない
 MAX_CATCH_UP_S = 0.5
+LATE_S = 0.05
 TRACE_S = 60
 STILL_MPS = 0.001
 TRACE_COLUMNS = (
@@ -57,9 +60,10 @@ def _ns(seconds: float) -> int:
 
 class Simulation:
     def __init__(self, start_s: float = 0.0) -> None:
-        self.world = World()
+        self.scenario = load(DEFAULT)
+        self.world = World(self.scenario.walls)
         self.watchdog = HeartbeatWatchdog()
-        self._random = random.Random(SEED)  # noqa: S311  再現できるずれを作るだけ
+        self._random = random.Random(self.scenario.seed)  # noqa: S311  再現できるずれを作るだけ
         self._now = start_s
         self._started_at = start_s
         self._left = 0.0
@@ -73,6 +77,11 @@ class Simulation:
         self._broken_ranges: set[str] = set()
         self._battery_v = BATTERY_V
         self._power = True
+        self._hidden: set[int] = set()
+        self._blocked: set[int] = set()
+        self._scenario_at = start_s
+        self._pending_faults = list(self.scenario.faults)
+        self._climate = (TEMP_C, HUMID_PCT)
         self._measured_at = {"ranges": -1e9, "battery": -1e9, "env": -1e9}
         self._ranges: dict[str, float | str | None] = dict.fromkeys(RANGES)
         self._measured_battery_v = 0.0
@@ -107,6 +116,10 @@ class Simulation:
 
     def step(self, now: float) -> None:
         self._now = now
+        while self._pending_faults and self._pending_faults[0][0] <= now - self._scenario_at:
+            _, command, fault = self._pending_faults.pop(0)
+            self.record_fault(command)
+            self.cause(fault)
         drive = self.drive(now)
         self.world.step(self._left, self._right, drive)
         self._measure()
@@ -144,7 +157,8 @@ class Simulation:
                 self._ranges[name] = measured if measured <= RANGE_MAX_M else "OUT_OF_RANGE"
         if self._due("battery", BATTERY_PERIOD_S):
             self._measured_battery_v = self._battery_v
-        self._due("env", ENV_PERIOD_S)
+        if self._due("env", ENV_PERIOD_S):
+            self._climate = self._climate_here()
 
     def sensors(self) -> Message:
         left, right = self.world.encoder_edges()
@@ -169,14 +183,37 @@ class Simulation:
                 name: None if name in self._broken_ranges else self._ranges[name] for name in RANGES
             },
             "battery_v": self._measured_battery_v,
-            "temp_c": TEMP_C,
-            "humid_pct": HUMID_PCT,
+            "temp_c": self._climate[0],
+            "humid_pct": self._climate[1],
         }
+
+    def _climate_here(self) -> tuple[float, float]:
+        for spot in self.scenario.climate:
+            if math.hypot(self.world.x_m - spot.x_m, self.world.y_m - spot.y_m) <= spot.radius_m:
+                return spot.temp_c, spot.humid_pct
+        return TEMP_C, HUMID_PCT
+
+    def view(self) -> View:
+        """カメラから見える今の様子。"""
+        return View(
+            at_ns=_ns(self._now),
+            x_m=self.world.x_m,
+            y_m=self.world.y_m,
+            heading_rad=self.world.heading_rad,
+            pan_rad=math.radians(self._pan_deg),
+            tilt_rad=math.radians(self._tilt_deg),
+            walls=self.world.walls,
+            markers=tuple(
+                marker for marker in self.scenario.markers if marker.marker_id not in self._hidden
+            ),
+        )
 
     # --- 故障と記録 ---
 
-    def record_fault(self, command: str) -> None:
-        self._faults.append({"at_ns": time.monotonic_ns(), "command": command})
+    def record_fault(self, command: str) -> dict[str, Any]:
+        record = {"at_ns": time.monotonic_ns(), "command": command}
+        self._faults.append(record)
+        return record
 
     def cause(self, fault: WorldFault) -> None:
         match fault:
@@ -200,12 +237,49 @@ class Simulation:
                 self._power = False
             case WorldFault("power.restore"):
                 self._power = True
+            case WorldFault("marker.hide", int(marker_id)):
+                self._hidden.add(marker_id)
+            case WorldFault("marker.show"):
+                self._hidden.clear()
+            case WorldFault("path.block", int(marker_id)):
+                self._blocked.add(marker_id)
+                self._place_walls()
+            case WorldFault("path.clear"):
+                self._blocked.clear()
+                self._place_walls()
             case _:
                 raise ValueError(fault)
 
+    def _place_walls(self) -> None:
+        placed = [box for marker_id, box in self.scenario.blocks if marker_id in self._blocked]
+        self.world.walls = self.scenario.walls + tuple(wall for box in placed for wall in box)
+
+    def use(self, scenario: Scenario) -> bool:
+        """部屋を入れ替え、始まりの位置に置く。故障は消える。走っている間は断る。"""
+        if not self._still():
+            return False
+        self.scenario = scenario
+        self._random = random.Random(scenario.seed)  # noqa: S311
+        self._cliffs.clear()
+        self._broken_ranges.clear()
+        self._hidden.clear()
+        self._blocked.clear()
+        self._battery_v = BATTERY_V
+        self._power = True
+        self.world.jammed.clear()
+        self.world.tilt_deg = 0.0
+        self._place_walls()
+        self.world.place(*scenario.start)
+        self._scenario_at = self._now
+        self._pending_faults = list(scenario.faults)
+        return True
+
+    def _still(self) -> bool:
+        return max(abs(self.world.left_mps), abs(self.world.right_mps)) <= STILL_MPS
+
     def reset_position(self, x_m: float = 0.0) -> bool:
         """試験の合間に、部屋の中心線の上へ、前の壁に向けて置き直す。走っている間は断る。"""
-        if max(abs(self.world.left_mps), abs(self.world.right_mps)) > STILL_MPS:
+        if not self._still():
             return False
         self.world.place(x_m, 0.0, 0.0)
         return True
@@ -240,6 +314,10 @@ class Simulation:
         simulated = self._now
         while True:
             now = time.monotonic()
+            if now - simulated > LATE_S:
+                # motiond にはセンサーの故障に見える。本体の問題と見分けられるように残す
+                late_ms = round((now - simulated) * 1000)
+                logger.warning("world.late", extra={"at_mono_ns": _ns(now), "late_ms": late_ms})
             simulated = max(simulated, now - MAX_CATCH_UP_S)
             while simulated + STEP_S <= now:
                 simulated += STEP_S

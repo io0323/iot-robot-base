@@ -1,0 +1,64 @@
+# 4地点の巡回。どの地点の正面 50 cm からも、次の地点と、最後は出発点が見える
+seed = 20261230
+
+[room]
+width_m = 3.4
+depth_m = 2.8
+
+[start]
+x_m = -0.6
+y_m = 0.9
+heading_deg = 90
+
+[[markers]]
+id = 0
+x_m = -0.6
+y_m = 1.4
+facing_deg = -90
+height_m = 0.05
+
+[[markers]]
+id = 1
+x_m = 1.7
+y_m = 0.7
+facing_deg = 180
+
+[[markers]]
+id = 2
+x_m = 0.6
+y_m = -1.4
+facing_deg = 90
+
+[[markers]]
+id = 3
+x_m = -1.7
+y_m = 0.5
+facing_deg = 0
+height_m = -0.05
+
+[[markers]]
+id = 4
+x_m = -1.2
+y_m = -1.4
+facing_deg = 90
+
+# 番号2へ向かう途中の、7 cm のすき間。車体は通れず、カメラからはすき間の先のマーカーが見える
+[[blocks]]
+marker = 2
+x_m = 0.70
+y_m = -0.15
+size_m = 0.3
+
+[[blocks]]
+marker = 2
+x_m = 1.072
+y_m = -0.45
+size_m = 0.3
+
+# 番号3の前だけが暑い
+[[climate]]
+x_m = -1.27
+y_m = 0.25
+radius_m = 0.6
+temp_c = 35.0
+humid_pct = 60.0

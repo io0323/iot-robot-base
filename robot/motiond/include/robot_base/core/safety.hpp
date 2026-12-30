@@ -20,6 +20,7 @@ enum Reason : std::uint32_t {
   Restarted = 1u << 6,
   AppEstop = 1u << 7,
   DrivePowerOff = 1u << 8,
+  ApiLost = 1u << 9,
 };
 
 // 初期値はすべて危険側。配線や初期化を忘れても、動く側には倒れない
@@ -43,6 +44,9 @@ struct SafetyInputs {
   bool wheels_ok{false};  // 車輪が回っていて、出力も書き込めている
   bool timing_ok{false};  // 制御ループが周期を守れている
   double limit_mps{0.0};  // 設定した速度の上限
+  // 人の指令なしで動く。止める要求が届くことを、robot-api の心拍で確かめる
+  bool autonomous{false};
+  std::optional<Clock::time_point> api_beat_at;
 };
 
 struct SafetyOutput {
@@ -74,6 +78,7 @@ class SafetySupervisor {
   void check_cliff(const SafetyInputs& in);
   void check_tilt(const SafetyInputs& in);
   void check_behavior(const SafetyInputs& in);
+  void check_api(const SafetyInputs& in);
   void check_sensors(const SafetyInputs& in);
   void check_drive_power(const SafetyInputs& in);
   void check_obstacles(const SafetyInputs& in);
@@ -81,7 +86,8 @@ class SafetySupervisor {
 
   std::uint32_t latched_;       // Restarted | restored で始める
   std::uint32_t clearable_{0};  // 確認か解除で消せる理由
-  Since manual_since_, tilted_since_, level_since_, beating_since_, healthy_since_, powered_since_;
+  Since manual_since_, tilted_since_, level_since_, beating_since_, healthy_since_, powered_since_,
+      api_beating_since_;
   std::uint32_t cliffs_{0}, acknowledged_cliffs_{0};
   int power_low_count_{0};
   // 障害物で止めている向き。離れたと分かるまで許可しないため、止めた状態から始める

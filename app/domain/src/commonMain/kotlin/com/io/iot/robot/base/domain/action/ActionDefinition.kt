@@ -92,9 +92,10 @@ data class ActionDefinition(
         map { it as T }.takeIf { it.isNotEmpty() }
 }
 
-/** 本体にある定義と、標準の5種（変更も削除もできない）かどうか。 */
+/** 本体にある定義と、その版と、標準の5種（変更も削除もできない）かどうか。 */
 data class SavedAction(
     val definition: ActionDefinition,
+    val revision: Int,
     val builtin: Boolean,
 )
 

@@ -1,12 +1,15 @@
 import asyncio
 import contextlib
+import time
 
 import httpx
 import pytest
 from robot_base_sim import faults
 from robot_base_sim.proxy import Proxy
 from robot_base_sim.simulation import Simulation
+from robot_base_sim.supervisor import Service, Unit
 from robot_base_sim.web import create_app
+from sim_client import Failure, Trace
 
 
 def test_parses_commands() -> None:
@@ -31,7 +34,9 @@ def test_parses_commands() -> None:
         "battery.set x",
         "power.cut now",
         "net.drop x",
-        "marker.hide 1",
+        "marker.hide 50",
+        "marker.hide",
+        "path.block x",
     ],
 )
 def test_rejects_others(command: str) -> None:
@@ -42,9 +47,9 @@ def test_rejects_others(command: str) -> None:
 async def test_web_reports_failure_of_the_supervisor() -> None:
     commands: list[str] = []
 
-    async def control(command: str) -> bool:
+    async def control(command: str) -> dict[str, int] | None:
         commands.append(command)
-        return command == "proc.kill api"
+        return {"before_ns": 1, "after_ns": 2} if command == "proc.kill api" else None
 
     simulation = Simulation()
     app = create_app(simulation, Proxy("127.0.0.1", 1), control)
@@ -69,6 +74,9 @@ async def test_web_reports_failure_of_the_supervisor() -> None:
             "proc.kill motiond",
             "power.cut",
         ]
+        # 信号を送れなかったら、送った時刻もない
+        signals = [item.get("signal") for item in trace["faults"]]
+        assert signals == [None, {"before_ns": 1, "after_ns": 2}, None, None]
         assert trace["last_from_app_ns"] is None
         assert (await client.get(f"/trace?since_ns={trace['now_ns']}")).json()["faults"] == []
         assert (await client.post("/reset", json={"x_m": 0.9})).status_code == 200
@@ -108,4 +116,37 @@ async def test_proxy_relays_and_drops() -> None:
     finally:
         task.cancel()
         upstream.close()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+def test_a_hang_is_measured_from_the_signal() -> None:
+    fault = {
+        "at_ns": 100_000_000,
+        "command": "proc.stop behavior",
+        "signal": {"before_ns": 250_000_000, "after_ns": 251_000_000},
+    }
+    trace = Trace(
+        {"now_ns": 0, "last_from_app_ns": None, "faults": [fault], "columns": [], "rows": []}
+    )
+    assert trace.signal_ns("proc.stop behavior") == 250_000_000
+    note = trace.signal_delay("proc.stop behavior", 290.0)
+    assert note == "頼んだ時刻からは 440 ms（信号まで 150.0 ms、送るのに 1.0 ms）"
+    with pytest.raises(Failure):
+        trace.signal_ns("proc.stop motiond")
+
+
+async def test_supervisor_reports_when_it_sent_the_signal() -> None:
+    unit = Unit(Service("sleep", ("sleep", "60"), restart_after_s=60, watchdog_s=60))
+    assert unit.stop() is None  # まだ起動していない
+    task = asyncio.create_task(unit.run())
+    try:
+        for _ in range(100):
+            before_ns = time.monotonic_ns()
+            if signaled := unit.kill():
+                break
+            await asyncio.sleep(0.02)
+        assert signaled is not None
+        assert before_ns <= signaled.before_ns <= signaled.after_ns <= time.monotonic_ns()
+    finally:
+        task.cancel()
         await asyncio.gather(task, return_exceptions=True)

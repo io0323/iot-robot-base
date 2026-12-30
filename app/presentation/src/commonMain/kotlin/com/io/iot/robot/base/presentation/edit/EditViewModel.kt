@@ -14,10 +14,12 @@ import com.io.iot.robot.base.domain.action.addPoint
 import com.io.iot.robot.base.domain.action.addPointAfter
 import com.io.iot.robot.base.domain.action.changeDuration
 import com.io.iot.robot.base.domain.action.changePoint
+import com.io.iot.robot.base.domain.action.duplicate
 import com.io.iot.robot.base.domain.action.movePoint
 import com.io.iot.robot.base.domain.action.problems
 import com.io.iot.robot.base.domain.action.removePoint
 import com.io.iot.robot.base.domain.robot.PairedRobot
+import com.io.iot.robot.base.domain.robot.RequestIds
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.presentation.actions.ActionFailure
@@ -36,6 +38,8 @@ data class EditUiState(
     val history: ActionHistory,
     /** 本体にある定義。まだ保存していないものでは null。 */
     val base: ActionDefinition?,
+    /** base の版。本体が、ほかの端末の変更に気づくために使う。 */
+    val baseRevision: Int?,
     val selected: PointRef? = null,
     /** 数字の欄に打ちかけの文字を、捨てる時に変える番号。 */
     val revision: Int = 0,
@@ -43,17 +47,20 @@ data class EditUiState(
     val failure: ActionFailure? = null,
     val confirmingClose: Boolean = false,
     val previewing: Boolean = false,
+    /** ほかの端末が先に変えていて、断られた。 */
+    val conflict: Boolean = false,
 ) {
     val definition: ActionDefinition get() = history.current
     val problems: List<ActionProblem> = history.current.problems()
     val changed: Boolean get() = definition != base
-    val canSave: Boolean get() = problems.isEmpty() && changed && !saving
+    val canSave: Boolean get() = problems.isEmpty() && changed && !saving && !conflict
 }
 
 /** アクションの編集。ロボットは動かさない。 */
 class EditViewModel(
     private val api: ActionApi,
     private val drafts: ActionDraftStore,
+    private val ids: RequestIds,
     private val scope: CoroutineScope,
     private val onClosed: () -> Unit,
 ) {
@@ -74,19 +81,24 @@ class EditViewModel(
     private var move: Move? = null
     private var drags = 0
 
+    /** 応答が届かずに送り直しても、複製が2つにならないように、同じ id を使う。 */
+    private var copyId: String? = null
+
     fun open(
         robot: PairedRobot,
         definition: ActionDefinition,
         base: ActionDefinition?,
+        baseRevision: Int?,
     ) {
         this.robot = robot
+        copyId = null
         move = null
         pending = MutableStateFlow(null)
-        _state.value = EditUiState(ActionHistory(definition), base)
+        _state.value = EditUiState(ActionHistory(definition), base, baseRevision)
         startWriter()
         // 複製しただけの新しいものも、残しておく
         if (definition != base) {
-            pending.value = ActionDraft(definition, base)
+            pending.value = ActionDraft(definition, base, baseRevision)
         }
     }
 
@@ -182,16 +194,90 @@ class EditViewModel(
         }
         _state.value = now.copy(saving = true, failure = null, confirmingClose = false)
         scope.launch {
-            val saved = api.save(robot, now.definition)
+            val saved = api.save(robot, now.definition, now.baseRevision)
+            when {
+                saved.isSuccess -> {
+                    // 下書きが消えなくても、本体と同じ内容なら一覧には出ない
+                    discardDraft(robot, now.definition.id)
+                    close()
+                }
+
+                // 保存を断る理由のうち、INVALID_STATE は、版が古いときだけに使われる
+                saved.robotError == RobotError.INVALID_STATE -> {
+                    update { it.copy(saving = false, conflict = true) }
+                }
+
+                else -> {
+                    update { it.copy(saving = false, failure = failureOf(ActionOperation.SAVE, saved)) }
+                }
+            }
+        }
+    }
+
+    /** 本体の今の定義に置き換える。この端末の変更は、元に戻せる。 */
+    fun reload() {
+        val robot = robot ?: return
+        val now = startResolving() ?: return
+        scope.launch {
+            val loaded = api.list(robot)
+            val list = loaded.getOrNull()
+            val found = list?.actions?.firstOrNull { it.definition.id == now.definition.id }
+            when {
+                list == null -> {
+                    update { it.copy(saving = false, failure = failureOf(ActionOperation.LIST, loaded)) }
+                }
+
+                found == null -> {
+                    // 消されていた。編集は捨てず、新しいものとして保存できるようにする
+                    val failure = ActionFailure(ActionOperation.SAVE, RobotError.NOT_FOUND)
+                    change(now.resolved(base = null, baseRevision = null).copy(failure = failure))
+                }
+
+                else -> {
+                    val history = now.history.edit(found.definition)
+                    change(now.resolved(found.definition, found.revision).copy(history = history))
+                }
+            }
+        }
+    }
+
+    /** この端末の変更を、別のアクションとして保存する。 */
+    fun saveCopy(suffix: String) {
+        val robot = robot ?: return
+        val now = startResolving() ?: return
+        scope.launch {
+            val id = copyId ?: ids.next().also { copyId = it }
+            val saved = api.save(robot, now.definition.duplicate(id, suffix), revision = null)
             if (saved.isSuccess) {
-                // 下書きが消えなくても、本体と同じ内容なら一覧には出ない
                 discardDraft(robot, now.definition.id)
                 close()
             } else {
+                if (saved.robotError == RobotError.INVALID_STATE) {
+                    // 前の複製は届いていて、その後に編集していた。次は別の id にする
+                    copyId = null
+                }
                 update { it.copy(saving = false, failure = failureOf(ActionOperation.SAVE, saved)) }
             }
         }
     }
+
+    private fun startResolving(): EditUiState? {
+        val now = _state.value?.takeIf { it.conflict && !it.saving } ?: return null
+        _state.value = now.copy(saving = true, failure = null, confirmingClose = false)
+        return now
+    }
+
+    private fun EditUiState.resolved(
+        base: ActionDefinition?,
+        baseRevision: Int?,
+    ) = copy(
+        base = base,
+        baseRevision = baseRevision,
+        conflict = false,
+        failure = null,
+        selected = null,
+        revision = revision + 1,
+    )
 
     /** 閉じる。保存していない変更があれば、先に確かめる。 */
     fun requestClose() {
@@ -220,7 +306,7 @@ class EditViewModel(
         val now = _state.value ?: return
         val robot = robot ?: return
         scope.launch {
-            val saved = drafts.save(robot.robotId, ActionDraft(now.definition, now.base))
+            val saved = drafts.save(robot.robotId, ActionDraft(now.definition, now.base, now.baseRevision))
             if (saved.isSuccess) {
                 stopWriter()
                 close()
@@ -246,7 +332,7 @@ class EditViewModel(
 
     private fun failureOf(
         operation: ActionOperation,
-        result: Result<Unit>,
+        result: Result<*>,
     ) = ActionFailure(operation, result.robotError ?: RobotError.UNKNOWN)
 
     private fun update(change: (EditUiState) -> EditUiState) = _state.update { it?.let(change) }
@@ -282,7 +368,7 @@ class EditViewModel(
     /** 変更のたびに下書きへ残す。途中でアプリが終わっても、続きから編集できる。 */
     private fun change(next: EditUiState) {
         _state.value = next.copy(confirmingClose = false)
-        pending.value = ActionDraft(next.definition, next.base)
+        pending.value = ActionDraft(next.definition, next.base, next.baseRevision)
     }
 
     private fun startWriter() {

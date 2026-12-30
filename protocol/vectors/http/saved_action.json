@@ -1,0 +1,186 @@
+{
+  "schema": "http.schema.json#/$defs/saved_action",
+  "type": "saved_action",
+  "valid": [
+    {
+      "name": "標準",
+      "message": {
+        "revision": 4,
+        "definition": {
+          "schema": 1,
+          "id": "wave",
+          "name": "手を振る",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "知らない項目は無視する",
+      "message": {
+        "revision": 4,
+        "definition": {
+          "schema": 1,
+          "id": "wave",
+          "name": "手を振る",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        },
+        "future_field": 1
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "revisionがない",
+      "rejected_by": "schema",
+      "message": {
+        "definition": {
+          "schema": 1,
+          "id": "wave",
+          "name": "手を振る",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "revisionがnull",
+      "rejected_by": "schema",
+      "message": {
+        "revision": null,
+        "definition": {
+          "schema": 1,
+          "id": "wave",
+          "name": "手を振る",
+          "duration_ms": 1200,
+          "tracks": {
+            "head.tilt": [
+              {
+                "t": 0,
+                "deg": 0
+              },
+              {
+                "t": 300,
+                "deg": -15
+              },
+              {
+                "t": 600,
+                "deg": 10
+              },
+              {
+                "t": 1200,
+                "deg": 0
+              }
+            ],
+            "eyes": [
+              {
+                "t": 0,
+                "pattern": "happy"
+              }
+            ],
+            "sound": [
+              {
+                "t": 300,
+                "clip": "beep_ok"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

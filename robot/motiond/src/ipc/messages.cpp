@@ -27,15 +27,16 @@ constexpr Names<Source, 3> kSources{
 constexpr Names<core::Safety, 3> kSafety{{{core::Safety::Ok, "OK"},
                                           {core::Safety::SafeStop, "SAFE_STOP"},
                                           {core::Safety::EStop, "E_STOP"}}};
-constexpr Names<core::Reason, 9> kReasons{{{core::CommLost, "COMM_LOST"},
-                                           {core::Cliff, "CLIFF"},
-                                           {core::Tilt, "TILT"},
-                                           {core::BehaviorLost, "BEHAVIOR_LOST"},
-                                           {core::LowBattery, "LOW_BATTERY"},
-                                           {core::SensorFault, "SENSOR_FAULT"},
-                                           {core::Restarted, "RESTARTED"},
-                                           {core::AppEstop, "APP_ESTOP"},
-                                           {core::DrivePowerOff, "DRIVE_POWER_OFF"}}};
+constexpr Names<core::Reason, 10> kReasons{{{core::CommLost, "COMM_LOST"},
+                                            {core::Cliff, "CLIFF"},
+                                            {core::Tilt, "TILT"},
+                                            {core::BehaviorLost, "BEHAVIOR_LOST"},
+                                            {core::LowBattery, "LOW_BATTERY"},
+                                            {core::SensorFault, "SENSOR_FAULT"},
+                                            {core::Restarted, "RESTARTED"},
+                                            {core::AppEstop, "APP_ESTOP"},
+                                            {core::DrivePowerOff, "DRIVE_POWER_OFF"},
+                                            {core::ApiLost, "API_LOST"}}};
 
 template <typename T, std::size_t N>
 const char* name_of(const Names<T, N>& names, T value) {
@@ -158,6 +159,9 @@ std::uint32_t reasons_from(const json& object) {
 
 SafetyMessage safety_from(const json& object) {
   const auto type = object.at("type").get<std::string>();
+  if (type == "beat") {
+    return ApiBeat{};
+  }
   if (type == "estop") {
     return Estop{request_id(object)};
   }
@@ -247,7 +251,8 @@ std::string encode(const MotionMessage& message) {
 
 std::string encode(const SafetyMessage& message) {
   const json object =
-      std::visit(Overloaded{[](const Estop& estop) {
+      std::visit(Overloaded{[](const ApiBeat& /*beat*/) { return json{{"type", "beat"}}; },
+                            [](const Estop& estop) {
                               return json{{"type", "estop"}, {"request_id", estop.request_id}};
                             },
                             [](const Release& release) {

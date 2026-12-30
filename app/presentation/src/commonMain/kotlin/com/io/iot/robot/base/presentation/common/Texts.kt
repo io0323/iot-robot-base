@@ -69,6 +69,10 @@ internal val StopReason.text: StopText
                 )
             }
 
+            StopReason.API_LOST -> {
+                StopText(Res.string.reason_api_lost_title, Res.string.reason_api_lost_guide, StopAction.ACKNOWLEDGE)
+            }
+
             StopReason.UNKNOWN -> {
                 StopText(Res.string.reason_unknown_title, Res.string.reason_unknown_guide, StopAction.NONE)
             }
@@ -90,6 +94,9 @@ internal val RobotError.text: StringResource
             RobotError.BATTERY_LOW -> Res.string.error_battery_low
             RobotError.ACTION_INVALID -> Res.string.error_action_invalid
             RobotError.BUILTIN_READONLY -> Res.string.error_builtin_readonly
+            RobotError.ACTION_LIMIT -> Res.string.error_action_limit
+            RobotError.ACTIONS_TOO_LARGE -> Res.string.error_actions_too_large
+            RobotError.ACTION_IN_USE -> Res.string.error_action_in_use
             RobotError.NOT_FOUND -> Res.string.error_not_found
             RobotError.BACKEND_UNAVAILABLE -> Res.string.error_backend_unavailable
             RobotError.NOT_CONNECTED -> Res.string.error_not_connected

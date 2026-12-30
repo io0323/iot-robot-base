@@ -65,6 +65,8 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 `action.finished`の`code`は`completed`、`cancelled`、`disconnected`、`safety_stop`、`blocked`のどれか、`detail`はアクションの`id`です。
 
+`patrol.visit`の`code`は`reached`か`unreached`、`patrol.finished`の`code`は巡回の結果です。`detail`は、どちらも巡回の`id`です。地点の名前や計測値は、履歴のAPIで読みます。保存できなかった地点は、`patrol.visit`を`not_saved`で送ります（P4bで実装）。
+
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
 
 ## エラーコード
@@ -78,12 +80,16 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `NOT_CONTROLLER` | 操縦権がない | 403 |
 | `CONTROL_BUSY` | ほかの端末が操縦中 | 409 |
 | `INVALID_STATE` | 今の状態ではできない | 409 |
+| `REVISION_CONFLICT` | `revision`が古い（P4bで実装。それまでは`INVALID_STATE`） | 409 |
 | `SAFETY_NOT_OK` | 安全状態がOKではない | 409 |
 | `REASON_REMAINS` | 停止の原因が残っている | 409 |
 | `ROUTE_INCOMPLETE` | 出発点か地点が足りない | 409 |
 | `BATTERY_LOW` | 7.0 V未満で巡回を始めようとした | 409 |
 | `ACTION_INVALID` | アクション定義が検証に不合格 | 422 |
 | `BUILTIN_READONLY` | 標準アクションは変更できない | 403 |
+| `ACTION_LIMIT` | 自作のアクションが20件ある | 409 |
+| `ACTIONS_TOO_LARGE` | アクションの一覧が大きくなりすぎる | 409 |
+| `ACTION_IN_USE` | 地点の警告に使用中の定義の削除、または走行の追加 | 409 |
 | `NOT_FOUND` | 対象がない | 404 |
 | `BACKEND_UNAVAILABLE` | behaviorかmotiondが応答しない | 503 |
 
@@ -106,14 +112,25 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `GET /v1/runs/{id}` | - | 巡回と`visits` |
 | `DELETE /v1/runs` | - | 消した件数。巡回中は409 |
 | `GET /v1/photos/{id}` | `Range`に対応 | JPEG |
-| `GET /v1/actions` | - | 定義の一覧 |
-| `PUT /v1/actions/{id}` | アクション定義。パスと本文の`id`が違えば422 | 保存した定義。自作が20件を超える追加、警告に使用中の定義への走行の追加は409 |
-| `DELETE /v1/actions/{id}` | - | 204。地点の警告に使用中なら409 |
+| `GET /v1/actions` | - | `actions`。1件は`revision`と`definition` |
+| `PUT /v1/actions/{id}` | `revision`と`definition`。パスと定義の`id`が違えば422 | 新しい`revision`と、保存した`definition`。断る理由は`code`で分ける |
+| `DELETE /v1/actions/{id}` | - | 204。地点の警告に使用中なら`ACTION_IN_USE` |
 | `DELETE /v1/clients/self` | - | 204。ペアリングを解除 |
 
 本文は65,536バイトまでです。超えたら、読み切る前に`INVALID_REQUEST`で断ります。
 
-`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。
+アクションの`revision`は、ほかの端末が先に変えたものを、知らずに消さないための版です。
+
+- 定義の中には入れません。保存するときは、読んだときの値を送ります。新しいものでは`null`です。省いたら422で断ります。
+- 今の版と違えば、`INVALID_STATE`で断ります。同じ`id`があるのに`null`を送った場合と、削除されたものへの保存も同じです。
+- 保存済みのものと同じ内容なら、版を比べずに今の版を返します。応答だけが失われた後の送り直しを、ほかの端末の変更と取り違えないためです。
+- 番号はアクション全体で1つを増やします。削除して作り直したものが、前と同じ版になりません。
+
+`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。まだ保存していなければ、`home`は`null`、`waypoints`は空、`revision`は0です。
+
+- `marker_id`は、出発点と地点のすべてで違う値にします。
+- `warn_action_id`は、`drive`を含まない、保存済みのアクションだけを選べます。
+- 保存済みのものと同じ内容なら、アクションと同じく、版を比べずに今の版を返します。
 
 ```json
 {
@@ -126,6 +143,14 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
   ]
 }
 ```
+
+履歴と写真の決まりです。
+
+- `runs`は開始した順の新しいものからで、`next`を次の`before`に渡します。続きがなければ`null`です。並びに時刻を使わないので、時刻の同期の前後でも入れ替わりません。
+- `limit`が1〜50の外なら422で断ります。
+- 結果は`completed`、`return_failed`、`cancelled`、`safety_stop`、`power_loss`です。
+- `power_loss`の終わりの時刻は、最後に確定した時刻です。経過時間は分からないので空にします。
+- 写真は、DBにある名前だけから探します。`id`からファイルの場所を組み立てません。端末や途中の機器に残らないよう、`Cache-Control: no-store`を付けます。
 
 ## プロセス間通信
 
@@ -150,6 +175,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 | 向き | `type` | 項目 |
 | --- | --- | --- |
+| robot-api → motiond | `beat` | なし。100 msごと。緊急停止と同じ接続とループから送る |
 | robot-api → motiond | `estop`、`release` | `request_id` |
 | robot-api → motiond | `ack` | `request_id`、`reasons` |
 | motiond → robot-api | `result` | `request_id`、`ok`、`code` |
@@ -159,6 +185,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 - `control.sock`は、WebSocketの要求に`client_id`と`recv_mono_ns`を付けて渡します。ルート、履歴、アクションの読み書きは`store.*`の要求で行います。
 - アクションの要求は、`store.actions.list`、`store.actions.put`（`definition`）、`store.actions.delete`（`action_id`）です。robot-apiは結果を最長5秒待ちます。
+- ルートと履歴の要求は、`store.route.get`、`store.route.put`、`store.runs.list`、`store.runs.get`、`store.runs.delete`、`store.photos.get`です。写真は、中身でなくファイルの名前を返し、robot-apiが読みます。
 - `controller.lost`（`client_id`、`recv_mono_ns`）は、操縦権を持つ接続が切れたことの知らせです。応答はありません。
 - behaviorは、要求の結果を`result`（`client_id`、`request_id`、`ok`、`code`。必要なときだけ`message`、`path`、`body`）、出来事を`event`（WebSocketと同じ項目。`v`はない）、状態を5 Hzの`state`（`mode`、`speed_mps`、`pan_deg`、`tilt_deg`、`battery_v`、`patrol`）で返します。`safety`は含めません。
 - `video.sock`は、WebSocketと同じ16バイトの見出しを使います。robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。

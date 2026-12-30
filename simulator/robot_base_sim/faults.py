@@ -5,7 +5,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from .world import CLIFFS, RANGES, WHEELS
+from robot_base_common.constants import Patrol
+
+CLIFFS = ("front_left", "front_right", "rear_left", "rear_right")
+RANGES = ("front_left", "front_right", "rear")
+WHEELS = ("left", "right")
 
 type ProcessName = Literal["motiond", "behavior", "api"]
 PROCESSES: tuple[str, ...] = get_args(ProcessName.__value__)
@@ -31,7 +35,7 @@ class WorldFault:
     """仮想の部屋の中で起こす故障。"""
 
     name: str
-    value: str | float | None = None
+    value: str | float | int | None = None
 
 
 type Fault = NetDrop | ProcessFault | WorldFault
@@ -56,14 +60,31 @@ def _number(minimum: float, maximum: float) -> Callable[[str], float]:
     return convert
 
 
-_WITH_VALUE: dict[str, Callable[[str], str | float]] = {
+def _marker(text: str) -> int:
+    value = int(text)
+    if not Patrol.MARKER_ID_MIN <= value <= Patrol.MARKER_ID_MAX:
+        raise ValueError(text)
+    return value
+
+
+_WITH_VALUE: dict[str, Callable[[str], str | float | int]] = {
     "cliff.set": _one_of(CLIFFS),
     "tilt.set": _number(-180, 180),
     "range.fault": _one_of(RANGES),
     "wheel.jam": _one_of(WHEELS),
     "battery.set": _number(0, 20),
+    "marker.hide": _marker,
+    "path.block": _marker,
 }
-_WITHOUT_VALUE = ("cliff.clear", "range.clear", "wheel.free", "power.cut", "power.restore")
+_WITHOUT_VALUE = (
+    "cliff.clear",
+    "range.clear",
+    "wheel.free",
+    "power.cut",
+    "power.restore",
+    "marker.show",
+    "path.clear",
+)
 
 
 def parse(command: str) -> Fault:

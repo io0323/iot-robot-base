@@ -29,13 +29,13 @@ internal val ActionEnding.text: StringResource
             ActionEnding.UNKNOWN -> Res.string.ending_unknown
         }
 
-/** 本体は、原因の違う断りを同じ番号で返すことがある。何をしようとしたかで文を分ける。 */
+/** 同じ理由でも、何をしようとしたかで次にできることが違うものは、文を分ける。 */
 internal val ActionFailure.text: StringResource
     get() =
         when {
             operation == ActionOperation.DRAFT -> Res.string.action_draft_failed
-            operation == ActionOperation.SAVE && error == RobotError.INVALID_STATE -> Res.string.action_save_refused
-            operation == ActionOperation.DELETE && error == RobotError.INVALID_STATE -> Res.string.action_delete_refused
+            operation == ActionOperation.SAVE && error == RobotError.NOT_FOUND -> Res.string.action_save_not_found
+            operation == ActionOperation.DELETE && error == RobotError.ACTION_IN_USE -> Res.string.action_delete_refused
             operation == ActionOperation.PLAY && error == RobotError.NOT_FOUND -> Res.string.action_play_not_found
             else -> error.text
         }

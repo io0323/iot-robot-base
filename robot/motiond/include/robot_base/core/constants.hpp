@@ -67,6 +67,8 @@ inline constexpr std::int64_t kPeriodMs = 20;
 inline constexpr std::int64_t kMaxConsecutiveOverruns = 5;
 inline constexpr std::int64_t kBehaviorBeatIntervalMs = 100;
 inline constexpr std::int64_t kBehaviorBeatTimeoutMs = 300;
+inline constexpr std::int64_t kApiBeatIntervalMs = 100;
+inline constexpr std::int64_t kApiBeatTimeoutMs = 500;
 }  // namespace robot_base::core::constants::control_loop
 
 namespace robot_base::core::constants::safety {
@@ -114,6 +116,7 @@ inline constexpr std::int64_t kMarkerIdMax = 49;
 inline constexpr double kMarkerSideM = 0.1;
 inline constexpr std::int64_t kSearchTimeoutMs = 30000;
 inline constexpr std::int64_t kBlockedTimeoutMs = 10000;
+inline constexpr std::int64_t kApproachTimeoutMs = 90000;
 inline constexpr std::int64_t kMarkerLostMs = 1000;
 inline constexpr std::int64_t kReturnTimeoutMs = 480000;
 inline constexpr double kArriveDistanceM = 0.53;
@@ -134,4 +137,5 @@ inline constexpr double kBackwardMaxMps = 0.15;
 inline constexpr double kAngularMaxRps = 1.0;
 inline constexpr double kInterpolationToleranceDeg = 0.001;
 inline constexpr std::int64_t kCustomMaxCount = 20;
+inline constexpr std::int64_t kControllerSilentMs = 2000;
 }  // namespace robot_base::core::constants::action

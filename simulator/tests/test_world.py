@@ -1,7 +1,7 @@
 import math
 
 import pytest
-from robot_base_sim.world import MOTOR_MAX_MPS, STEP_S, Drive, Room, World
+from robot_base_sim.world import MOTOR_MAX_MPS, STEP_S, Drive, World
 
 
 def advance(
@@ -70,9 +70,7 @@ def test_tilt_is_seen_by_gravity_and_by_the_gyro() -> None:
     ("angle_deg", "distance_m"), [(0, 1.0), (90, 1.5), (180, 3.0), (-90, 1.5), (45, math.sqrt(2))]
 )
 def test_distance_to_wall(angle_deg: float, distance_m: float) -> None:
-    assert Room(4.0, 3.0).distance_to_wall(1.0, 0.0, math.radians(angle_deg)) == pytest.approx(
-        distance_m
-    )
+    assert World().distance_to_wall(1.0, 0.0, math.radians(angle_deg)) == pytest.approx(distance_m)
 
 
 def test_stops_at_the_wall() -> None:
