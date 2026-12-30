@@ -3,8 +3,8 @@ import sys
 
 import uvicorn
 from robot_base_common import jsonlog
-from robot_base_common.constants import Protocol
 
+from . import server
 from . import settings as config
 from .app import create_app
 from .clients import ClientStore, ClientStoreError
@@ -28,11 +28,8 @@ def main() -> int:
         create_app(settings, clients),
         host=settings.host,
         port=settings.port,
-        log_config=None,
-        access_log=False,
-        # 上限ちょうどにすると、4413 ではなくライブラリの 1009 で閉じてしまう
-        ws_max_size=Protocol.IPC_MAX_MESSAGE_BYTES,
         timeout_graceful_shutdown=2,
+        **server.OPTIONS,
     )
     return 0
 

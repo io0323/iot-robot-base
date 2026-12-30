@@ -139,3 +139,15 @@ inline constexpr double kInterpolationToleranceDeg = 0.001;
 inline constexpr std::int64_t kCustomMaxCount = 20;
 inline constexpr std::int64_t kControllerSilentMs = 2000;
 }  // namespace robot_base::core::constants::action
+
+namespace robot_base::core::constants::video {
+inline constexpr std::int64_t kWidthPx = 640;
+inline constexpr std::int64_t kHeightPx = 480;
+inline constexpr std::int64_t kFps = 15;
+inline constexpr std::int64_t kMaxFrameBytes = 262144;
+inline constexpr std::int64_t kMaxWidthPx = 1280;
+inline constexpr std::int64_t kMaxHeightPx = 960;
+inline constexpr std::int64_t kStaleAfterMs = 1000;
+inline constexpr std::int64_t kSendTimeoutMs = 3000;
+inline constexpr std::int64_t kSendBufferBytes = 131072;
+}  // namespace robot_base::core::constants::video

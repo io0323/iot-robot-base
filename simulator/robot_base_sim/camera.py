@@ -19,7 +19,7 @@ from typing import Any
 import cv2
 import numpy as np
 from numpy.typing import NDArray
-from robot_base_common.constants import Patrol
+from robot_base_common.constants import Patrol, Video
 from robot_base_common.framing import FramingError, encode, read_message
 
 from .scene import Marker, Segment
@@ -29,7 +29,6 @@ logger = logging.getLogger(__name__)
 WIDTH, HEIGHT = 1280, 960
 # 3 m 先の 10 cm が、設計書のとおりおよそ 40 ピクセルになる焦点距離
 FOCAL_PX = 1200.0
-CENTER_X, CENTER_Y = (WIDTH - 1) / 2, (HEIGHT - 1) / 2
 
 CAMERA_HEIGHT_M = 0.20
 WALL_HEIGHT_M = 2.4
@@ -63,21 +62,44 @@ class View:
     markers: tuple[Marker, ...]
 
 
-def render(view: View) -> Image:
+@dataclass(frozen=True)
+class Lens:
+    """画像の大きさ。どの大きさでも、写る範囲は同じ。"""
+
+    width: int
+    height: int
+
+    @property
+    def focal_px(self) -> float:
+        return FOCAL_PX * self.width / WIDTH
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return (self.width - 1) / 2, (self.height - 1) / 2
+
+
+FULL = Lens(WIDTH, HEIGHT)
+# 縮めるのでなく、はじめから小さく描く。大きく描くと、映像だけで1コアを使い切る
+SMALL = Lens(Video.WIDTH_PX, Video.HEIGHT_PX)
+
+
+def render(view: View, lens: Lens = FULL) -> Image:
     """BGR の画像。"""
-    image = np.empty((HEIGHT, WIDTH, 3), np.uint8)
-    horizon = round(CENTER_Y + math.tan(view.tilt_rad) * FOCAL_PX)
+    image = np.empty((lens.height, lens.width, 3), np.uint8)
+    horizon = round(lens.center[1] + math.tan(view.tilt_rad) * lens.focal_px)
     image[: max(0, horizon)] = CEILING
     image[max(0, horizon) :] = FLOOR
     axes = _axes(view)
-    _draw_walls(image, view, axes)
+    _draw_walls(image, view, axes, lens)
     for marker in view.markers:
-        _draw_marker(image, view, axes, marker)
+        _draw_marker(image, view, axes, marker, lens)
     image = cv2.GaussianBlur(image, (3, 3), 0.6).astype(np.uint8)
     noise = _noise()
     shift = view.at_ns // 1000 % (noise.shape[0] - HEIGHT)
     # 明るさのずれは3色で同じにする
-    return cv2.add(image, noise[shift : shift + HEIGHT], dtype=cv2.CV_8U).astype(np.uint8)
+    return cv2.add(image, noise[shift : shift + lens.height, : lens.width], dtype=cv2.CV_8U).astype(
+        np.uint8
+    )
 
 
 @cache
@@ -102,11 +124,12 @@ def _to_camera(view: View, axes: Floats, points: Floats) -> Floats:
     return result
 
 
-def _project(points: Floats) -> Floats:
+def _project(points: Floats, lens: Lens) -> Floats:
+    center_x, center_y = lens.center
     return np.stack(
         [
-            points[:, 0] / points[:, 2] * FOCAL_PX + CENTER_X,
-            points[:, 1] / points[:, 2] * FOCAL_PX + CENTER_Y,
+            points[:, 0] / points[:, 2] * lens.focal_px + center_x,
+            points[:, 1] / points[:, 2] * lens.focal_px + center_y,
         ],
         axis=1,
     )
@@ -123,7 +146,7 @@ def _clip_near(points: Floats) -> Floats:
     return np.array(result)
 
 
-def _draw_walls(image: Image, view: View, axes: Floats) -> None:
+def _draw_walls(image: Image, view: View, axes: Floats, lens: Lens) -> None:
     strips = []
     for number, wall in enumerate(view.walls):
         length = math.hypot(wall.x2_m - wall.x1_m, wall.y2_m - wall.y1_m)
@@ -146,7 +169,7 @@ def _draw_walls(image: Image, view: View, axes: Floats) -> None:
         corners = np.array([[*start, bottom], [*end, bottom], [*end, top], [*start, top]])
         visible = _clip_near(_to_camera(view, axes, corners))
         if len(visible) >= 3:
-            pixels = np.clip(_project(visible), -30000, 30000).round().astype(np.int32)
+            pixels = np.clip(_project(visible, lens), -30000, 30000).round().astype(np.int32)
             cv2.fillConvexPoly(image, pixels, (shade - 6, shade, shade + 4))
 
 
@@ -160,7 +183,7 @@ def _plate(marker_id: int) -> Image:
     return plate
 
 
-def _draw_marker(image: Image, view: View, axes: Floats, marker: Marker) -> None:
+def _draw_marker(image: Image, view: View, axes: Floats, marker: Marker, lens: Lens) -> None:
     normal = np.array([math.cos(marker.facing_rad), math.sin(marker.facing_rad), 0.0])
     middle = np.array([marker.x_m, marker.y_m, marker.height_m])
     if (np.array([view.x_m, view.y_m, 0.0]) - middle) @ normal <= 0:
@@ -174,10 +197,10 @@ def _draw_marker(image: Image, view: View, axes: Floats, marker: Marker) -> None
     points = _to_camera(view, axes, corners)
     if points[:, 2].min() < NEAR_M:
         return
-    pixels = _project(points)
+    pixels = _project(points, lens)
     low = np.floor(pixels.min(axis=0)).astype(int) - 1
     high = np.ceil(pixels.max(axis=0)).astype(int) + 2
-    low, high = np.maximum(low, 0), np.minimum(high, (WIDTH, HEIGHT))
+    low, high = np.maximum(low, 0), np.minimum(high, (lens.width, lens.height))
     if (high <= low).any():
         return
     seen = np.zeros((PLATE_PX, PLATE_PX), np.uint8)
@@ -219,8 +242,8 @@ def _prepare() -> None:
     _noise()
 
 
-def _render_bytes(view: View, color: bool) -> bytes:
-    image = render(view)
+def _render_bytes(view: View, color: bool, lens: Lens) -> bytes:
+    image = render(view, lens)
     return (image if color else cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)).tobytes()
 
 
@@ -231,8 +254,12 @@ class CameraServer:
     センサーの故障に見える。
     """
 
-    def __init__(self, socket: Path, view: Callable[[], View]) -> None:
+    def __init__(
+        self, socket: Path, view: Callable[[], View], works: asyncio.Event | None = None
+    ) -> None:
+        """works が下りている間は、頼まれても答えない。"""
         self._socket = socket
+        self._works = works
         self._view = view
         self.ready = False
 
@@ -241,7 +268,7 @@ class CameraServer:
             loop = asyncio.get_running_loop()
             await loop.run_in_executor(pool, _prepare)
             # 最初の1枚は遅く、本体の待ち時間を超えることがある
-            await loop.run_in_executor(pool, _render_bytes, self._view(), True)
+            await loop.run_in_executor(pool, _render_bytes, self._view(), True, FULL)
 
             async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
                 await self._serve(pool, reader, writer)
@@ -259,11 +286,14 @@ class CameraServer:
     ) -> None:
         try:
             while (request := await read_message(reader)) is not None:
+                if self._works is not None:
+                    await self._works.wait()
                 view, color = self._view(), request.get("color") is True
+                lens = SMALL if request.get("video") is True else FULL
                 loop = asyncio.get_running_loop()
-                pixels = await loop.run_in_executor(pool, _render_bytes, view, color)
+                pixels = await loop.run_in_executor(pool, _render_bytes, view, color, lens)
                 channels = 3 if color else 1
-                shape = {"width": WIDTH, "height": HEIGHT, "channels": channels}
+                shape = {"width": lens.width, "height": lens.height, "channels": channels}
                 writer.write(encode({"at_ns": view.at_ns, **shape}))
                 writer.write(pixels)
                 await writer.drain()

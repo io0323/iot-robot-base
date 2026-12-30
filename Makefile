@@ -11,7 +11,7 @@ GCOVR := .venv/bin/gcovr --root . --object-directory $(MOTIOND)/build-cov --txt-
 PLAYBACK_TESTS := robot/behavior/tests/test_playback.py
 PATROL_TESTS := robot/behavior/tests/test_patrol.py robot/behavior/tests/test_patrol_job.py
 # 35章「品質ゲート」。どれも網羅率は85%以上
-COVERED := action patrol vision
+COVERED := action patrol vision video
 BEHAVIOR_COV := $(foreach name,$(COVERED),--cov=robot_base_behavior.$(name)) --cov-report=
 COMPOSE := docker compose -f simulator/compose.yaml
 GRADLE := cd app && ./gradlew --console=plain
@@ -28,7 +28,7 @@ endif
 IOS_FRAMEWORK := app/presentation/build/bin/iosSimulatorArm64/debugFramework/RobotBasePresentation.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-qr vision-accuracy app-e2e android-app ios-framework ios-app
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-video sim-qr vision-accuracy app-e2e android-app ios-framework ios-app
 
 setup: .venv/.stamp
 
@@ -124,6 +124,10 @@ sim-actions: setup sim-build
 # 巡回の結合試験。PATROL="E-05 E-06" のように選べる
 sim-patrol: setup sim-build
 	PYTHONPATH=$(PACKAGES) $(PY) simulator/patrol_tests.py $(PATROL)
+
+# 映像の結合試験。VIDEO="E-10 P4c-04" のように選べる
+sim-video: setup sim-build
+	PYTHONPATH=$(PACKAGES) $(PY) simulator/video_tests.py $(VIDEO)
 
 # 仮想のカメラでの、マーカーの方位と距離の誤差
 vision-accuracy: setup

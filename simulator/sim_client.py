@@ -45,8 +45,12 @@ def compose(*arguments: str, output: TextIO | None = None) -> None:
 
 
 def compose_logs() -> str:
+    return compose_output("logs", "--no-color")
+
+
+def compose_output(*arguments: str) -> str:
     return subprocess.run(  # noqa: S603
-        ["docker", "compose", "-f", str(SIMULATOR / "compose.yaml"), "logs", "--no-color"],  # noqa: S607
+        ["docker", "compose", "-f", str(SIMULATOR / "compose.yaml"), *arguments],  # noqa: S607
         check=True,
         cwd=ROOT,
         capture_output=True,
@@ -267,6 +271,16 @@ class Pilot:
             timeout_s,
         )
 
+    async def drive(self, linear_mps: float, angular_rps: float) -> None:
+        self._sequence += 1
+        await self.send(
+            type="drive",
+            seq=self._sequence,
+            linear_mps=linear_mps,
+            angular_rps=angular_rps,
+            ttl_ms=Drive.TTL_MAX_MS,
+        )
+
     async def _receive(self) -> None:
         with contextlib.suppress(ConnectionClosed):
             async for text in self.connection:
@@ -294,15 +308,7 @@ class Pilot:
         with contextlib.suppress(ConnectionClosed):
             while True:
                 if self.command is not None:
-                    self._sequence += 1
-                    linear_mps, angular_rps = self.command
-                    await self.send(
-                        type="drive",
-                        seq=self._sequence,
-                        linear_mps=linear_mps,
-                        angular_rps=angular_rps,
-                        ttl_ms=Drive.TTL_MAX_MS,
-                    )
+                    await self.drive(*self.command)
                 await asyncio.sleep(Drive.PERIOD_MS / 1000)
 
 

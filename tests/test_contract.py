@@ -17,6 +17,7 @@ from robot_base_behavior.patrol.storage import RouteStore
 from robot_base_behavior.store import Refused, RobotStore
 from robot_base_common import messages
 from robot_base_common.framing import parse_object
+from robot_base_common.video import VideoFrame, pack, unpack
 from schema_check import CONSTANTS, LIMIT_RULES, PROTOCOL, SCHEMAS, constant, is_valid
 
 VECTORS: dict[str, dict[str, Any]] = {
@@ -24,10 +25,12 @@ VECTORS: dict[str, dict[str, Any]] = {
     for path in sorted((PROTOCOL / "vectors").rglob("*.json"))
 }
 INTERPOLATION = [name for name, vector in VECTORS.items() if "expected" in vector]
+# 見出しは JSON でないので、Schema がない
+VIDEO = "video/frame.json"
 CASES = [
     pytest.param(vector["schema"], kind, case, id=f"{name}:{kind}:{case['name']}")
     for name, vector in VECTORS.items()
-    if name not in INTERPOLATION
+    if name not in INTERPOLATION and name != VIDEO
     for kind in ("valid", "invalid")
     for case in vector[kind]
 ]
@@ -219,6 +222,22 @@ async def test_route_validation_agrees_with_the_vectors(
             assert error.value.path == case["path"]
     finally:
         store.close()
+
+
+@pytest.mark.parametrize("case", VECTORS[VIDEO]["valid"], ids=lambda case: case["name"])
+def test_video_frames_agree_with_the_vectors(case: dict[str, Any]) -> None:
+    data = bytes.fromhex(case["hex"])
+    frame = VideoFrame(case["seq"], case["captured_at_ms"], bytes.fromhex(case["jpeg_hex"]))
+    assert unpack(data) == frame
+    assert unpack(pack(frame)) == frame
+    # 予約の3バイトは、送るときは 0 にする
+    assert pack(frame) == data[:1] + bytes(3) + data[4:]
+
+
+@pytest.mark.parametrize("case", VECTORS[VIDEO]["invalid"], ids=lambda case: case["name"])
+def test_broken_video_frames_are_refused(case: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        unpack(bytes.fromhex(case["hex"]))
 
 
 @pytest.mark.parametrize("name", INTERPOLATION)

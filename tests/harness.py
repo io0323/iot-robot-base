@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+import socket
 import tempfile
 import time
 import uuid
@@ -14,6 +15,7 @@ import pytest
 import uvicorn
 from robot_base_api.app import create_app
 from robot_base_api.clients import ClientStore
+from robot_base_api.server import OPTIONS
 from robot_base_api.settings import Settings
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcPeer, IpcServer
@@ -52,6 +54,8 @@ class Backend:
         self.behavior_delay_s = 0.0
         # 操縦を始められない理由。なければ始める
         self.start_code: str | None = None
+        # None でなければ、変わった後も、この状態を知らせ続ける
+        self.stale_state: Message | None = None
         # store.* の要求への応答
         self.store_reply = Reply()
         self._motiond = IpcServer(directory / "safety.sock", self._on_safety)
@@ -65,7 +69,7 @@ class Backend:
                 if self.motiond_alive:
                     self._motiond.broadcast(self.safety)
                 if self.behavior_alive:
-                    self._behavior.broadcast(self.state)
+                    self._behavior.broadcast(self.stale_state or self.state)
                 await asyncio.sleep(0.05)
 
     def send_event(self, **event: Any) -> None:
@@ -108,8 +112,10 @@ class Backend:
             peer.send({"type": "result", **ids, "ok": ok, "code": reply.code, **found})
             return
         code = self.start_code if message["type"] == "mode.start" else None
-        if code is None:
-            self.state["mode"] = "MANUAL" if message["type"] == "mode.start" else "IDLE"
+        if code is None and message["type"] == "mode.start":
+            self.state["mode"] = message["mode"]
+        elif code is None and not (message.get("keep_patrol") and self.state["mode"] == "PATROL"):
+            self.state["mode"] = "IDLE"
         ids = {key: message[key] for key in ("client_id", "request_id")}
         reason = {"message": "drive[0] too fast"} if code == "ACTION_INVALID" else {}
         peer.send({"type": "result", **ids, "ok": code is None, "code": code, **reason})
@@ -131,17 +137,30 @@ class Robot:
         self.clock = clock
         self.data_dir = data_dir
         self.http = f"http://127.0.0.1:{port}"
+        self._port = port
         self._ws = f"ws://127.0.0.1:{port}"
 
     def connect(
-        self, path: str = "/v1/control", token: str | None = TOKEN, version: str | None = "1"
+        self,
+        path: str = "/v1/control",
+        token: str | None = TOKEN,
+        version: str | None = "1",
+        receive_buffer_bytes: int | None = None,
     ) -> connect:
         headers = {}
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         if version is not None:
             headers["X-Protocol-Version"] = version
-        return connect(self._ws + path, additional_headers=headers, max_size=None)
+        options: dict[str, Any] = {}
+        if receive_buffer_bytes is not None:
+            # Linux では、つないだ後に縮めると、読み直しても遅いままになる。つなぐ前に決める
+            raw = socket.socket()
+            raw.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, receive_buffer_bytes)
+            raw.connect(("127.0.0.1", self._port))
+            raw.setblocking(False)
+            options["sock"] = raw
+        return connect(self._ws + path, additional_headers=headers, max_size=None, **options)
 
 
 @pytest.fixture
@@ -166,9 +185,7 @@ async def robot() -> AsyncIterator[Robot]:
             ClientStore(directory / "clients.db"),
             clock,
         )
-        server = uvicorn.Server(
-            uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, ws_max_size=1 << 20)
-        )
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, **OPTIONS))
         server_task = asyncio.create_task(server.serve())
         while not server.started:
             await asyncio.sleep(0.01)

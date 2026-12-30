@@ -9,7 +9,15 @@ from robot_base_common.database import DatabaseError
 
 from . import settings as config
 from .action.service import ActionService
-from .camera import Calibration, Camera, CameraError, MissingCamera, SimCamera, load_calibration
+from .camera import (
+    Calibration,
+    CameraError,
+    Device,
+    MissingCamera,
+    SharedCamera,
+    SimCamera,
+    load_calibration,
+)
 from .control_server import ControlServer
 from .media import LogMedia, ThreadedMedia
 from .mode import ModeManager
@@ -19,6 +27,7 @@ from .patrol.readings import Readings
 from .patrol.records import Recorder
 from .patrol.service import PatrolService
 from .store import RobotStore, StoreError
+from .video import VideoServer
 from .vision import MarkerDetector, Vision
 
 logger = logging.getLogger(__name__)
@@ -31,9 +40,11 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
     motion = MotionClient(settings.runtime_dir / "motion.sock")
     modes = ModeManager(motion)
     actions = ActionService(store, motion, ThreadedMedia(LogMedia()), settings.limits)
-    camera: Camera = (
+    device: Device = (
         MissingCamera() if settings.sim_dir is None else SimCamera(settings.sim_dir / "camera.sock")
     )
+    camera = SharedCamera(device)
+    video = VideoServer(settings.runtime_dir / "video.sock", camera)
     recorder = Recorder(
         store,
         photos.directory(settings.data_dir),
@@ -79,6 +90,7 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
         group.create_task(motion.run(lambda: modes.mode, changed))
         group.create_task(control.run(ready))
         group.create_task(patrol.clean_regularly())
+        group.create_task(video.run())
 
 
 def calibrate(path: Path) -> Calibration | None:

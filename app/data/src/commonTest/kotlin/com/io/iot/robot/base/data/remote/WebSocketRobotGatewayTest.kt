@@ -48,6 +48,7 @@ class WebSocketRobotGatewayTest {
                     check(reachable) { "refused" }
                     FakeSocket().also { opened += currentTime to it }
                 },
+                videos = { _, _ -> error("映像は VideoReceiverTest で試す") },
                 endpoints = Endpoints({ addresses }, HomeAddress(allowDevelopment = false)),
                 tokens = FakeTokens(token),
                 scope = backgroundScope,

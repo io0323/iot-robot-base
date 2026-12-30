@@ -138,3 +138,15 @@ class Action:
     INTERPOLATION_TOLERANCE_DEG: Final[float] = 0.001
     CUSTOM_MAX_COUNT: Final[int] = 20
     CONTROLLER_SILENT_MS: Final[int] = 2000
+
+
+class Video:
+    WIDTH_PX: Final[int] = 640
+    HEIGHT_PX: Final[int] = 480
+    FPS: Final[int] = 15
+    MAX_FRAME_BYTES: Final[int] = 262144
+    MAX_WIDTH_PX: Final[int] = 1280
+    MAX_HEIGHT_PX: Final[int] = 960
+    STALE_AFTER_MS: Final[int] = 1000
+    SEND_TIMEOUT_MS: Final[int] = 3000
+    SEND_BUFFER_BYTES: Final[int] = 131072

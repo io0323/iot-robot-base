@@ -1,0 +1,59 @@
+{
+  "comment": "/v1/video と video.sock の1枚。hex は見出しの16バイトと JPEG。中の JPEG は、見出しの確認にだけ使う短いもの",
+  "valid": [
+    {
+      "name": "標準",
+      "hex": "0100000000000001000001a2c174fffbffd8ffe000104a464946ffd9",
+      "seq": 1,
+      "captured_at_ms": 1798542000123,
+      "jpeg_hex": "ffd8ffe000104a464946ffd9"
+    },
+    {
+      "name": "バイトの並び",
+      "hex": "01000000010203040102030405060708ffd8ffe000104a464946ffd9",
+      "seq": 16909060,
+      "captured_at_ms": 72623859790382856,
+      "jpeg_hex": "ffd8ffe000104a464946ffd9"
+    },
+    {
+      "name": "連番の最大",
+      "hex": "01000000ffffffff000001a2c174fffbffd8ffe000104a464946ffd9",
+      "seq": 4294967295,
+      "captured_at_ms": 1798542000123,
+      "jpeg_hex": "ffd8ffe000104a464946ffd9"
+    },
+    {
+      "name": "予約の値は読み捨てる",
+      "hex": "010a0b0c00000002000001a2c174fffbffd8ffe000104a464946ffd9",
+      "seq": 2,
+      "captured_at_ms": 1798542000123,
+      "jpeg_hex": "ffd8ffe000104a464946ffd9"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "空",
+      "hex": ""
+    },
+    {
+      "name": "見出しが足りない",
+      "hex": "0100000000000001000001a2c174ff"
+    },
+    {
+      "name": "JPEGがない",
+      "hex": "0100000000000001000001a2c174fffb"
+    },
+    {
+      "name": "知らない版",
+      "hex": "0200000000000001000001a2c174fffbffd8ffe000104a464946ffd9"
+    },
+    {
+      "name": "版が0",
+      "hex": "0000000000000001000001a2c174fffbffd8ffe000104a464946ffd9"
+    },
+    {
+      "name": "JPEGでない",
+      "hex": "0100000000000001000001a2c174fffb89504e470d0a1a0a"
+    }
+  ]
+}

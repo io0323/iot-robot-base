@@ -109,11 +109,15 @@ class ModeStart(ClientModel):
     request_id: RequestId
     mode: Literal["MANUAL", "PATROL", "ACTION"]
     action_id: Annotated[str, Field(min_length=1)] | None = None
+    # 画面に出ているルートの版。違うルートで走らせないため、PATROL では省けない
+    route_revision: Annotated[int, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
-    def _action_needs_id(self) -> Self:
+    def _needs_what_to_run(self) -> Self:
         if self.mode == "ACTION" and self.action_id is None:
             raise ValueError("action_id is required for ACTION")
+        if self.mode == "PATROL" and self.route_revision is None:
+            raise ValueError("route_revision is required for PATROL")
         return self
 
 
@@ -256,17 +260,23 @@ class ControlStart(ControlRequest):
     request_id: RequestId
     mode: Literal["MANUAL", "PATROL", "ACTION"]
     action_id: Annotated[str, Field(min_length=1)] | None = None
+    # 画面に出ているルートの版。違うルートで走らせないため、PATROL では省けない
+    route_revision: Annotated[int, Field(ge=0)] | None = None
 
     @model_validator(mode="after")
-    def _action_needs_id(self) -> Self:
+    def _needs_what_to_run(self) -> Self:
         if self.mode == "ACTION" and self.action_id is None:
             raise ValueError("action_id is required for ACTION")
+        if self.mode == "PATROL" and self.route_revision is None:
+            raise ValueError("route_revision is required for PATROL")
         return self
 
 
 class ControlStop(ControlRequest):
     type: Literal["mode.stop"]
     request_id: RequestId
+    # 操縦を離れるだけなら、巡回は止めない
+    keep_patrol: bool = False
 
 
 class ControllerLost(ControlRequest):

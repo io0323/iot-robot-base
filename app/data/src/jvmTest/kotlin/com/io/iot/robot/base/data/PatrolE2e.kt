@@ -88,19 +88,26 @@ internal class PatrolE2e(
         )
     }
 
+    private suspend fun Device.revision() = patrol.load(robot).getOrThrow().revision
+
     /** 出発点に置き直し、止まった理由を確認してから始める。 */
-    private suspend fun start(device: Device) {
+    private suspend fun start(
+        device: Device,
+        leavesAtOnce: Boolean = false,
+    ) {
         enterRoom()
         device.acknowledge()
         // behavior は安全状態を遅れて知る。電池の1秒平均も落ち着かせる
         delay(1200)
-        val started = device.control.startPatrol()
+        val started = device.control.startPatrol(device.revision())
         assertEquals(null, started.robotError, "${device.gateway.status.value}")
+        // 巡回中と分かる前に、背面に回る
+        if (leavesAtOnce) device.control.finish(stopMode = false)
         device.awaitStatus { it.mode == Mode.PATROL && it.patrol?.index == 1 }
     }
 
     suspend fun survivesLeaving() {
-        start(first)
+        start(first, leavesAtOnce = true)
         val runId = first.awaitStatus { it.patrol != null }.patrol!!.runId
         // 別の端末にも、同じ進み具合が届く
         assertEquals(runId, second.awaitStatus { it.mode == Mode.PATROL && it.patrol != null }.patrol!!.runId)
@@ -108,8 +115,6 @@ internal class PatrolE2e(
         assertEquals(RobotError.INVALID_STATE, second.patrol.save(robot, route.remove("e2e-2")).robotError)
         assertEquals(RobotError.INVALID_STATE, second.history.deleteAll(robot).robotError)
 
-        // 背面に回る
-        first.control.finish(stopMode = false)
         first.awaitStatus { it.controller == Controller.NONE && it.mode == Mode.PATROL }
         // 異常な切断
         fault("net.drop")
@@ -158,7 +163,7 @@ internal class PatrolE2e(
         delay(500)
         staysStill(1000)
         assertEquals(RunResult.SAFETY_STOP, latest(runId))
-        assertEquals(RobotError.SAFETY_NOT_OK, first.control.startPatrol().robotError)
+        assertEquals(RobotError.SAFETY_NOT_OK, first.control.startPatrol(first.revision()).robotError)
         first.control.release().getOrThrow()
         first.awaitStatus { it.safety != SafetyState.E_STOP }
         first.acknowledge()

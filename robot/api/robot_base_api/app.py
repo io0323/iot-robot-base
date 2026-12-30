@@ -23,8 +23,10 @@ from .clients import ClientStore
 from .gateway import Gateway
 from .idempotency import IdempotencyStore
 from .lease import ControlLease
-from .session import Closed, ControlSession, run_video
+from .server import CLOSE_WAIT_S, VIDEO_PATH
+from .session import Closed, ControlSession
 from .settings import DISPLAY_NAME, VERSION, Settings
+from .video import VideoHub, run_video
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +98,7 @@ def create_app(
     settings: Settings, clients: ClientStore, now: Callable[[], float] = time.monotonic
 ) -> FastAPI:
     gateway = Gateway(settings.runtime_dir, settings.max_linear_mps)
+    hub = VideoHub(settings.runtime_dir / "video.sock")
     auth = Authenticator(clients, settings.dev_token)
     pairing = PairingWindow(settings.pairing_secret, now)
     lease = ControlLease(now)
@@ -318,8 +321,10 @@ def create_app(
             connected[kind] -= counted
         if code is not None:
             logger.info("ws.closing", extra={"kind": kind, "code": code})
-            with contextlib.suppress(RuntimeError, WebSocketDisconnect):
-                await websocket.close(code)
+            # 読まない相手には、閉じる知らせも渡せない。待ち続けずに切る
+            with contextlib.suppress(RuntimeError, WebSocketDisconnect, TimeoutError):
+                async with asyncio.timeout(CLOSE_WAIT_S):
+                    await websocket.close(code)
 
     @app.websocket("/v1/control")
     async def control(websocket: WebSocket) -> None:
@@ -329,8 +334,8 @@ def create_app(
             lambda client_id: ControlSession(websocket, client_id, gateway, results, lease).run(),
         )
 
-    @app.websocket("/v1/video")
+    @app.websocket(VIDEO_PATH)
     async def video(websocket: WebSocket) -> None:
-        await serve(websocket, "video", lambda _client_id: run_video(websocket))
+        await serve(websocket, "video", lambda _client_id: run_video(websocket, hub))
 
     return app

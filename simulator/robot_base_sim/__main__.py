@@ -21,7 +21,7 @@ async def run() -> None:
     directory = Path(os.environ.get("ROBOT_BASE_SIM_DIR", "/run/robot-base-sim"))
     simulation = Simulation(time.monotonic())
     proxy = Proxy(os.environ.get("ROBOT_BASE_ROBOT_HOST", "robot"), Protocol.PORT)
-    camera = CameraServer(directory / "camera.sock", simulation.view)
+    camera = CameraServer(directory / "camera.sock", simulation.view, simulation.camera_works)
     app = create_app(
         simulation,
         proxy,

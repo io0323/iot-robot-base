@@ -24,7 +24,7 @@
 | `head` | `seq`、`pan_deg`、`tilt_deg` | 必要 | なし |
 | `control.acquire` | `request_id` | - | `ack` |
 | `control.release` | `request_id` | 必要 | `ack` |
-| `mode.start` | `request_id`、`mode`、`action_id`（ACTIONのみ） | 必要 | `ack` |
+| `mode.start` | `request_id`、`mode`、`action_id`（ACTIONのみ）、`route_revision`（PATROLのみ） | 必要 | `ack` |
 | `mode.stop` | `request_id` | 必要 | `ack` |
 | `safety.estop` | `request_id` | 不要 | `ack` |
 | `safety.ack` | `request_id`、`reasons` | 必要 | `ack` |
@@ -33,6 +33,7 @@
 
 - `drive`と`head`は、数値でない値、無限大、上限を超える値を含む場合、そのメッセージを捨てます。上限に丸めて走らせることはしません。
 - `seq`は`drive`と`head`で別々に数え、接続ごとに1から始めます。前回以下の値は捨てます。
+- `route_revision`は、画面に出しているルートの版です。`PATROL`では省けません。本体の版と違えば`REVISION_CONFLICT`で断り、走り出しません（OQ-32）。
 - `safety.ack`は、画面に出していた理由だけを送ります。その間に増えた理由は、確認済みになりません。
 
 ## 本体からアプリへ
@@ -68,6 +69,14 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 `patrol.visit`の`code`は`reached`、`unreached`、`not_saved`のどれか、`patrol.finished`の`code`は巡回の結果です。`detail`は、どちらも巡回の`id`です。地点の名前や計測値は、履歴のAPIで読みます。保存できなかった地点は、`patrol.visit`を`not_saved`で送ります。その地点は履歴に出ません。
 
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
+
+- 1枚は、見出しを含めて262144バイト（256 KB）までです。大きさは640×480です。受け取る側は、1280×960を超える画像を復号しません。
+- 知らない版、見出しより短いもの、JPEGでないものは捨てます。予約は、送るときは0にし、受け取るときは読み捨てます。
+- 連番は、1つの接続の中では増えるだけです。behaviorが起動し直すと最初に戻るので、robot-apiは、画像を渡したことのある映像の接続を1001で閉じます。端末は、つなぎ直したら連番を数え直します。
+- 撮影時刻は本体の時計です。端末の時計とは合っているとは限らないので、差を遅延として画面に出しません。
+- 認証、版の確認、`ping`と`pong`、無通信での切断、5台までの上限は、操作用の接続と同じです。台数は、操作用と映像で別々に数えます。
+- 映像の`ping`は、操縦している端末が生きている証拠に数えません（OQ-23）。
+- 送信が3秒進まない接続は閉じます。
 
 ## エラーコード
 
@@ -186,9 +195,12 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 - `control.sock`は、WebSocketの要求に`client_id`と`recv_mono_ns`を付けて渡します。ルート、履歴、アクションの読み書きは`store.*`の要求で行います。
 - アクションの要求は、`store.actions.list`、`store.actions.put`（`definition`）、`store.actions.delete`（`action_id`）です。robot-apiは結果を最長5秒待ちます。
 - ルートと履歴の要求は、`store.route.get`、`store.route.put`、`store.runs.list`、`store.runs.get`、`store.runs.delete`、`store.photos.get`です。写真は、中身でなくファイルの名前を返し、robot-apiが読みます。
+- `mode.stop`には、`keep_patrol`を付けられます。`true`なら、操縦とアクションだけを終え、巡回は続けて成功を返します。robot-apiが、操縦権の返却と正常な切断で使います。アプリの「中止」には付けません。
 - `controller.lost`（`client_id`、`recv_mono_ns`）は、操縦権を持つ接続が切れたことの知らせです。応答はありません。
 - behaviorは、要求の結果を`result`（`client_id`、`request_id`、`ok`、`code`。必要なときだけ`message`、`path`、`body`）、出来事を`event`（WebSocketと同じ項目。`v`はない）、状態を5 Hzの`state`（`mode`、`speed_mps`、`pan_deg`、`tilt_deg`、`battery_v`、`patrol`）で返します。`safety`は含めません。
-- `video.sock`は、WebSocketと同じ16バイトの見出しを使います。robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。
+- `video.sock`は、4バイトの長さの後に、WebSocketと同じ16バイトの見出しとJPEGを置きます。behaviorからrobot-apiへの一方向です。
+- つながっていることを「見ている端末がいる」印にします。robot-apiは、見ている端末がいる間だけつなぎ、behaviorは、つながっている間だけ画像を作ります（OQ-33）。
+- robot-apiは端末ごとに最新の1枚だけを保持し、送信が遅い端末の分は捨てます。
 
 ## 二重実行の防止
 

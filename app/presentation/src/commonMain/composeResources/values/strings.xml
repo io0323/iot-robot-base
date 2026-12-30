@@ -44,7 +44,9 @@
     <string name="drive_starting">始めています</string>
     <string name="drive_end">操縦を終える</string>
     <string name="drive_release_sticks">スティックから指を離すと、操縦を始められます</string>
-    <string name="drive_no_video">映像はまだ使えません</string>
+    <string name="video_missing">映像がありません</string>
+    <string name="video_stopped">映像が止まっています</string>
+    <string name="video_description">ロボットのカメラの映像</string>
     <string name="drive_stick">走行のスティック</string>
     <string name="drive_stick_label">走行</string>
     <string name="head_stick">首のスティック</string>

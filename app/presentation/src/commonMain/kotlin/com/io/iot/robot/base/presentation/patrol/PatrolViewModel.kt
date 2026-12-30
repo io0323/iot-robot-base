@@ -230,11 +230,14 @@ class PatrolViewModel(
     }
 
     private suspend fun startAfterCheck() {
-        val (check, error) = route.check()
-        when (check) {
-            RouteCheck.SAME -> {
-                val started = requests.startPatrol()
-                if (started.isFailure) {
+        when (val check = route.check()) {
+            is RouteCheck.Same -> {
+                val started = requests.startPatrol(check.revision)
+                if (started.robotError == RobotError.REVISION_CONFLICT) {
+                    // 確かめた後に変わった。新しいものを見せ、始め直すかは人に任せる
+                    val again = route.check()
+                    if (again is RouteCheck.Failed) fail(PatrolOperation.START, again.error) else showReplaced()
+                } else if (started.isFailure) {
                     fail(PatrolOperation.START, started.robotError)
                 } else {
                     // 応答より遅れて、PATROL の status が届く
@@ -242,19 +245,21 @@ class PatrolViewModel(
                 }
             }
 
-            RouteCheck.CHANGED_HERE -> {
+            RouteCheck.ChangedHere -> {
                 local.update { it.copy(confirmingChanges = true) }
             }
 
-            RouteCheck.CHANGED_ON_ROBOT -> {
-                local.update { it.copy(routeReplaced = true) }
+            RouteCheck.ChangedOnRobot -> {
+                showReplaced()
             }
 
-            RouteCheck.FAILED -> {
-                fail(PatrolOperation.START, error)
+            is RouteCheck.Failed -> {
+                fail(PatrolOperation.START, check.error)
             }
         }
     }
+
+    private fun showReplaced() = local.update { it.copy(routeReplaced = true) }
 
     /** 「中止」。応答があっても、mode が変わるまでは終わったとみなさない。 */
     fun stop() {

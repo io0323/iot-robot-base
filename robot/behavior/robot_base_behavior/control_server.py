@@ -100,7 +100,7 @@ class ControlServer:
         if isinstance(request, ControlStart):
             reply = await self._start(request)
         elif isinstance(request, ControlStop):
-            reply = Reply(await self._modes.stop())
+            reply = Reply(await self._modes.stop(request.keep_patrol))
         else:
             # 保存を待つ間も、後から来た停止と操縦の指令を受け取る
             self._spawn(self._store_request(peer, message, request))
@@ -109,9 +109,11 @@ class ControlServer:
 
     async def _start(self, request: ControlStart) -> Reply:
         if request.mode == "PATROL":
+            route_revision = request.route_revision
+            assert route_revision is not None  # noqa: S101  ControlStart が確かめている
             return await self._modes.start_job(
                 "PATROL",
-                lambda: self._patrol.prepare(request.recv_mono_ns, self._visited),
+                lambda: self._patrol.prepare(route_revision, request.recv_mono_ns, self._visited),
                 self._spawn,
                 self._patrol_finished,
             )

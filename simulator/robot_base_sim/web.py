@@ -1,6 +1,7 @@
 """部屋の状態の表示と、故障の操作。開発機からだけ使う。"""
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -60,8 +61,15 @@ def create_app(
 
     @app.get("/trace")
     async def get_trace(since_ns: int = 0) -> dict[str, Any]:
-        """直近60秒の記録。時刻は、この部屋の単調時計。"""
-        return {**simulation.trace(since_ns), "last_from_app_ns": proxy.last_from_app_ns}
+        """直近60秒の記録。時刻は、この部屋の単調時計。
+
+        wall_ms だけは、映像の撮影時刻と比べるための壁時計。
+        """
+        return {
+            **simulation.trace(since_ns),
+            "last_from_app_ns": proxy.last_from_app_ns,
+            "wall_ms": time.time() * 1000,
+        }
 
     @app.post("/reset")
     async def post_reset(request: ResetRequest) -> JSONResponse:

@@ -48,6 +48,7 @@ internal data class ModeStartDto(
     @SerialName("request_id") val requestId: String,
     val mode: String,
     @SerialName("action_id") val actionId: String? = null,
+    @SerialName("route_revision") val routeRevision: Int? = null,
 ) : ClientMessage
 
 @Serializable

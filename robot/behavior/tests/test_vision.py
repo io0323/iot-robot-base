@@ -197,19 +197,32 @@ def short_path() -> Iterator[Path]:
 
 async def test_pictures_come_from_the_room(short_path: Path) -> None:
     path = short_path
+    works = asyncio.Event()
+    works.set()
     with pytest.raises(CameraError):
         SimCamera(path).capture()
-    server = asyncio.create_task(CameraServer(path, lambda: view(facing(1, 0, 1))).run())
+    server = asyncio.create_task(CameraServer(path, lambda: view(facing(1, 0, 1)), works).run())
     try:
         async with asyncio.timeout(30):
             while not path.exists():
                 await asyncio.sleep(0.05)
         gray = await asyncio.to_thread(SimCamera(path).capture)
         color = await asyncio.to_thread(SimCamera(path).capture, True)
+        small = await asyncio.to_thread(SimCamera(path).video)
+        # 止まったカメラは、答えないだけ。待ち続けずに諦める
+        works.clear()
+        with pytest.raises(CameraError):
+            await asyncio.to_thread(SimCamera(path).video)
+        works.set()
+        await asyncio.to_thread(SimCamera(path).video)
     finally:
         server.cancel()
         await asyncio.gather(server, return_exceptions=True)
     assert (gray.at_ns, gray.image.shape, color.image.shape) == (1, (960, 1280), (960, 1280, 3))
+    # 小さく描いても、写る範囲は同じ
+    assert small.image.shape == (480, 640, 3)
+    shrunk = cv2.resize(color.image, (640, 480), interpolation=cv2.INTER_AREA)
+    assert float(np.abs(shrunk.astype(int) - small.image.astype(int)).mean()) < 3
     data = encode_jpeg(color.image)
     assert data[:2] == b"\xff\xd8"
     decoded: Image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR).astype(np.uint8)

@@ -28,6 +28,7 @@ from robot_base_common.messages import (
     State,
     describe,
 )
+from robot_base_common.timing import BeatTiming
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +152,10 @@ class Gateway:
 
     async def _beat(self) -> None:
         # 緊急停止を渡すのと同じ接続とループから送る。別のスレッドにすると、固まっても心拍が続く
+        timing = BeatTiming(logger, "gateway.beat_timing")
         while True:
             self._motiond.send({"type": "beat"})
+            timing.sent()
             await asyncio.sleep(ControlLoop.API_BEAT_INTERVAL_MS / 1000)
 
     async def _watch_safety(self) -> None:
@@ -272,9 +275,26 @@ class Gateway:
                 message["mode"] = request.mode
                 if request.action_id is not None:
                     message["action_id"] = request.action_id
+                if request.route_revision is not None:
+                    message["route_revision"] = request.route_revision
             return await self._behavior.request(request_id, message, Ipc.BEHAVIOR_RESULT_TIMEOUT_MS)
         # 操縦権の要求は、ここへ渡す前に処理する
         raise ValueError(request.type)
+
+    async def leave_control(self, client_id: str, request_id: str) -> Reply:
+        """操縦とアクションを終える。巡回は続ける。
+
+        どのモードかは behavior に決めさせる。ここに届いている状態は遅れているので、
+        始めた直後の巡回を止めたり、始めた直後のアクションを残したりしうる。
+        """
+        message: Message = {
+            "type": "mode.stop",
+            "request_id": request_id,
+            "client_id": client_id,
+            "recv_mono_ns": time.monotonic_ns(),
+            "keep_patrol": True,
+        }
+        return await self._behavior.request(request_id, message, Ipc.BEHAVIOR_RESULT_TIMEOUT_MS)
 
     async def _to_motiond(self, request_id: str, message: Message) -> Reply:
         return await self._motiond.request(request_id, message, Ipc.ESTOP_RESULT_TIMEOUT_MS)

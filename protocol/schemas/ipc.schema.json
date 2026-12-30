@@ -506,6 +506,10 @@
         "action_id": {
           "type": "string",
           "minLength": 1
+        },
+        "route_revision": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "required": [
@@ -515,18 +519,36 @@
         "client_id",
         "recv_mono_ns"
       ],
-      "if": {
-        "properties": {
-          "mode": {
-            "const": "ACTION"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "ACTION"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "action_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "PATROL"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "route_revision"
+            ]
           }
         }
-      },
-      "then": {
-        "required": [
-          "action_id"
-        ]
-      }
+      ]
     },
     "control.mode.stop": {
       "type": "object",
@@ -545,6 +567,9 @@
         "recv_mono_ns": {
           "type": "integer",
           "minimum": 0
+        },
+        "keep_patrol": {
+          "type": "boolean"
         }
       },
       "required": [

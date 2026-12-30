@@ -48,8 +48,11 @@ data class RobotEvent(
     val detail: String?,
 )
 
+/** 映像の1枚。 */
 class VideoFrame(
+    /** 1つの接続の中では、増えるだけ。 */
     val sequence: Long,
+    /** 本体の時計での時刻。端末の時計とは合っているとは限らないので、差を遅延として見せない。 */
     val capturedAtMs: Long,
     val jpeg: ByteArray,
 )
@@ -69,6 +72,8 @@ sealed interface RobotRequest {
         override val requestId: String,
         val mode: Mode,
         val actionId: String? = null,
+        /** 巡回で、画面に出ているルートの版。 */
+        val routeRevision: Int? = null,
     ) : RobotRequest
 
     data class StopMode(
@@ -93,6 +98,8 @@ interface RobotGateway {
     val connection: StateFlow<ConnectionState>
     val status: StateFlow<RobotStatus?>
     val events: Flow<RobotEvent>
+
+    /** 集めている間だけ、映像の接続を張る。見ない間は集めない（OQ-33）。 */
     val video: Flow<VideoFrame>
 
     suspend fun connect(robot: PairedRobot)

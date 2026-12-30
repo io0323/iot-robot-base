@@ -70,7 +70,20 @@ data class RouteUiState(
 }
 
 /** 本体と、画面に出ているものの比べ方。 */
-internal enum class RouteCheck { SAME, CHANGED_HERE, CHANGED_ON_ROBOT, FAILED }
+internal sealed interface RouteCheck {
+    /** 同じ。revision は、今読んだ本体の版。 */
+    data class Same(
+        val revision: Int,
+    ) : RouteCheck
+
+    data object ChangedHere : RouteCheck
+
+    data object ChangedOnRobot : RouteCheck
+
+    data class Failed(
+        val error: RobotError?,
+    ) : RouteCheck
+}
 
 /** 巡回の設定の編集。ロボットは動かさない。タブを移っても、編集は残す。 */
 class RouteViewModel(
@@ -85,6 +98,9 @@ class RouteViewModel(
     private var robot: PairedRobot? = null
     private var loading: Job? = null
 
+    /** 機体をつなぎ替えるたびに増やす。前の機体への要求の応答を、今の機体の画面に書かないため。 */
+    private var generation = 0
+
     /** つなぐ機体が変わった。前の機体の設定を見せない。 */
     fun connect(robot: PairedRobot) {
         if (robot.robotId == this.robot?.robotId) {
@@ -93,6 +109,7 @@ class RouteViewModel(
             return
         }
         loading?.cancel()
+        generation++
         this.robot = robot
         _state.value = RouteUiState()
     }
@@ -171,9 +188,11 @@ class RouteViewModel(
             return
         }
         _state.value = now.copy(saving = true, failure = null)
+        val asked = generation
         scope.launch {
             val sent = now.editing
             val saved = api.save(robot, sent)
+            if (asked != generation) return@launch
             _state.update {
                 val revision = saved.getOrNull()
                 val error = saved.robotError
@@ -211,8 +230,10 @@ class RouteViewModel(
             return
         }
         _state.value = now.copy(saving = true, failure = null)
+        val asked = generation
         scope.launch {
             val loaded = api.load(robot)
+            if (asked != generation) return@launch
             _state.update {
                 val route = loaded.getOrNull()
                 if (route == null) {
@@ -231,22 +252,25 @@ class RouteViewModel(
      *
      * ほかの端末が変えていたら、画面を新しいものに替える。見ていないルートで走らせないため。
      */
-    internal suspend fun check(): Pair<RouteCheck, RobotError?> {
-        val robot = robot ?: return RouteCheck.FAILED to RobotError.NOT_CONNECTED
-        val route = api.load(robot).getOrElse { return RouteCheck.FAILED to Result.failure<Unit>(it).robotError }
+    internal suspend fun check(): RouteCheck {
+        val robot = robot ?: return RouteCheck.Failed(RobotError.NOT_CONNECTED)
+        val asked = generation
+        val loaded = api.load(robot)
+        if (asked != generation) return RouteCheck.Failed(RobotError.NOT_CONNECTED)
+        val route = loaded.getOrElse { return RouteCheck.Failed(loaded.robotError) }
         val now = _state.value
         return when {
             now.changed || now.saving -> {
-                RouteCheck.CHANGED_HERE to null
+                RouteCheck.ChangedHere
             }
 
             now.saved != null && route.sameAs(now.editing) -> {
-                RouteCheck.SAME to null
+                RouteCheck.Same(route.revision)
             }
 
             else -> {
                 _state.update { it.showing(route) }
-                RouteCheck.CHANGED_ON_ROBOT to null
+                RouteCheck.ChangedOnRobot
             }
         }
     }

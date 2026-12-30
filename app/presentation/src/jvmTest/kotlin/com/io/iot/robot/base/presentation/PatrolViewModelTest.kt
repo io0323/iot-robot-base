@@ -110,6 +110,28 @@ class PatrolViewModelTest {
         }
 
     @Test
+    fun aRouteSavedAfterTheCheckIsShownInsteadOfRun() =
+        runTest {
+            val app = opened()
+            gateway.answer = { request ->
+                if (request is RobotRequest.StartMode) {
+                    // 確かめてから要求が届くまでの間に、ほかの端末が保存した
+                    routes.saveFromAnother(sampleRoute.remove("b"))
+                    robotFailure(RobotError.REVISION_CONFLICT)
+                } else {
+                    Result.success(Unit)
+                }
+            }
+            app.patrol.start()
+            advanceTimeBy(5000)
+            assertTrue(app.now.routeReplaced && !app.now.starting)
+            assertNull(app.now.failure)
+            assertEquals(1, app.route.state.value.editing.waypoints.size)
+            // 新しいルートを見せるだけで、自動では始め直さない
+            assertEquals(listOf(Mode.PATROL), sentModes)
+        }
+
+    @Test
     fun doesNotStartWithoutReadingTheRoute() =
         runTest {
             val app = opened()

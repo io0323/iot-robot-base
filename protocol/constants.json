@@ -124,5 +124,16 @@
     "interpolation_tolerance_deg": 0.001,
     "custom_max_count": 20,
     "controller_silent_ms": 2000
+  },
+  "video": {
+    "width_px": 640,
+    "height_px": 480,
+    "fps": 15,
+    "max_frame_bytes": 262144,
+    "max_width_px": 1280,
+    "max_height_px": 960,
+    "stale_after_ms": 1000,
+    "send_timeout_ms": 3000,
+    "send_buffer_bytes": 131072
   }
 }

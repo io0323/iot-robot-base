@@ -60,21 +60,25 @@ class PatrolService:
             await asyncio.sleep(CLEAN_INTERVAL_S)
 
     async def prepare(
-        self, recv_mono_ns: int, on_visit: Callable[[str, VisitCode], None]
+        self, route_revision: int, recv_mono_ns: int, on_visit: Callable[[str, VisitCode], None]
     ) -> PatrolJob | Reply:
-        """始められなければ、その理由を返す。"""
+        """始められなければ、その理由を返す。route_revision は、端末の画面に出ていた版。"""
         self._starting = True
         try:
-            return await self._prepare(recv_mono_ns, on_visit)
+            return await self._prepare(route_revision, recv_mono_ns, on_visit)
         except StoreError as error:
             return _unavailable(error)
         finally:
             self._starting = False
 
     async def _prepare(
-        self, recv_mono_ns: int, on_visit: Callable[[str, VisitCode], None]
+        self, route_revision: int, recv_mono_ns: int, on_visit: Callable[[str, VisitCode], None]
     ) -> PatrolJob | Reply:
+        # ここで読んだものだけで走る。読んだ後の保存は _starting が断る
         route = await self._routes.get()
+        if route.revision != route_revision:
+            detail = f"the saved revision is {route.revision}, not {route_revision}"
+            return Reply("REVISION_CONFLICT", detail)
         if route.home is None or not route.is_complete:
             return Reply("ROUTE_INCOMPLETE", "the route needs a home and a waypoint")
         if is_low(self._parts.readings.battery_v(time.monotonic_ns())):

@@ -28,6 +28,7 @@ import com.io.iot.robot.base.presentation.actions.ActionsViewModel
 import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.connect.ConnectViewModel
 import com.io.iot.robot.base.presentation.drive.DriveViewModel
+import com.io.iot.robot.base.presentation.drive.VideoViewModel
 import com.io.iot.robot.base.presentation.edit.EditViewModel
 import com.io.iot.robot.base.presentation.history.HistoryViewModel
 import com.io.iot.robot.base.presentation.pairing.PairingViewModel
@@ -40,6 +41,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -90,6 +93,9 @@ class AppViewModel(
     private var disconnectAnswer: CompletableDeferred<Boolean>? = null
     private var connecting: Job? = null
 
+    /** 画面が前に出たと知らされるまでは、映像を受け取らない。 */
+    private val foreground = MutableStateFlow(false)
+
     val emergencyStop = EmergencyStopUseCase(gateway, dependencies.ids, scope)
     val drive =
         DriveViewModel(
@@ -98,6 +104,7 @@ class AppViewModel(
             settings = dependencies.settings,
             scope = scope,
         )
+    val video = VideoViewModel(gateway)
     val actions =
         ActionsViewModel(
             gateway = gateway,
@@ -185,6 +192,17 @@ class AppViewModel(
                 removable
             },
         )
+
+    init {
+        scope.launch {
+            combine(_state, foreground) { state, front ->
+                state.robot?.robotId?.takeIf { front && state.screen == Screen.DRIVE }
+            }.distinctUntilChanged().collectLatest { watched ->
+                // 操縦の画面を前で開いている間だけ（OQ-33）。離れたら取り消され、接続が閉じて画像も消える
+                if (watched != null) video.watch()
+            }
+        }
+    }
 
     /** 緊急停止。操縦権の有無にも、ほかの処理にも関係なく、すぐ送る。 */
     fun stopNow() {
@@ -311,8 +329,14 @@ class AppViewModel(
         }
     }
 
+    /** 前面に出た。映像だけを戻し、操縦は始めない。 */
+    fun onForeground() {
+        foreground.value = true
+    }
+
     /** 背面に回るか、画面が消えた。 */
     fun onBackground() {
+        foreground.value = false
         scope.launch { endOperation() }
     }
 

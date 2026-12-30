@@ -43,7 +43,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 
 internal val robot = PairedRobot("robot-1", "ミマワリ", "192.168.0.5", 8080)
@@ -73,7 +72,11 @@ internal class FakeGateway : RobotGateway {
     override val connection = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val status = MutableStateFlow<RobotStatus?>(null)
     override val events = MutableSharedFlow<RobotEvent>(extraBufferCapacity = 16)
-    override val video: Flow<VideoFrame> = emptyFlow()
+    val frames = MutableSharedFlow<VideoFrame>(extraBufferCapacity = 16)
+
+    /** 今、映像を受け取っている数。 */
+    val watching get() = frames.subscriptionCount.value
+    override val video: Flow<VideoFrame> = frames
     val drives = mutableListOf<DriveCommand>()
     val requests = mutableListOf<RobotRequest>()
     var answer: suspend (RobotRequest) -> Result<Unit> = { Result.success(Unit) }

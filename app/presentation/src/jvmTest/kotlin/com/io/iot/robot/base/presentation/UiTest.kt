@@ -53,6 +53,7 @@ internal abstract class UiTest {
     ) = runDesktopComposeUiTest(width * SCALE, height * SCALE) {
         val scope = CoroutineScope(Dispatchers.Unconfined + Job())
         app = appViewModel(scope, gateway, stores, actions, routes, history)
+        app.onForeground()
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(SCALE.toFloat(), fontScale)) {
                 RobotApp(app, DeviceEffects.None, fakeInputs)
