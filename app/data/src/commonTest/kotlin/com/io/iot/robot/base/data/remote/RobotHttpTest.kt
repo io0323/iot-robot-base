@@ -1,5 +1,6 @@
 package com.io.iot.robot.base.data.remote
 
+import com.io.iot.robot.base.data.appControlSockets
 import com.io.iot.robot.base.domain.action.ActionDefinition
 import com.io.iot.robot.base.domain.action.ActionPoint
 import com.io.iot.robot.base.domain.pairing.AccessToken
@@ -9,9 +10,7 @@ import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.domain.robot.robotFailure
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
-import java.net.InetSocketAddress
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,28 +24,17 @@ class RobotHttpTest {
     private val bodies = mutableListOf<String>()
     private var status = 200
     private var body = ""
-    private val server =
-        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { exchange ->
-                received +=
-                    "${exchange.requestMethod} ${exchange.requestURI} ${exchange.requestHeaders.getFirst(
-                        "Authorization",
-                    )}"
-                bodies += exchange.requestBody.readBytes().decodeToString()
-                exchange.responseHeaders.add("Location", "http://127.0.0.1:${address.port}/elsewhere")
-                exchange.sendResponseHeaders(
-                    status,
-                    body
-                        .toByteArray()
-                        .size
-                        .toLong()
-                        .let { if (it == 0L) -1 else it },
-                )
-                exchange.responseBody.use { it.write(body.toByteArray()) }
-            }
-            start()
+    private val server: TestServer =
+        TestServer {
+            received += "$requestLine ${header("Authorization")}"
+            bodies += body
+            val answer = this@RobotHttpTest.body
+            write(
+                "HTTP/1.1 $status X\r\nLocation: http://127.0.0.1:$port/elsewhere\r\n" +
+                    "Content-Length: ${answer.encodeToByteArray().size}\r\nConnection: close\r\n\r\n$answer",
+            )
         }
-    private val port = server.address.port
+    private val port: Int = server.port
     private val client = createRobotHttpClient()
 
     private fun api(
@@ -134,7 +122,7 @@ class RobotHttpTest {
     @AfterTest
     fun stop() {
         client.close()
-        server.stop(0)
+        server.close()
     }
 
     @Test
@@ -148,7 +136,7 @@ class RobotHttpTest {
             }
             received.clear()
             assertFailsWith<Exception> {
-                KtorControlSocketFactory(client).open(Endpoint("127.0.0.1", port), AccessToken("t0ken"))
+                appControlSockets().open(Endpoint("127.0.0.1", port), AccessToken("t0ken"))
             }
             assertEquals(listOf("GET /v1/control Bearer t0ken"), received)
         }
@@ -163,7 +151,7 @@ class RobotHttpTest {
             assertFalse("s3cret" in broken.exceptionOrNull()!!.stackTraceToString())
             val socketError =
                 assertFailsWith<Exception> {
-                    KtorControlSocketFactory(client).open(Endpoint("127.0.0.1", port), AccessToken("t0ken"))
+                    appControlSockets().open(Endpoint("127.0.0.1", port), AccessToken("t0ken"))
                 }
             assertFalse("t0ken" in socketError.stackTraceToString())
             assertFalse("s3cret" in PairRequestDto("s3cret", "端末").toString())

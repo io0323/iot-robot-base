@@ -7,9 +7,9 @@ import com.io.iot.robot.base.domain.patrol.Route
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.robotError
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.runBlocking
-import java.net.ServerSocket
-import kotlin.concurrent.thread
+import kotlin.concurrent.Volatile
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -19,7 +19,18 @@ import kotlin.test.assertTrue
 
 /** 途中で切れる応答も作れるように、ソケットへ直接書く。 */
 class PatrolHttpTest {
-    private val server = ServerSocket(0)
+    private val server =
+        TestServer {
+            received += (this.head + this.body).joinToString("\n")
+            write("${this@PatrolHttpTest.head}Connection: close\r\n\r\n")
+            val answer = this@PatrolHttpTest.body
+            for (start in answer.indices step CHUNK) {
+                val end = minOf(start + CHUNK, answer.size)
+                output.writeFully(answer, start, end)
+                output.flush()
+                written += end - start
+            }
+        }
     private val received = mutableListOf<String>()
 
     /** 応答の、行と見出し。見出しの長さと中身がずれたものも作る。 */
@@ -32,33 +43,6 @@ class PatrolHttpTest {
     /** 書いた量。大きすぎるものを読み切っていないことを確かめる。 */
     @Volatile
     private var written = 0L
-
-    init {
-        thread(isDaemon = true) {
-            while (!server.isClosed) {
-                val socket = runCatching { server.accept() }.getOrNull() ?: break
-                socket.use {
-                    val reader = it.getInputStream().bufferedReader()
-                    val lines = generateSequence { reader.readLine()?.takeIf(String::isNotEmpty) }.toList()
-                    val length =
-                        lines.firstNotNullOfOrNull { line ->
-                            line.lowercase().removePrefix("content-length: ").toIntOrNull()
-                        }
-                    val sent = CharArray(length ?: 0).also { chars -> reader.read(chars) }
-                    received += (lines + sent.concatToString()).joinToString("\n")
-                    runCatching {
-                        val output = it.getOutputStream()
-                        output.write("${head}Connection: close\r\n\r\n".toByteArray())
-                        body.asList().chunked(CHUNK).forEach { part ->
-                            output.write(part.toByteArray())
-                            written += part.size
-                        }
-                        output.flush()
-                    }
-                }
-            }
-        }
-    }
 
     private val tokens =
         object : TokenStore {
@@ -82,13 +66,13 @@ class PatrolHttpTest {
         maxPhotoBytes = maxPhotoBytes,
     )
 
-    private val robot = PairedRobot("robot-1", "ロボット", "robot.local", server.localPort)
+    private val robot = PairedRobot("robot-1", "ロボット", "robot.local", server.port)
 
     private fun answer(
         status: String,
         text: String,
     ) {
-        body = text.toByteArray()
+        body = text.encodeToByteArray()
         head = "HTTP/1.1 $status\r\nContent-Length: ${body.size}\r\n"
     }
 

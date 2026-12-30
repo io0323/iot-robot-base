@@ -46,6 +46,7 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.network)
         }
         jvmTest.dependencies {
             implementation(libs.androidx.sqlite.bundled)
@@ -59,6 +60,9 @@ kotlin {
         }
         androidMain.get().dependsOn(jvmSharedMain)
         jvmMain.get().dependsOn(jvmSharedMain)
+        val jvmSharedTest by creating { dependsOn(commonTest.get()) }
+        named("androidHostTest") { dependsOn(jvmSharedTest) }
+        jvmTest.get().dependsOn(jvmSharedTest)
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
         }
