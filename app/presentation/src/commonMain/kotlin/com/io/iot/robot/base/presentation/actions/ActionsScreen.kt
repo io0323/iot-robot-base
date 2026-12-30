@@ -30,8 +30,7 @@ import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.presentation.common.Notice
 import com.io.iot.robot.base.presentation.common.QuestionCard
 import com.io.iot.robot.base.presentation.common.RobotTab
-import com.io.iot.robot.base.presentation.common.RobotTabs
-import com.io.iot.robot.base.presentation.common.STOP_BUTTON_AREA
+import com.io.iot.robot.base.presentation.common.RobotTabBar
 import com.io.iot.robot.base.presentation.common.SectionTitle
 import com.io.iot.robot.base.presentation.common.seconds
 import com.io.iot.robot.base.presentation.drive.ConnectionMessage
@@ -53,11 +52,7 @@ internal fun ActionsScreen(
     onDuplicate: (ActionItem) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
-        FlowRow(
-            // 右上は、緊急停止ボタンのために空ける
-            Modifier.padding(top = 8.dp, end = STOP_BUTTON_AREA).heightIn(min = STOP_BUTTON_AREA - 8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) { RobotTabs(RobotTab.ACTIONS, onTab) }
+        RobotTabBar(RobotTab.ACTIONS, onTab)
         // 一覧を下へ動かしても「止める」が隠れないように、動かない場所に置く
         if (state.active) {
             Playing(state, viewModel::stop)

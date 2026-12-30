@@ -12,8 +12,11 @@ import com.io.iot.robot.base.domain.pairing.TokenStore
 import com.io.iot.robot.base.domain.pairing.UnpairRobotUseCase
 import com.io.iot.robot.base.domain.patrol.HistoryApi
 import com.io.iot.robot.base.domain.patrol.HistoryStore
+import com.io.iot.robot.base.domain.patrol.HistoryUseCase
 import com.io.iot.robot.base.domain.patrol.RouteApi
+import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.ControlledRequestUseCase
+import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RequestIds
 import com.io.iot.robot.base.domain.robot.RobotGateway
@@ -26,18 +29,23 @@ import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.connect.ConnectViewModel
 import com.io.iot.robot.base.presentation.drive.DriveViewModel
 import com.io.iot.robot.base.presentation.edit.EditViewModel
+import com.io.iot.robot.base.presentation.history.HistoryViewModel
 import com.io.iot.robot.base.presentation.pairing.PairingViewModel
+import com.io.iot.robot.base.presentation.patrol.PatrolViewModel
+import com.io.iot.robot.base.presentation.patrol.RouteViewModel
 import com.io.iot.robot.base.presentation.settings.SettingsViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class Screen { CONNECT, PAIRING, DRIVE, ACTIONS, ACTION_EDIT, SETTINGS }
+enum class Screen { CONNECT, PAIRING, DRIVE, PATROL, ACTIONS, ACTION_EDIT, HISTORY, SETTINGS }
 
 data class AppUiState(
     val screen: Screen = Screen.CONNECT,
@@ -79,6 +87,7 @@ class AppViewModel(
 
     private val requests = ControlledRequestUseCase(gateway, dependencies.ids)
     private var disconnectAnswer: CompletableDeferred<Boolean>? = null
+    private var connecting: Job? = null
 
     val emergencyStop = EmergencyStopUseCase(gateway, dependencies.ids, scope)
     val drive =
@@ -105,6 +114,32 @@ class AppViewModel(
             onClosed = {
                 _state.update { if (it.screen == Screen.ACTION_EDIT) it.copy(screen = Screen.ACTIONS) else it }
                 actions.refresh()
+            },
+        )
+    val route =
+        RouteViewModel(
+            api = dependencies.route,
+            actions = dependencies.actions,
+            ids = ids,
+            scope = scope,
+        )
+    val history =
+        HistoryViewModel(
+            useCase = HistoryUseCase(dependencies.history, dependencies.historyStore),
+            store = dependencies.historyStore,
+            scope = scope,
+        )
+    val patrol =
+        PatrolViewModel(
+            gateway = gateway,
+            requests = requests,
+            route = route,
+            history = dependencies.history,
+            scope = scope,
+            onEnded = {
+                // 操縦中に写真を読むと、操縦の指令が遅れうる。ほかの画面では、履歴を開いたときに取り込む
+                val now = _state.value
+                if (now.robot != null && now.screen in SYNC_SCREENS) history.sync(now.robot)
             },
         )
     val connect =
@@ -142,7 +177,12 @@ class AppViewModel(
                     dependencies.historyStore,
                 ),
             scope = scope,
-            beforeRemoving = { it.robotId != _state.value.robot?.robotId || disconnect() },
+            beforeRemoving = {
+                val removable = it.robotId != _state.value.robot?.robotId || disconnect()
+                // 消した後に、取り込みの続きが書き戻さないようにする
+                if (removable) history.cancelSync()
+                removable
+            },
         )
 
     /** 緊急停止。操縦権の有無にも、ほかの処理にも関係なく、すぐ送る。 */
@@ -157,17 +197,49 @@ class AppViewModel(
     }
 
     fun openSettings() {
-        _state.update { it.copy(screen = Screen.SETTINGS) }
-        scope.launch { endOperation() }
+        history.askDelete(false)
+        moveTo(Screen.SETTINGS)
     }
 
     fun openTab(tab: RobotTab) {
-        _state.update { it.copy(screen = if (tab == RobotTab.DRIVE) Screen.DRIVE else Screen.ACTIONS) }
-        scope.launch { endOperation() }
-        if (tab == RobotTab.ACTIONS) {
-            actions.dismiss()
-            actions.refresh()
+        when (tab) {
+            RobotTab.DRIVE -> {
+                moveTo(Screen.DRIVE)
+            }
+
+            RobotTab.PATROL -> {
+                moveTo(Screen.PATROL)
+                route.refresh()
+            }
+
+            RobotTab.ACTIONS -> {
+                moveTo(Screen.ACTIONS)
+                actions.dismiss()
+                actions.refresh()
+            }
+
+            RobotTab.HISTORY -> {
+                moveTo(Screen.HISTORY)
+                history.closeRun()
+                _state.value.robot?.let(history::sync)
+            }
         }
+    }
+
+    /** 画面を移る。操縦と再生は終え、操縦権を返す。巡回は続ける（OQ-31）。 */
+    private fun moveTo(screen: Screen) {
+        _state.update { it.copy(screen = screen) }
+        scope.launch {
+            endOperation()
+            if (_state.value.screen !in SYNC_SCREENS) history.cancelSync()
+        }
+    }
+
+    /** つながっていない機体の、取り込んである履歴を見る。 */
+    fun openHistory(robot: PairedRobot) {
+        history.show(robot)
+        history.closeRun()
+        _state.update { it.copy(screen = Screen.HISTORY) }
     }
 
     fun editAction(item: ActionItem) {
@@ -201,8 +273,7 @@ class AppViewModel(
     ) {
         val robot = _state.value.robot ?: return
         edit.open(robot, definition, base, baseRevision)
-        _state.update { it.copy(screen = Screen.ACTION_EDIT) }
-        scope.launch { endOperation() }
+        moveTo(Screen.ACTION_EDIT)
     }
 
     fun back() {
@@ -217,8 +288,16 @@ class AppViewModel(
                 _state.update { it.copy(screen = if (it.robot == null) Screen.CONNECT else Screen.DRIVE) }
             }
 
-            Screen.ACTIONS -> {
+            Screen.PATROL, Screen.ACTIONS -> {
                 openTab(RobotTab.DRIVE)
+            }
+
+            Screen.HISTORY -> {
+                when {
+                    history.state.value.openedId != null -> history.closeRun()
+                    _state.value.robot == null -> _state.update { it.copy(screen = Screen.CONNECT) }
+                    else -> openTab(RobotTab.DRIVE)
+                }
             }
 
             Screen.ACTION_EDIT -> {
@@ -240,13 +319,30 @@ class AppViewModel(
     private suspend fun endOperation() {
         val driving = drive.interrupt()
         val playing = actions.interrupt()
-        requests.finish(stopMode = driving || playing)
+        patrol.interrupt()
+        // 前の操縦の後始末で、始まっている巡回を止めない
+        val patrolling = gateway.status.value?.mode == Mode.PATROL
+        requests.finish(stopMode = (driving || playing) && !patrolling)
     }
 
     private fun open(robot: PairedRobot) {
         _state.value = AppUiState(Screen.DRIVE, robot)
         actions.connect(robot)
-        scope.launch { gateway.connect(robot) }
+        route.connect(robot)
+        patrol.connect(robot)
+        history.show(robot)
+        connecting?.cancel()
+        connecting =
+            scope.launch {
+                gateway.connection.filterIsInstance<ConnectionState.Connected>().collect {
+                    // つながる前に開いて読めなかった分と、切れている間にほかの端末が変えた分
+                    if (_state.value.screen == Screen.PATROL) route.refresh()
+                }
+            }
+        scope.launch {
+            history.cancelSync()
+            gateway.connect(robot)
+        }
     }
 
     private fun leave() {
@@ -269,6 +365,8 @@ class AppViewModel(
             return false
         }
         emergencyStop.cancel()
+        connecting?.cancel()
+        history.cancelSync()
         gateway.disconnect()
         _state.update { it.copy(robot = null) }
         return true
@@ -301,5 +399,10 @@ class AppViewModel(
             disconnectAnswer = null
             _state.update { it.copy(confirmingDisconnect = false) }
         }
+    }
+
+    private companion object {
+        /** 履歴と写真を取り込む画面。 */
+        val SYNC_SCREENS = setOf(Screen.PATROL, Screen.HISTORY)
     }
 }

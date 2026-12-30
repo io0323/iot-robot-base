@@ -1,4 +1,4 @@
-package com.io.iot.robot.base.presentation.edit
+package com.io.iot.robot.base.presentation.common
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.io.iot.robot.base.presentation.common.decimal
 import com.io.iot.robot.base.presentation.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToLong
@@ -34,24 +33,23 @@ internal fun NumberField(
     revision: Int,
     isError: Boolean = false,
     signed: Boolean = false,
+    whole: Boolean = false,
     onChange: (value: Double, typed: Boolean) -> Unit,
 ) {
     var typed by remember(revision) { mutableStateOf<String?>(null) }
-    val broken = typed?.let { parse(it) == null } == true
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = typed ?: decimal(value),
-            onValueChange = { text ->
+        NumberInput(
+            label = label,
+            text = typed ?: decimal(value),
+            isError = isError,
+            isBroken = typed?.let { parse(it, whole) == null } == true,
+            signed = signed,
+            onText = { text ->
                 typed = text
-                parse(text)?.let { onChange(it, true) }
+                parse(text, whole)?.let { onChange(it, true) }
             },
-            label = { Text(label) },
-            isError = isError || broken,
-            supportingText = if (broken) ({ Text(stringResource(Res.string.edit_not_a_number)) }) else null,
-            singleLine = true,
-            // 小数用のキーボードには、負の記号がないものがある
-            keyboardOptions = KeyboardOptions(keyboardType = if (signed) KeyboardType.Ascii else KeyboardType.Decimal),
-            modifier = Modifier.weight(1f).fillMaxWidth().onFocusChanged { if (!it.isFocused) typed = null },
+            onLeave = { typed = null },
+            modifier = Modifier.weight(1f),
         )
 
         @Composable
@@ -71,8 +69,59 @@ internal fun NumberField(
     }
 }
 
+/** 空にできる数字の欄。空なら null。 */
+@Composable
+internal fun OptionalNumberField(
+    label: String,
+    value: Double?,
+    revision: Int,
+    isError: Boolean,
+    modifier: Modifier = Modifier,
+    onChange: (Double?) -> Unit,
+) {
+    var typed by remember(revision) { mutableStateOf<String?>(null) }
+    NumberInput(
+        label = label,
+        text = typed ?: value?.let(::decimal).orEmpty(),
+        isError = isError,
+        isBroken = typed?.let { it.isNotBlank() && parse(it) == null } == true,
+        signed = true,
+        onText = { text ->
+            typed = text
+            if (text.isBlank()) onChange(null) else parse(text)?.let(onChange)
+        },
+        onLeave = { typed = null },
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun NumberInput(
+    label: String,
+    text: String,
+    isError: Boolean,
+    isBroken: Boolean,
+    signed: Boolean,
+    onText: (String) -> Unit,
+    onLeave: () -> Unit,
+    modifier: Modifier,
+) = OutlinedTextField(
+    value = text,
+    onValueChange = onText,
+    label = { Text(label) },
+    isError = isError || isBroken,
+    supportingText = if (isBroken) ({ Text(stringResource(Res.string.edit_not_a_number)) }) else null,
+    singleLine = true,
+    // 小数用のキーボードには、負の記号がないものがある
+    keyboardOptions = KeyboardOptions(keyboardType = if (signed) KeyboardType.Ascii else KeyboardType.Decimal),
+    modifier = modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) onLeave() },
+)
+
 /** 日本語の入力のまま打った、全角の数字も受け取る。 */
-private fun parse(text: String): Double? =
+private fun parse(
+    text: String,
+    whole: Boolean = false,
+): Double? =
     text
         .trim()
         .map { char ->
@@ -83,8 +132,9 @@ private fun parse(text: String): Double? =
                 else -> char
             }
         }.joinToString("")
-        .takeIf { NUMBER.matches(it) }
+        .takeIf { (if (whole) WHOLE else NUMBER).matches(it) }
         ?.toDoubleOrNull()
 
 /** 指数や NaN の書き方を、数として受け取らない。 */
 private val NUMBER = Regex("-?[0-9]{1,6}(\\.[0-9]*)?")
+private val WHOLE = Regex("[0-9]{1,6}")
