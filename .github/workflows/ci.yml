@@ -76,14 +76,21 @@ jobs:
       - run: make ios-test
       # 端末に設定された代理のサーバーを使うなら、応答のないここへつなぎに行って失敗する
       - name: 代理のサーバーを使わない
-        env:
-          SIMCTL_CHILD_ROBOT_BASE_DEAD_PROXY: "1"
         run: |
-          service=$(networksetup -listallnetworkservices | sed -n 2p)
-          sudo networksetup -setwebproxy "$service" 127.0.0.1 9
+          interface=$(route -n get default | awk '/interface:/ {print $2}')
+          service=$(networksetup -listallhardwareports | grep -B1 "Device: $interface$" | sed -n 's/^Hardware Port: //p')
+          # 127.0.0.1 へは代理を通らないので、対照の試験は、家庭内と同じ形のアドレスを自分に足してつなぐ
+          export SIMCTL_CHILD_ROBOT_BASE_DEAD_PROXY=10.88.0.1
+          sudo ifconfig lo0 alias "$SIMCTL_CHILD_ROBOT_BASE_DEAD_PROXY"
+          for kind in web secureweb socksfirewall; do
+            sudo networksetup "-set${kind}proxy" "$service" 127.0.0.1 9
+          done
           sudo networksetup -setproxybypassdomains "$service" Empty
-          cd app && ./gradlew :data:iosSimulatorArm64Test --rerun
-          sudo networksetup -setwebproxystate "$service" off
+          scutil --proxy
+          (cd app && ./gradlew :data:iosSimulatorArm64Test --rerun)
+          for kind in web secureweb socksfirewall; do
+            sudo networksetup "-set${kind}proxystate" "$service" off
+          done
       - run: make ios-app
 
   sim-smoke:

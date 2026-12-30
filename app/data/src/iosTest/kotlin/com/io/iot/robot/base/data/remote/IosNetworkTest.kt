@@ -1,5 +1,6 @@
 package com.io.iot.robot.base.data.remote
 
+import com.io.iot.robot.base.domain.pairing.AccessToken
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import platform.Foundation.NSHTTPCookieAcceptPolicy
@@ -28,17 +29,32 @@ class IosNetworkTest {
         assertTrue(proxies.isNotEmpty() && proxies.values.all { (it as Number).toInt() == 0 })
     }
 
-    /** CI で、応答のない代理のサーバーを端末に設定して動かす。ほかの試験が通っても、設定が効いていなければ意味がない。 */
+    /**
+     * CI で、応答のない代理のサーバーを端末に設定して動かす。ほかの試験が通っても、設定が効いていなければ意味がない。
+     *
+     * 127.0.0.1 へは、どの設定でも代理を通らない。環境変数で受け取る、家庭内と同じ形のアドレスで比べる。
+     */
     @Test
     fun theDeadProxyReallyBlocksOrdinaryConnections() =
         runBlocking {
-            if (NSProcessInfo.processInfo.environment["ROBOT_BASE_DEAD_PROXY"] == null) {
-                return@runBlocking
-            }
-            val server = TestServer { write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n") }
-            val url = NSURL(string = "http://127.0.0.1:${server.port}/")
+            val address =
+                NSProcessInfo.processInfo.environment["ROBOT_BASE_DEAD_PROXY"] as String? ?: return@runBlocking
+            val server =
+                TestServer(address) {
+                    if (header("Upgrade") == null) {
+                        write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                    } else {
+                        upgrade()
+                        sendText("reached")
+                        awaitClose()
+                    }
+                }
+            val url = NSURL(string = "http://$address:${server.port}/")
             assertFalse(reaches(NSURLSessionConfiguration.defaultSessionConfiguration, url))
             assertTrue(reaches(robotSessionConfiguration(), url))
+            val socket = DarwinControlSocketFactory().open(Endpoint(address, server.port), AccessToken("t0ken"))
+            assertEquals("reached", socket.receive())
+            socket.close(1000)
             server.close()
         }
 
