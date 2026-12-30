@@ -178,4 +178,4 @@ ios-e2e: sim-build
 		export TEST_RUNNER_ROBOT_BASE_PAIRING="robot-base://pair?id=robot-base-01&host=127.0.0.1&port=8080&s=$$(cat simulator/.pairing.secret)"; \
 		status=0; $$run test-without-building > $(IOS_APPS)/ios-e2e.log 2>&1 || status=$$?; \
 		grep -E "error:|RETRY|Test Case .*(passed|failed)|\*\* TEST" $(IOS_APPS)/ios-e2e.log | grep -v "robot-base://"; \
-		$(MAKE) sim-down; exit $$status
+		xcrun simctl shutdown $$device; $(MAKE) sim-down; exit $$status
