@@ -94,7 +94,8 @@ private fun CurrentScreen(
 
         Screen.DRIVE -> {
             val state by viewModel.drive.state.collectAsState()
-            val video by viewModel.video.state.collectAsState()
+            // 値はここで読まない。読むと、1枚届くたびに画面の全体を組み直す
+            val video = viewModel.video.state.collectAsState()
             DriveScreen(
                 state = state,
                 video = video,

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -55,7 +56,7 @@ private val STICK_SIZE = 140.dp
 @Composable
 internal fun DriveScreen(
     state: DriveUiState,
-    video: VideoUiState,
+    video: State<VideoUiState>,
     onIntent: (DriveIntent) -> Unit,
     onDisconnect: () -> Unit,
     onSettings: () -> Unit,
@@ -74,7 +75,7 @@ internal fun DriveScreen(
 @Composable
 private fun Controls(
     state: DriveUiState,
-    video: VideoUiState,
+    video: State<VideoUiState>,
     onIntent: (DriveIntent) -> Unit,
 ) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +161,7 @@ private fun StickColumn(
 @Composable
 private fun Center(
     state: DriveUiState,
-    video: VideoUiState,
+    video: State<VideoUiState>,
     onIntent: (DriveIntent) -> Unit,
     modifier: Modifier,
 ) {
