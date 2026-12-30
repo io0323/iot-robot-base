@@ -24,6 +24,7 @@ import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.Controller
 import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.PairedRobot
+import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.RobotEvent
 import com.io.iot.robot.base.domain.robot.RobotGateway
 import com.io.iot.robot.base.domain.robot.RobotRequest
@@ -31,6 +32,7 @@ import com.io.iot.robot.base.domain.robot.RobotStatus
 import com.io.iot.robot.base.domain.robot.SafetyState
 import com.io.iot.robot.base.domain.robot.StopReason
 import com.io.iot.robot.base.domain.robot.VideoFrame
+import com.io.iot.robot.base.domain.robot.robotFailure
 import com.io.iot.robot.base.domain.settings.DriveSettingsStore
 import com.io.iot.robot.base.presentation.app.AppDependencies
 import com.io.iot.robot.base.presentation.app.AppViewModel
@@ -171,22 +173,50 @@ internal class FakeActions :
     ActionApi,
     ActionDraftStore {
     val saved = mutableListOf<ActionDefinition>()
+
+    /** 書かれていないものの版は 1。 */
+    val revisions = mutableMapOf<String, Int>()
     var unreadable = 0
     val drafts = MutableStateFlow<Map<String, ActionDraft>>(emptyMap())
     var answer: suspend () -> Result<Unit> = { Result.success(Unit) }
     var stored: Result<Unit> = Result.success(Unit)
 
     override suspend fun list(robot: PairedRobot): Result<ActionList> =
-        answer().map { ActionList(saved.map { SavedAction(it, it.id in BUILTIN_ACTION_IDS) }, unreadable) }
+        answer().map {
+            ActionList(
+                saved.map { SavedAction(it, revisionOf(it.id), it.id in BUILTIN_ACTION_IDS) },
+                unreadable,
+            )
+        }
 
     override suspend fun save(
         robot: PairedRobot,
         definition: ActionDefinition,
-    ): Result<Unit> =
-        answer().onSuccess {
-            saved.removeAll { it.id == definition.id }
-            saved += definition
+        revision: Int?,
+    ): Result<Unit> {
+        val current = saved.firstOrNull { it.id == definition.id }
+        return when {
+            current == definition -> {
+                answer()
+            }
+
+            current?.let { revisionOf(it.id) } != revision -> {
+                robotFailure(RobotError.INVALID_STATE)
+            }
+
+            else -> {
+                answer().onSuccess { saveFromAnother(definition) }
+            }
         }
+    }
+
+    fun saveFromAnother(definition: ActionDefinition) {
+        revisions[definition.id] = revisionOf(definition.id) + 1
+        saved.removeAll { it.id == definition.id }
+        saved += definition
+    }
+
+    private fun revisionOf(id: String) = revisions[id] ?: 1
 
     override suspend fun delete(
         robot: PairedRobot,

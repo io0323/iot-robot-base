@@ -84,6 +84,9 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `BATTERY_LOW` | 7.0 V未満で巡回を始めようとした | 409 |
 | `ACTION_INVALID` | アクション定義が検証に不合格 | 422 |
 | `BUILTIN_READONLY` | 標準アクションは変更できない | 403 |
+| `ACTION_LIMIT` | 自作のアクションが20件ある | 409 |
+| `ACTIONS_TOO_LARGE` | アクションの一覧が大きくなりすぎる | 409 |
+| `ACTION_IN_USE` | 地点の警告に使用中の定義の削除、または走行の追加 | 409 |
 | `NOT_FOUND` | 対象がない | 404 |
 | `BACKEND_UNAVAILABLE` | behaviorかmotiondが応答しない | 503 |
 
@@ -106,12 +109,19 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `GET /v1/runs/{id}` | - | 巡回と`visits` |
 | `DELETE /v1/runs` | - | 消した件数。巡回中は409 |
 | `GET /v1/photos/{id}` | `Range`に対応 | JPEG |
-| `GET /v1/actions` | - | 定義の一覧 |
-| `PUT /v1/actions/{id}` | アクション定義。パスと本文の`id`が違えば422 | 保存した定義。自作が20件を超える追加、警告に使用中の定義への走行の追加は409 |
-| `DELETE /v1/actions/{id}` | - | 204。地点の警告に使用中なら409 |
+| `GET /v1/actions` | - | `actions`。1件は`revision`と`definition` |
+| `PUT /v1/actions/{id}` | `revision`と`definition`。パスと定義の`id`が違えば422 | 新しい`revision`と、保存した`definition`。断る理由は`code`で分ける |
+| `DELETE /v1/actions/{id}` | - | 204。地点の警告に使用中なら`ACTION_IN_USE` |
 | `DELETE /v1/clients/self` | - | 204。ペアリングを解除 |
 
 本文は65,536バイトまでです。超えたら、読み切る前に`INVALID_REQUEST`で断ります。
+
+アクションの`revision`は、ほかの端末が先に変えたものを、知らずに消さないための版です。
+
+- 定義の中には入れません。保存するときは、読んだときの値を送ります。新しいものでは`null`です。省いたら422で断ります。
+- 今の版と違えば、`INVALID_STATE`で断ります。同じ`id`があるのに`null`を送った場合と、削除されたものへの保存も同じです。
+- 保存済みのものと同じ内容なら、版を比べずに今の版を返します。応答だけが失われた後の送り直しを、ほかの端末の変更と取り違えないためです。
+- 番号はアクション全体で1つを増やします。削除して作り直したものが、前と同じ版になりません。
 
 `PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。
 

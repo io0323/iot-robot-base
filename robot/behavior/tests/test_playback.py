@@ -575,21 +575,27 @@ async def test_the_next_operation_wakes_the_robot(service: Service) -> None:
 
 async def test_store_requests(service: Service) -> None:
     wave = definition(500).dump()
-    reply = await service.ask("store.actions.put", definition=wave)
-    assert (reply["ok"], reply["body"]) == (True, wave)
-    reply = await service.ask("store.actions.put", definition=wave | {"duration_ms": 1})
+    reply = await service.ask("store.actions.put", revision=None, definition=wave)
+    assert (reply["ok"], reply["body"]) == (True, {"revision": 2, "definition": wave})
+    reply = await service.ask("store.actions.put", revision=1, definition=wave | {"name": "x"})
+    assert reply["code"] == "INVALID_STATE"
+    reply = await service.ask(
+        "store.actions.put", revision=None, definition=wave | {"duration_ms": 1}
+    )
     assert (reply["code"], reply["path"]) == ("ACTION_INVALID", "duration_ms")
-    reply = await service.ask("store.actions.put", definition=wave | {"id": "nod"})
+    reply = await service.ask("store.actions.put", revision=None, definition=wave | {"id": "nod"})
     assert reply["code"] == "BUILTIN_READONLY"
     reply = await service.ask("store.actions.list")
-    assert [action["id"] for action in reply["body"]["actions"]][-2:] == ["sleep", "wave"]
+    assert [item["definition"]["id"] for item in reply["body"]["actions"]][-2:] == ["sleep", "wave"]
     assert (await service.ask("store.actions.delete", action_id="wave"))["ok"]
     assert (await service.ask("store.actions.delete", action_id="wave"))["code"] == "NOT_FOUND"
 
 
 async def test_a_slow_save_does_not_delay_driving(service: Service, tmp_path: Path) -> None:
     service.store._thread.submit(time.sleep, 0.5)
-    service.send("store.actions.put", request_id="slow", definition=definition(500).dump())
+    service.send(
+        "store.actions.put", request_id="slow", revision=None, definition=definition(500).dump()
+    )
     assert (await service.ask("mode.start", mode="MANUAL"))["code"] is None
     drive = {"seq": 1, "linear_mps": 0.1, "angular_rps": 0.0, "ttl_ms": 300}
     service.send("drive", **drive)
@@ -656,7 +662,9 @@ async def test_the_process_keeps_the_beat_while_saving_and_listing() -> None:
                     await asyncio.sleep(0.05)
             begin = len(beats)
             for i in range(20):
-                assert (await ask("store.actions.put", definition=largest(str(i))))["ok"]
+                assert (await ask("store.actions.put", revision=None, definition=largest(str(i))))[
+                    "ok"
+                ]
             for _ in range(20):
                 assert len((await ask("store.actions.list"))["body"]["actions"]) == 25
             await asyncio.sleep(0.2)

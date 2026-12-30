@@ -59,7 +59,8 @@ CREATE TABLE actions (
   name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 20),
   definition TEXT NOT NULL CHECK (json_valid(definition)),
   builtin INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0, 1)),
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1)  -- 最後の番号は meta の actions_revision
 );
 
 -- clients だけは /var/lib/robot-base/clients.db に置く（robot-api 専用）

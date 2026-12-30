@@ -84,8 +84,8 @@
     <string name="action_other_playing">ほかの端末がアクションを再生しています</string>
     <string name="action_stop">止める</string>
     <string name="action_ended">「%1$s」：%2$s</string>
-    <string name="action_save_refused">本体に保存できません。自作のアクションが多すぎるか、巡回の警告に使うアクションに走行が含まれています。使わないものを削除するか、走行の点を消してください</string>
-    <string name="action_delete_refused">巡回の地点の警告に使っているため、削除できません</string>
+    <string name="action_save_not_found">ほかの端末で削除されていました。このまま保存すると、新しく作り直します</string>
+    <string name="action_delete_refused">巡回の地点の警告に使っているため、削除できません。地点の警告を別のアクションに変えてから、削除してください</string>
     <string name="action_play_not_found">このアクションは本体にありません。一覧を読み直してください</string>
     <string name="action_draft_failed">端末に下書きを保存できませんでした。空き容量を確認してください</string>
     <string name="ending_completed">最後まで再生しました</string>
@@ -105,6 +105,9 @@
     <string name="edit_increase">%1$sを増やす</string>
     <string name="edit_not_a_number">数字を入れてください</string>
     <string name="edit_more_problems">ほかに%1$s件あります</string>
+    <string name="edit_conflict_question">ほかの端末で変更されています。この端末の変更は、下書きに残っています。読み直した後も「元に戻す」で、この端末の変更に戻せます</string>
+    <string name="edit_reload">読み直す</string>
+    <string name="edit_save_copy">複製として保存</string>
     <string name="edit_close_question">保存していない変更があります</string>
     <string name="edit_continue">編集を続ける</string>
     <string name="edit_keep">下書きに残して閉じる</string>
@@ -229,6 +232,9 @@
     <string name="error_battery_low">電池が少ないため、始められません</string>
     <string name="error_action_invalid">アクションの内容に誤りがあります</string>
     <string name="error_builtin_readonly">標準のアクションは変更できません</string>
+    <string name="error_action_limit">自作のアクションが上限の件数に達しています。使わないものを削除してから、もう一度保存してください</string>
+    <string name="error_actions_too_large">本体に保存できる量を超えます。点を減らすか、使わないアクションを削除してください</string>
+    <string name="error_action_in_use">巡回の警告に使っているアクションには、走行を入れられません。走行の点を消すか、一覧で複製したものを編集してください</string>
     <string name="error_not_found">対象が見つかりません</string>
     <string name="error_backend_unavailable">本体の処理が応答していません。少し待ってから試してください</string>
     <string name="error_not_connected">ロボットにつながりません。電源とWi-Fiを確認してください</string>

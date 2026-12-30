@@ -63,6 +63,8 @@ class Bench:
         self.room = Room(http)
         self.pilot: Pilot
         self.others: list[Pilot] = []
+        # 最後に見た版
+        self.revisions: dict[str, int] = {}
         self.secrets = [token, hashlib.sha256(token.encode()).hexdigest(), read_pairing_secret()]
 
     # --- API ---
@@ -72,21 +74,31 @@ class Bench:
         headers = {"Authorization": f"Bearer {self.token}"}
         return await self.http.request(method, path, headers=headers, **options)
 
-    async def save(self, definition: Definition) -> None:
-        response = await self.call("PUT", definition["id"], json=definition)
+    async def put(self, definition: Definition, revision: int | None) -> httpx.Response:
+        body = {"revision": revision, "definition": definition}
+        return await self.call("PUT", definition["id"], json=body)
+
+    async def save(self, definition: Definition) -> int:
+        """覚えている版で保存する。ほかの端末の変更があれば、断られて失敗になる。"""
+        response = await self.put(definition, self.revisions.get(definition["id"]))
         check(response.status_code == 200, response.text[:300])
+        revision = int(response.json()["revision"])
+        self.revisions[definition["id"]] = revision
+        return revision
 
     async def list(self) -> list[Definition]:
         response = await self.call("GET")
         check(response.status_code == 200, response.text[:300])
-        actions: list[Definition] = response.json()["actions"]
-        return actions
+        actions = response.json()["actions"]
+        self.revisions = {item["definition"]["id"]: item["revision"] for item in actions}
+        return [item["definition"] for item in actions]
 
     async def clear(self) -> None:
         for action in await self.list():
             if action["id"] not in BUILTIN:
                 response = await self.call("DELETE", action["id"])
                 check(response.status_code == 204, response.text)
+                del self.revisions[action["id"]]
 
     # --- 準備 ---
 
@@ -121,6 +133,7 @@ class Bench:
 
     async def run_up(self) -> None:
         """走行を含むアクションを始め、速さが落ち着くまで待つ。"""
+        await self.list()
         await self.save(LONG)
         await self.play("long")
         await asyncio.sleep(RUN_UP_S)
@@ -245,10 +258,11 @@ async def saves_restarts_plays_deletes(bench: Bench, result: Measured) -> None:
     code = await bench.pilot.ask("mode.start", mode="ACTION", action_id="wave")
     check(code == "NOT_FOUND", code)
     too_fast = driving("back", 1000, -0.16)
-    refused = await bench.call("PUT", "back", json=too_fast)
+    refused = await bench.put(too_fast, None)
     check(refused.json()["path"] == "tracks.drive[0].linear_mps", refused.text)
     for method in ("PUT", "DELETE"):
-        response = await bench.call(method, "nod", json=wave | {"id": "nod"})
+        body = {"revision": 1, "definition": wave | {"id": "nod"}}
+        response = await bench.call(method, "nod", json=body)
         check(response.json()["code"] == "BUILTIN_READONLY", response.text)
     result.note("保存、再起動、再生、削除ができる。後退 0.16 m/s と標準の変更は断る")
 
@@ -415,8 +429,8 @@ async def twenty_largest(bench: Bench, result: Measured) -> None:
         started = time.monotonic()
         await bench.save(largest(f"largest-{i:02}"))
         saving.append((time.monotonic() - started) * 1000)
-    refused = await bench.call("PUT", "extra", json=custom("extra", 100))
-    check(refused.json()["code"] == "INVALID_STATE", refused.text)
+    refused = await bench.put(custom("extra", 100), None)
+    check(refused.json()["code"] == "ACTION_LIMIT", refused.text)
     await bench.save(largest("largest-00"))
     for _ in range(20):
         started = time.monotonic()
@@ -440,6 +454,7 @@ async def twenty_largest(bench: Bench, result: Measured) -> None:
 
 async def blocked_by_a_wall(bench: Bench, result: Measured) -> None:
     """OQ-19。壁の前で止めた後は、許可も戻らない。"""
+    await bench.list()
     await bench.save(LONG)
     await bench.prepare(x_m=0.9)
     start_ns = (await bench.room.trace(2**62)).now_ns
@@ -469,7 +484,7 @@ async def killed_while_saving(bench: Bench, result: Measured) -> None:
     current, outcomes = "0", {"済み": 0, "していない": 0}
     for trial in range(1, 7):
         definition = largest("kept") | {"name": str(trial)}
-        task = asyncio.create_task(bench.call("PUT", "kept", json=definition))
+        task = asyncio.create_task(bench.put(definition, bench.revisions["kept"]))
         await asyncio.sleep(chooser.uniform(0.0, 0.03))
         await bench.room.fault("proc.kill behavior")
         accepted = (await task).status_code == 200

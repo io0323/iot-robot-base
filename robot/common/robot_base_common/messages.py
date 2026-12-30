@@ -36,6 +36,9 @@ type ErrorCode = Literal[
     "BATTERY_LOW",
     "ACTION_INVALID",
     "BUILTIN_READONLY",
+    "ACTION_LIMIT",
+    "ACTIONS_TOO_LARGE",
+    "ACTION_IN_USE",
     "NOT_FOUND",
     "BACKEND_UNAVAILABLE",
 ]
@@ -275,6 +278,8 @@ class StoreActionsList(ControlRequest):
 class StoreActionsPut(ControlRequest):
     type: Literal["store.actions.put"]
     request_id: RequestId
+    # 読んだときの版。新しいものでは None
+    revision: Annotated[int, Field(ge=1)] | None
     # 中身は、場所と理由を返せるように action の側で検証する
     definition: dict[str, Any]
 

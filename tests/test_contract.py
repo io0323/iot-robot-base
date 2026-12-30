@@ -236,13 +236,15 @@ async def test_messages_sent_by_the_api_match_the_schema(robot: Robot) -> None:
         headers = {"Authorization": f"Bearer {TOKEN}"}
         async with httpx.AsyncClient(base_url=robot.http, headers=headers) as client:
             await client.get("/v1/actions")
-            await client.put("/v1/actions/x", json={"id": "x"})
+            await client.put("/v1/actions/x", json={"revision": None, "definition": {"id": "x"}})
             await client.delete("/v1/actions/x")
     await asyncio.sleep(0.05)  # 偽の behavior が、切断の知らせまで受け取るのを待つ
     to_motiond = "ipc.schema.json#/$defs/safety_to_motiond"
     to_behavior = "ipc.schema.json#/$defs/control_to_behavior"
     assert all(is_valid(to_motiond, message) for message in robot.backend.to_motiond)
     assert all(is_valid(to_behavior, message) for message in robot.backend.to_behavior)
+    assert is_valid(to_motiond, {"type": "beat"})
+    assert robot.backend.api_beats
     assert {message["type"] for message in robot.backend.to_motiond} == {"estop", "release", "ack"}
     assert {message["type"] for message in robot.backend.to_behavior} == {
         "mode.start",

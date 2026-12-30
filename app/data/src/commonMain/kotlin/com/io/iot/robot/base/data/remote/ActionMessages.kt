@@ -62,6 +62,20 @@ internal data class SoundPointDto(
     val clip: String,
 )
 
+/** 本体にある1件。 */
+@Serializable
+internal data class SavedActionDto(
+    @Serializable(StrictInt::class) val revision: Int,
+    val definition: ActionDto,
+)
+
+/** 保存の要求。省くと、版を知らない端末と見分けられないので、新しいものでも null を必ず送る形にする。 */
+@Serializable
+internal data class SaveActionDto(
+    val revision: JsonPrimitive,
+    val definition: ActionDto,
+)
+
 /** 1件が読めなくても、ほかを出せるように、1件ずつ読む。 */
 @Serializable
 internal data class ActionsResponseDto(
@@ -105,6 +119,11 @@ internal fun ActionDefinition.toDto() =
                 sound = sound?.map { SoundPointDto(it.timeMs, it.clip.name.lowercase()) },
             ),
     )
+
+internal fun encodeSave(
+    definition: ActionDefinition,
+    revision: Int?,
+): String = protocolJson.encodeToString(SaveActionDto(JsonPrimitive(revision), definition.toDto()))
 
 internal fun decodeAction(text: String): ActionDefinition = protocolJson.decodeFromString<ActionDto>(text).toDomain()
 

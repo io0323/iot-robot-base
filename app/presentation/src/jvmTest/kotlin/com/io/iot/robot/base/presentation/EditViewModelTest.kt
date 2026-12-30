@@ -27,13 +27,14 @@ import kotlin.test.assertTrue
 class EditViewModelTest {
     private val actions = FakeActions()
     private var closed = 0
+    private var copies = 0
     private val pan = listOf(ActionPoint.Head(0, 0.0), ActionPoint.Head(500, 20.0), ActionPoint.Head(1000, 0.0))
     private val wave = ActionDefinition("wave", "手を振る", 1000, pan = pan)
 
     private fun TestScope.editing(base: ActionDefinition? = wave): EditViewModel {
         actions.saved += wave
-        return EditViewModel(actions, actions, backgroundScope) { closed++ }.also {
-            it.open(robot, wave, base)
+        return EditViewModel(actions, actions, { "copy-${++copies}" }, backgroundScope) { closed++ }.also {
+            it.open(robot, wave, base, base?.let { 1 })
             runCurrent()
         }
     }
@@ -51,7 +52,7 @@ class EditViewModelTest {
             assertNull(draft())
             edit.setName("新しい名前")
             runCurrent()
-            assertEquals(ActionDraft(wave.copy(name = "新しい名前"), wave), draft())
+            assertEquals(ActionDraft(wave.copy(name = "新しい名前"), wave, 1), draft())
             // 不合格の間も、下書きには残す
             edit.setName("")
             runCurrent()
@@ -185,6 +186,87 @@ class EditViewModelTest {
             assertEquals(0, closed)
         }
 
+    /** 2台で同じアクションを変えた。先に保存したのは、ほかの端末。 */
+    private fun TestScope.conflicting(): EditViewModel =
+        editing().also {
+            actions.saveFromAnother(wave.copy(name = "ほかの端末"))
+            it.setName("この端末")
+            it.save()
+            runCurrent()
+        }
+
+    @Test
+    fun aChangeFromAnotherIsNotOverwritten() =
+        runTest {
+            val edit = conflicting()
+            assertTrue(edit.now.conflict)
+            assertFalse(edit.now.saving)
+            assertFalse(edit.now.canSave)
+            assertEquals("ほかの端末", actions.saved.single().name)
+            assertEquals(ActionDraft(wave.copy(name = "この端末"), wave, 1), draft())
+            assertEquals(0, closed)
+        }
+
+    @Test
+    fun reloadingShowsTheOtherChangeAndCanBeUndone() =
+        runTest {
+            val edit = conflicting()
+            actions.answer = { robotFailure(RobotError.NO_RESPONSE) }
+            edit.reload()
+            runCurrent()
+            assertEquals(ActionOperation.LIST, edit.now.failure?.operation)
+            assertTrue(edit.now.conflict)
+            assertEquals("この端末", draft()?.definition?.name)
+
+            actions.answer = { Result.success(Unit) }
+            edit.reload()
+            runCurrent()
+            assertFalse(edit.now.conflict)
+            assertEquals("ほかの端末", edit.now.definition.name)
+            assertFalse(edit.now.changed)
+            // 見たうえで、この端末の変更を選べる
+            edit.undo()
+            assertEquals("この端末", edit.now.definition.name)
+            edit.save()
+            runCurrent()
+            assertEquals("この端末", actions.saved.single().name)
+            assertEquals(1, closed)
+        }
+
+    @Test
+    fun aDeletedActionCanBeSavedAgain() =
+        runTest {
+            val edit = editing()
+            actions.saved.clear()
+            edit.setName("この端末")
+            edit.save()
+            runCurrent()
+            edit.reload()
+            runCurrent()
+            assertEquals("この端末", edit.now.definition.name)
+            assertEquals(RobotError.NOT_FOUND, edit.now.failure?.error)
+            edit.save()
+            runCurrent()
+            assertEquals("この端末", actions.saved.single().name)
+        }
+
+    @Test
+    fun savesACopyBesideTheOtherChange() =
+        runTest {
+            val edit = conflicting()
+            actions.answer = { robotFailure(RobotError.NO_RESPONSE) }
+            edit.saveCopy("のコピー")
+            runCurrent()
+            assertTrue(edit.now.conflict)
+            assertEquals("この端末", draft()?.definition?.name)
+            actions.answer = { Result.success(Unit) }
+            edit.saveCopy("のコピー")
+            runCurrent()
+            assertEquals(listOf("wave" to "ほかの端末", "copy-1" to "この端末のコピー"), actions.saved.map { it.id to it.name })
+            assertNull(draft())
+            assertEquals(1, closed)
+        }
+
     @Test
     fun asksBeforeClosingWithChanges() =
         runTest {
@@ -193,7 +275,7 @@ class EditViewModelTest {
             runCurrent()
             assertEquals(1, closed)
 
-            edit.open(robot, wave, wave)
+            edit.open(robot, wave, wave, 1)
             edit.setName("x")
             edit.requestClose()
             runCurrent()
@@ -208,7 +290,7 @@ class EditViewModelTest {
             assertEquals(2, closed)
             assertEquals("x", draft()?.definition?.name)
 
-            edit.open(robot, wave.copy(name = "x"), wave)
+            edit.open(robot, wave.copy(name = "x"), wave, 1)
             edit.requestClose()
             edit.discard()
             runCurrent()

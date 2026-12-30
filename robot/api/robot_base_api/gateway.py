@@ -198,8 +198,8 @@ class Gateway:
         async with self._listing:
             return await self._store(client_id, {"type": "store.actions.list"})
 
-    async def put_action(self, client_id: str, definition: Message) -> Reply:
-        message = {"type": "store.actions.put", "definition": definition}
+    async def put_action(self, client_id: str, revision: int | None, definition: Message) -> Reply:
+        message = {"type": "store.actions.put", "revision": revision, "definition": definition}
         return await self._store(client_id, message)
 
     async def delete_action(self, client_id: str, action_id: str) -> Reply:

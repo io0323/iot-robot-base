@@ -33,8 +33,8 @@ class ActionService:
         try:
             if isinstance(request, StoreActionsPut):
                 definition = ActionDefinition.parse(request.definition)
-                await self._store.put_action(definition)
-                return Reply(body=definition.dump())
+                revision = await self._store.put_action(definition, request.revision)
+                return Reply(body={"revision": revision, "definition": definition.dump()})
             if isinstance(request, StoreActionsDelete):
                 await self._store.delete_action(request.action_id)
                 return Reply()

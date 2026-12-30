@@ -92,6 +92,7 @@ async def test_action_events_reach_every_device(robot: Robot) -> None:
 
 
 WAVE = {"schema": 1, "id": "wave", "name": "自作", "duration_ms": 1000, "tracks": {}}
+SAVED = {"revision": 2, "definition": WAVE}
 
 
 async def test_actions_are_passed_to_behavior_without_the_lease(robot: Robot) -> None:
@@ -107,20 +108,21 @@ async def test_actions_are_passed_to_behavior_without_the_lease(robot: Robot) ->
         assert robot.backend.to_behavior == []
 
         client.headers.update(headers)
-        robot.backend.store_reply = Reply(body={"actions": [WAVE]})
+        robot.backend.store_reply = Reply(body={"actions": [SAVED]})
         response = await client.get("/v1/actions")
-        assert (response.status_code, response.json()) == (200, {"actions": [WAVE]})
-        robot.backend.store_reply = Reply(body=WAVE)
-        response = await client.put("/v1/actions/wave", json=WAVE)
-        assert (response.status_code, response.json()) == (200, WAVE)
+        assert (response.status_code, response.json()) == (200, {"actions": [SAVED]})
+        robot.backend.store_reply = Reply(body=SAVED)
+        response = await client.put("/v1/actions/wave", json=SAVED)
+        assert (response.status_code, response.json()) == (200, SAVED)
         robot.backend.store_reply = Reply()
         response = await client.delete("/v1/actions/wave")
         assert (response.status_code, response.content) == (204, b"")
-        assert robot.backend.to_behavior[1]["definition"] == WAVE
+        put = robot.backend.to_behavior[1]
+        assert (put["revision"], put["definition"]) == (2, WAVE)
         assert robot.backend.to_behavior[2]["action_id"] == "wave"
 
         robot.backend.store_reply = Reply("ACTION_INVALID", "head.pan[3] slope", "tracks.head.pan")
-        response = await client.put("/v1/actions/wave", json=WAVE)
+        response = await client.put("/v1/actions/wave", json=SAVED)
         assert (response.status_code, response.json()) == (
             422,
             {"code": "ACTION_INVALID", "message": "head.pan[3] slope", "path": "tracks.head.pan"},
@@ -129,6 +131,9 @@ async def test_actions_are_passed_to_behavior_without_the_lease(robot: Robot) ->
             ("BUILTIN_READONLY", 403),
             ("NOT_FOUND", 404),
             ("INVALID_STATE", 409),
+            ("ACTION_LIMIT", 409),
+            ("ACTIONS_TOO_LARGE", 409),
+            ("ACTION_IN_USE", 409),
             ("BACKEND_UNAVAILABLE", 503),
         ):
             robot.backend.store_reply = Reply(code)  # type: ignore[arg-type]
@@ -138,25 +143,34 @@ async def test_actions_are_passed_to_behavior_without_the_lease(robot: Robot) ->
 
 async def test_bad_action_bodies_do_not_reach_behavior(robot: Robot) -> None:
     headers = {"Authorization": f"Bearer {TOKEN}"}
-    text = json.dumps(WAVE)
+    text = json.dumps(SAVED)
     limit = Protocol.HTTP_MAX_BODY_BYTES
     async with httpx.AsyncClient(base_url=robot.http, headers=headers) as client:
         for body in (
             b"{",
             b"[]",
             b"{}",
-            json.dumps(WAVE | {"id": "other"}).encode(),
-            json.dumps(WAVE | {"name": "\ud800"}).encode(),
+            json.dumps(WAVE).encode(),
+            json.dumps({"definition": WAVE}).encode(),
+            json.dumps(SAVED | {"revision": 0}).encode(),
+            json.dumps(SAVED | {"revision": True}).encode(),
+            json.dumps(SAVED | {"revision": "2"}).encode(),
+            json.dumps(SAVED | {"definition": [WAVE]}).encode(),
+            json.dumps(SAVED | {"definition": WAVE | {"id": "other"}}).encode(),
+            json.dumps(SAVED | {"definition": WAVE | {"name": "\ud800"}}).encode(),
             b"\xff",
-            b'{"id":"wave","a":' + b"[" * 30000 + b"]" * 30000 + b"}",
+            b'{"revision":null,"a":' + b"[" * 30000 + b"]" * 30000 + b"}",
             text.encode() + b" " * (limit + 1 - len(text)),
         ):
             response = await client.put("/v1/actions/wave", content=body)
             assert (response.status_code, response.json()["code"]) == (422, "INVALID_REQUEST")
         assert robot.backend.to_behavior == []
-        robot.backend.store_reply = Reply(body=WAVE)
+        robot.backend.store_reply = Reply(body=SAVED)
         content = text.encode() + b" " * (limit - len(text))
         assert (await client.put("/v1/actions/wave", content=content)).status_code == 200
+        response = await client.put("/v1/actions/wave", json=SAVED | {"revision": None})
+        assert response.status_code == 200
+        assert robot.backend.to_behavior[-1]["revision"] is None
 
 
 async def test_the_reason_of_an_invalid_action_is_in_the_ack(robot: Robot) -> None:

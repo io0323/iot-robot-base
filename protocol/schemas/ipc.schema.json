@@ -664,6 +664,17 @@
         },
         "definition": {
           "type": "object"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -671,7 +682,8 @@
         "request_id",
         "client_id",
         "recv_mono_ns",
-        "definition"
+        "definition",
+        "revision"
       ]
     },
     "control.store.actions.delete": {
@@ -1002,6 +1014,9 @@
         "BATTERY_LOW",
         "ACTION_INVALID",
         "BUILTIN_READONLY",
+        "ACTION_LIMIT",
+        "ACTIONS_TOO_LARGE",
+        "ACTION_IN_USE",
         "NOT_FOUND",
         "BACKEND_UNAVAILABLE"
       ]

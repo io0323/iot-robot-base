@@ -285,20 +285,54 @@ class ActionsViewModelTest {
     fun showsDraftsNextToTheSavedOnes() =
         runTest {
             val edited = wave.copy(name = "変更中")
-            val fresh = ActionDraft(wave.copy(id = "new"), base = null)
-            actions.drafts.value = mapOf("wave" to ActionDraft(edited, wave), "new" to fresh)
+            val fresh = ActionDraft(wave.copy(id = "new"), base = null, baseRevision = null)
+            actions.drafts.value = mapOf("wave" to ActionDraft(edited, wave, 1), "new" to fresh)
             val app = connected()
             val items = app.actions.state.value.items
             assertEquals(listOf("nod", "wave", "new"), items.map { it.definition.id })
             assertEquals(edited, items[1].definition)
             assertNull(items[2].saved)
             // 保存が済んで本体と同じになった下書きは、変更として出さない
-            actions.drafts.value = mapOf("wave" to ActionDraft(wave, wave))
+            actions.drafts.value = mapOf("wave" to ActionDraft(wave, wave, 1))
             runCurrent()
             assertNull(
                 app.actions.state.value.items[1]
                     .draft,
             )
+        }
+
+    @Test
+    fun aReopenedDraftDoesNotHideAChangeFromAnother() =
+        runTest {
+            val app = connected()
+            val mine = wave.copy(name = "この端末")
+            // 下書きの後に変わっていなければ、版だけが違っていても続きから編集できる
+            actions.drafts.value = mapOf("wave" to ActionDraft(mine, wave, null))
+            runCurrent()
+            app.editAction(app.actions.state.value.items[1])
+            assertEquals(
+                1,
+                app.edit.state.value
+                    ?.baseRevision,
+            )
+
+            // 下書きの後に変わっていたら、元の版のまま保存して断られる
+            actions.saveFromAnother(wave.copy(name = "ほかの端末"))
+            actions.drafts.value = mapOf("wave" to ActionDraft(mine, wave, 1))
+            app.actions.refresh()
+            runCurrent()
+            app.editAction(
+                app.actions.state.value.items
+                    .first { it.definition.id == "wave" },
+            )
+            app.edit.save()
+            runCurrent()
+            assertEquals(
+                true,
+                app.edit.state.value
+                    ?.conflict,
+            )
+            assertEquals("ほかの端末", actions.saved.last().name)
         }
 
     @Test
@@ -310,7 +344,7 @@ class ActionsViewModelTest {
             runCurrent()
             assertEquals(2, actions.saved.size)
 
-            actions.answer = { robotFailure(RobotError.INVALID_STATE) }
+            actions.answer = { robotFailure(RobotError.ACTION_IN_USE) }
             app.actions.askDelete("wave")
             app.actions.delete(own)
             runCurrent()
@@ -322,7 +356,7 @@ class ActionsViewModelTest {
             assertEquals(2, app.actions.state.value.items.size)
 
             actions.answer = { Result.success(Unit) }
-            actions.drafts.value = mapOf("wave" to ActionDraft(wave.copy(name = "x"), wave))
+            actions.drafts.value = mapOf("wave" to ActionDraft(wave.copy(name = "x"), wave, 1))
             app.actions.delete(own)
             runCurrent()
             assertEquals(listOf(nod), actions.saved)

@@ -322,11 +322,21 @@ class RobotGatewayE2eTest {
         val pan = listOf(ActionPoint.Head(0, 0.0), ActionPoint.Head(500, 30.0), ActionPoint.Head(3000, 30.0))
         val own = nod.duplicate("e2e-wave", "のコピー").copy(durationMs = 3000, tilt = null, pan = pan)
         assertEquals(emptyList(), own.problems())
-        device.actions.save(robot, own).getOrThrow()
+        device.actions.save(robot, own, revision = null).getOrThrow()
         val stored = other.actions.list(robot).getOrThrow()
-        assertEquals(own, stored.actions.single { !it.builtin }.definition)
+        val first = stored.actions.single { !it.builtin }
+        assertEquals(own, first.definition)
+        // 2台で変えたら、後の保存を断る。先の変更は残る
+        val byOther = own.copy(name = "ほかの端末")
+        other.actions.save(robot, byOther, first.revision).getOrThrow()
+        val late = device.actions.save(robot, own.copy(name = "後から"), first.revision)
+        assertEquals(RobotError.INVALID_STATE, late.robotError)
+        val latest = device.actions.list(robot).getOrThrow()
+        val second = latest.actions.single { !it.builtin }
+        assertEquals(byOther, second.definition)
+        device.actions.save(robot, own, second.revision).getOrThrow()
         val tooFast = own.copy(id = "e2e-bad", pan = listOf(ActionPoint.Head(0, 0.0), ActionPoint.Head(50, 60.0)))
-        assertEquals(RobotError.ACTION_INVALID, device.actions.save(robot, tooFast).robotError)
+        assertEquals(RobotError.ACTION_INVALID, device.actions.save(robot, tooFast, revision = null).robotError)
 
         // 最後まで再生する。終わっても、操縦権は持ったまま
         assertEquals(ActionEnding.COMPLETED, ending(device, own.id) { awaitStatus { it.headPanDeg!! > 25 } })

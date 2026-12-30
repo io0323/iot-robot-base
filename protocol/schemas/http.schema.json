@@ -47,6 +47,9 @@
         "BATTERY_LOW",
         "ACTION_INVALID",
         "BUILTIN_READONLY",
+        "ACTION_LIMIT",
+        "ACTIONS_TOO_LARGE",
+        "ACTION_IN_USE",
         "NOT_FOUND",
         "BACKEND_UNAVAILABLE"
       ]
@@ -546,7 +549,7 @@
         "actions": {
           "type": "array",
           "items": {
-            "$ref": "https://robot-base.invalid/schemas/action.schema.json"
+            "$ref": "#/$defs/saved_action"
           }
         }
       },
@@ -554,8 +557,44 @@
         "actions"
       ]
     },
-    "action": {
-      "$ref": "https://robot-base.invalid/schemas/action.schema.json"
+    "saved_action": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "definition": {
+          "$ref": "https://robot-base.invalid/schemas/action.schema.json"
+        }
+      },
+      "required": [
+        "revision",
+        "definition"
+      ]
+    },
+    "action.put_request": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "definition": {
+          "$ref": "https://robot-base.invalid/schemas/action.schema.json"
+        }
+      },
+      "required": [
+        "revision",
+        "definition"
+      ]
     }
   }
 }

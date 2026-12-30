@@ -35,6 +35,7 @@ class RoomActionDraftStore(
                     actionId = draft.definition.id,
                     definition = encodeAction(draft.definition),
                     base = draft.base?.let(::encodeAction),
+                    baseRevision = draft.baseRevision,
                     updatedAtMs = nowMs(),
                 ),
             )
@@ -50,7 +51,7 @@ class RoomActionDraftStore(
 
     private fun ActionDraftRow.toDraft(): ActionDraft? =
         try {
-            ActionDraft(decodeAction(definition), base?.let(::decodeAction))
+            ActionDraft(decodeAction(definition), base?.let(::decodeAction), baseRevision)
         } catch (_: SerializationException) {
             null
         }

@@ -15,10 +15,10 @@ from typing import Any
 import action_samples
 import pytest
 from robot_base_behavior.action.definition import ActionDefinition
+from robot_base_behavior.store import MIGRATIONS, RobotStore, StoreError
 from robot_base_behavior.store import Refused as StoreRefused
-from robot_base_behavior.store import RobotStore, StoreError
 from robot_base_common.constants import Protocol
-from robot_base_common.database import DatabaseError
+from robot_base_common.database import DatabaseError, open_database
 
 BUILTIN = ["nod", "shake", "joy", "warn", "sleep"]
 STOP = {"t": 100, "linear_mps": 0, "angular_rps": 0}
@@ -40,8 +40,14 @@ def largest(action_id: str) -> ActionDefinition:
     return ActionDefinition.parse(action_samples.largest(action_id))
 
 
+async def put(store: RobotStore, definition: ActionDefinition) -> int:
+    """今の版を読んでから保存する。"""
+    revisions = {item["definition"]["id"]: item["revision"] for item in await store.actions()}
+    return await store.put_action(definition, revisions.get(definition.id))
+
+
 async def ids(store: RobotStore) -> list[str]:
-    return [action["id"] for action in await store.actions()]
+    return [item["definition"]["id"] for item in await store.actions()]
 
 
 async def refused(work: Any) -> str:
@@ -52,8 +58,11 @@ async def refused(work: Any) -> str:
 
 async def test_builtin_actions_pass_the_validation(store: RobotStore) -> None:
     actions = await store.actions()
-    assert [action["id"] for action in actions] == BUILTIN
-    parsed = {action["id"]: ActionDefinition.parse(action) for action in actions}
+    assert await ids(store) == BUILTIN
+    assert {item["revision"] for item in actions} == {1}
+    parsed = {
+        item["definition"]["id"]: ActionDefinition.parse(item["definition"]) for item in actions
+    }
     assert {name: item.duration_ms for name, item in parsed.items()} == {
         "nod": 1200,
         "shake": 1600,
@@ -63,16 +72,16 @@ async def test_builtin_actions_pass_the_validation(store: RobotStore) -> None:
     }
     assert not parsed["warn"].drives
     for action_id in BUILTIN:
-        assert await refused(store.put_action(custom(action_id))) == "BUILTIN_READONLY"
+        assert await refused(put(store, custom(action_id))) == "BUILTIN_READONLY"
         assert await refused(store.delete_action(action_id)) == "BUILTIN_READONLY"
     assert await store.actions() == actions
 
 
 async def test_custom_actions_are_kept_in_order(tmp_path: Path) -> None:
     store = RobotStore(tmp_path / "robot.db")
-    await store.put_action(custom("b"))
-    await store.put_action(custom("a"))
-    await store.put_action(custom("b", "新しい名前"))
+    await put(store, custom("b"))
+    await put(store, custom("a"))
+    await put(store, custom("b", "新しい名前"))
     store.close()
     store = RobotStore(tmp_path / "robot.db")
     assert await ids(store) == [*BUILTIN, "b", "a"]
@@ -87,15 +96,15 @@ async def test_custom_actions_are_kept_in_order(tmp_path: Path) -> None:
 
 async def test_at_most_20_of_the_largest_actions_fit_in_one_message(store: RobotStore) -> None:
     for i in range(20):
-        await store.put_action(largest(f"action-{i:02}"))
-    assert await refused(store.put_action(custom("one-more"))) == "INVALID_STATE"
-    await store.put_action(largest("action-19"))  # 上書きはできる
+        await put(store, largest(f"action-{i:02}"))
+    assert await refused(put(store, custom("one-more"))) == "ACTION_LIMIT"
+    await put(store, largest("action-19"))  # 上書きはできる
     actions = await store.actions()
     assert len(actions) == 25
     size = len(json.dumps(actions, ensure_ascii=False, separators=(",", ":")).encode())
     assert 800_000 < size < Protocol.IPC_MAX_MESSAGE_BYTES
     await store.delete_action("action-00")
-    await store.put_action(custom("one-more"))
+    await put(store, custom("one-more"))
 
 
 async def test_the_list_never_becomes_too_large(store: RobotStore) -> None:
@@ -105,31 +114,76 @@ async def test_the_list_never_becomes_too_large(store: RobotStore) -> None:
     while True:
         too_long = custom("x").model_copy(update={"id": f"{long_id}{saved}"})
         try:
-            await store.put_action(too_long)
+            await put(store, too_long)
         except StoreRefused as error:
-            assert error.code == "INVALID_STATE"
+            assert error.code == "ACTIONS_TOO_LARGE"
             break
         saved += 1
     assert saved == 17
-    await store.put_action(custom("small"))
+    await put(store, custom("small"))
     # 上書きで大きくする場合も断る
-    assert await refused(store.put_action(largest("small"))) == "INVALID_STATE"
+    assert await refused(put(store, largest("small"))) == "ACTIONS_TOO_LARGE"
     text = json.dumps(await store.actions(), ensure_ascii=False, separators=(",", ":"))
     assert len(text.encode()) < Protocol.IPC_MAX_MESSAGE_BYTES
 
 
 async def test_actions_used_as_a_warning_are_protected(store: RobotStore) -> None:
-    await store.put_action(custom("wave"))
-    await store.put_action(custom("other"))
+    await put(store, custom("wave"))
+    await put(store, custom("other"))
     store._db.execute(
         "INSERT INTO waypoints (id, name, marker_id, position, warn_action_id)"
         " VALUES ('w', '玄関', 1, 1, 'wave')"
     )
-    assert await refused(store.delete_action("wave")) == "INVALID_STATE"
-    assert await refused(store.put_action(custom("wave", drive=[STOP]))) == "INVALID_STATE"
-    await store.put_action(custom("wave", "走らない"))
-    await store.put_action(custom("other", drive=[STOP]))
+    assert await refused(store.delete_action("wave")) == "ACTION_IN_USE"
+    assert await refused(put(store, custom("wave", drive=[STOP]))) == "ACTION_IN_USE"
+    await put(store, custom("wave", "走らない"))
+    await put(store, custom("other", drive=[STOP]))
     assert await store.action("wave") == custom("wave", "走らない").dump()
+
+
+async def test_a_stale_revision_is_refused(store: RobotStore) -> None:
+    first = await store.put_action(custom("wave", "最初"), None)
+    second = await store.put_action(custom("wave", "先に保存"), first)
+    assert second > first
+    assert await refused(store.put_action(custom("wave", "後から"), first)) == "INVALID_STATE"
+    assert await refused(store.put_action(custom("wave", "新しいもの"), None)) == "INVALID_STATE"
+    assert await store.action("wave") == custom("wave", "先に保存").dump()
+    # 応答だけが失われて送り直した場合は、版が変わらず成功する
+    assert await store.put_action(custom("wave", "先に保存"), first) == second
+    # 消して作り直したものは、前の版では書き換えられない
+    await store.delete_action("wave")
+    assert await refused(store.put_action(custom("wave", "後から"), second)) == "INVALID_STATE"
+    again = await store.put_action(custom("wave", "作り直し"), None)
+    assert again > second
+    assert await refused(store.put_action(custom("wave", "後から"), second)) == "INVALID_STATE"
+
+
+async def test_custom_actions_survive_the_upgrade(tmp_path: Path) -> None:
+    path, old = tmp_path / "robot.db", tmp_path / "old"
+    old.mkdir()
+    for file in sorted(MIGRATIONS.glob("000[12]_*.sql")):
+        (old / file.name).write_text(file.read_text())
+    saved = json.dumps(largest("wave").dump(), ensure_ascii=False, separators=(",", ":"))
+    with closing(open_database(path, old)) as before:
+        before.execute(
+            "INSERT INTO actions (id, name, definition, updated_at) VALUES ('wave', '自作', ?, 7)",
+            (saved,),
+        )
+        before.execute(
+            "INSERT INTO waypoints (id, name, marker_id, position, warn_action_id)"
+            " VALUES ('w', '玄関', 1, 1, 'wave')"
+        )
+    store = RobotStore(path)
+    assert await ids(store) == [*BUILTIN, "wave"]
+    assert (await store.actions())[-1] == {"revision": 1, "definition": largest("wave").dump()}
+    assert await refused(store.delete_action("wave")) == "ACTION_IN_USE"
+    assert await store.put_action(custom("wave", "変更"), 1) == 2
+    store.close()
+    # 前の版は、写しとして残る
+    with closing(sqlite3.connect(tmp_path / "robot.db.bak")) as copy:
+        assert copy.execute("SELECT definition FROM actions WHERE id = 'wave'").fetchone() == (
+            saved,
+        )
 
 
 async def test_events_and_failures(store: RobotStore) -> None:
@@ -137,7 +191,7 @@ async def test_events_and_failures(store: RobotStore) -> None:
     rows = store._db.execute("SELECT at, kind, code, detail FROM events").fetchall()
     assert rows == [(5, "action.finished", "completed", "nod")]
     store._db.execute("DROP TABLE actions")
-    for work in (store.actions(), store.action("nod"), store.put_action(custom("a"))):
+    for work in (store.actions(), store.action("nod"), store.put_action(custom("a"), None)):
         with pytest.raises(StoreError):
             await work
     assert not store._db.in_transaction
@@ -149,7 +203,8 @@ def test_other_schema_rules(store: RobotStore) -> None:
         "INSERT INTO waypoints (id, name, marker_id, is_home, position) VALUES ('a','a',1,1,1)",
         "INSERT INTO waypoints (id, name, marker_id, position, warn_action_id)"
         " VALUES ('a','a',1,1,'none')",
-        "INSERT INTO actions VALUES ('a', 'a', 'not json', 0, 0)",
+        "INSERT INTO actions VALUES ('a', 'a', 'not json', 0, 0, 1)",
+        "INSERT INTO actions VALUES ('a', 'a', '{}', 0, 0, 0)",
     ):
         with pytest.raises(sqlite3.IntegrityError):
             store._db.execute(sql)
@@ -173,8 +228,11 @@ async def main():
     store = RobotStore(Path(sys.argv[1]))
     print("ready", flush=True)
     i = 0
+    saved = {item["definition"]["id"]: item["revision"] for item in await store.actions()}
+    revision = saved.get("wave")
     while True:
-        await store.put_action(ActionDefinition.parse(largest("wave") | {"name": str(i)}))
+        definition = ActionDefinition.parse(largest("wave") | {"name": str(i)})
+        revision = await store.put_action(definition, revision)
         print(i, flush=True)
         i += 1
 
@@ -214,7 +272,7 @@ async def test_slow_disk_does_not_stop_the_loop(tmp_path: Path) -> None:
     store = RobotStore(tmp_path / "robot.db")
     with closing(sqlite3.connect(tmp_path / "robot.db", isolation_level=None)) as other:
         other.execute("BEGIN IMMEDIATE")  # 書き込みを待たせる
-        task = asyncio.create_task(store.put_action(custom("wave")))
+        task = asyncio.create_task(store.put_action(custom("wave"), None))
         longest = 0.0
         for _ in range(20):
             started = time.monotonic()

@@ -50,6 +50,9 @@ _HTTP_STATUS: dict[ErrorCode, int] = {
     "BATTERY_LOW": 409,
     "ACTION_INVALID": 422,
     "BUILTIN_READONLY": 403,
+    "ACTION_LIMIT": 409,
+    "ACTIONS_TOO_LARGE": 409,
+    "ACTION_IN_USE": 409,
     "NOT_FOUND": 404,
     "BACKEND_UNAVAILABLE": 503,
 }
@@ -190,12 +193,17 @@ def create_app(
         if client_id is None:
             return _error(401, "UNAUTHORIZED", "a valid token is required")
         try:
-            definition = await _read_object(request)
+            body = await _read_object(request)
         except ValueError as error:
             return _error(422, "INVALID_REQUEST", str(error))
-        if definition.get("id") != action_id:
-            return _error(422, "INVALID_REQUEST", "id differs from the path", "id")
-        reply = await gateway.put_action(client_id, definition)
+        # 版を知らない端末の保存を、新しいものとして受け取らない
+        revision = body.get("revision", 0)
+        if revision is not None and (type(revision) is not int or revision < 1):
+            return _error(422, "INVALID_REQUEST", "revision must be a number or null", "revision")
+        definition = body.get("definition")
+        if not isinstance(definition, dict) or definition.get("id") != action_id:
+            return _error(422, "INVALID_REQUEST", "id differs from the path", "definition.id")
+        reply = await gateway.put_action(client_id, revision, definition)
         if reply.code is not None:
             return _refused(reply.code, reply)
         return JSONResponse(reply.body)
