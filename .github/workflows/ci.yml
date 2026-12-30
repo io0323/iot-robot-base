@@ -95,8 +95,10 @@ jobs:
             sudo networksetup "-set${kind}proxy" "$service" 127.0.0.1 18999
           done
           sudo networksetup -setproxybypassdomains "$service" Empty
-          export SIMCTL_CHILD_ROBOT_BASE_PROXY=127.0.0.1:18999
-          cd app && ./gradlew :data:iosSimulatorArm64Test --rerun
+          # Gradle は端末を起動せずに試験を動かすので、代理の設定が効かない。起動した端末で動かす
+          device=$(tools/ios_simulator.sh)
+          SIMCTL_CHILD_ROBOT_BASE_PROXY=127.0.0.1:18999 xcrun simctl spawn "$device" \
+            "$PWD/app/data/build/bin/iosSimulatorArm64/debugTest/test.kexe" --ktest_filter='*IosNetworkTest.*'
       - run: make ios-app
 
   sim-smoke:
