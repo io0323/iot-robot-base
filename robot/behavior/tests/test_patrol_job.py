@@ -40,7 +40,10 @@ async def save(service: Service, value: Message) -> Message:
 
 
 async def begin(service: Service) -> str | None:
-    code: str | None = (await service.ask("mode.start", mode="PATROL"))["code"]
+    """今の版で始める。"""
+    revision = (await service.ask("store.route.get"))["body"]["revision"]
+    reply = await service.ask("mode.start", mode="PATROL", route_revision=revision)
+    code: str | None = reply["code"]
     return code
 
 
@@ -168,8 +171,51 @@ async def test_does_not_start_after_the_app_gave_up(service: Service) -> None:
     await save(service, route())
     await asyncio.sleep(0.1)
     late_ns = time.monotonic_ns() - 1_600_000_000
-    reply = await service.ask("mode.start", mode="PATROL", recv_mono_ns=late_ns)
+    reply = await service.ask("mode.start", mode="PATROL", route_revision=1, recv_mono_ns=late_ns)
     assert reply["code"] == "BACKEND_UNAVAILABLE"
+
+
+async def test_only_the_route_on_the_screen_is_started(service: Service) -> None:
+    await save(service, route())
+    await asyncio.sleep(0.1)
+    # 端末が確かめた後に、ほかの端末が保存した
+    assert (await save(service, route(2) | {"revision": 1}))["body"] == {"revision": 2}
+    for revision in (0, 1, 3):
+        reply = await service.ask("mode.start", mode="PATROL", route_revision=revision)
+        assert reply["code"] == "REVISION_CONFLICT"
+    assert (await service.ask("mode.start", mode="PATROL"))["code"] == "INVALID_REQUEST"
+    assert service.mode() == "IDLE"
+    assert service.body.velocities == []
+    assert (await service.ask("store.runs.list", before=None, limit=1))["body"]["runs"] == []
+    reply = await service.ask("mode.start", mode="PATROL", route_revision=2)
+    assert (reply["code"], service.mode()) == (None, "PATROL")
+
+
+async def test_a_save_cannot_slip_in_while_starting(service: Service) -> None:
+    """版を確かめた後に保存されると、画面と違うルートで走る。"""
+    await save(service, route())
+    await asyncio.sleep(0.1)
+    late = [
+        asyncio.create_task(service.ask("mode.start", mode="PATROL", route_revision=1)),
+        *(
+            asyncio.create_task(save(service, route(count) | {"revision": 1}))
+            for count in (1, 2, 3)
+        ),
+    ]
+    started, *saves = await asyncio.gather(*late)
+    assert started["code"] is None
+    assert {reply["code"] for reply in saves} == {"INVALID_STATE"}
+    kept = (await service.ask("store.route.get"))["body"]
+    assert kept == route() | {"revision": 1}
+    assert service.server.state()["patrol"]["total"] == 4
+
+
+async def test_leaving_a_patrol_does_not_stop_it(service: Service) -> None:
+    await start(service)
+    assert (await service.ask("mode.stop", keep_patrol=True))["code"] is None
+    assert service.mode() == "PATROL"
+    assert (await service.ask("mode.stop"))["code"] is None
+    assert service.mode() == "IDLE"
 
 
 # --- 実行 ---

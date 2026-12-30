@@ -203,12 +203,12 @@ t_ms,deg
 - トークンは`secrets.token_urlsafe(32)`で作り、SHA-256で保存します。照合には時間差の出ない比較を使います。
 - ペアリングの受付時間は、起動からの経過を単調時計で数えます。時刻の同期で伸び縮みしません。
 - QRコードの中身は`robot-base://pair?id=<機体ID>&host=<ホスト名>&port=8080&s=<秘密の値>`です。URLに見えますが、読み取りにだけ使い、通信には載せません。
-- 操縦権を持つ端末がMANUAL中に正常に切断した（1000）ときだけ、behaviorへ`mode.stop`を渡します。それ以外の切断では指令が途絶え、motiondが`COMM_LOST`で止めます。通信断を「操縦の終了」と取り違えないためです。
+- 操縦権を持つ端末が正常に切断した（1000）ときだけ、behaviorへ`keep_patrol`付きの`mode.stop`を渡します。それ以外の切断では指令が途絶え、motiondが`COMM_LOST`で止めます。通信断を「操縦の終了」と取り違えないためです。
 - 操縦権を持つ接続が切れたら、切れ方によらず、behaviorへ`controller.lost`を渡します。どう扱うかは、モードを知っているbehaviorが決めます。MANUALでは何もせず、ACTIONは中断し、PATROLは続けます。登録の解除で切った場合も同じです。
 - 操縦権を持つ接続から2秒何も届かなければ、切る前でも`controller.lost`を渡します。ACTIONは中断し、MANUALとPATROLには影響しません。接続は、今までどおり5秒で切ります。
 - 同じ端末の新しい接続が操縦権を引き継いだ後は、古い接続が切れても`controller.lost`を渡しません。
 - 操縦権は端末ごとに持ちます。切断から10秒の間は、同じ端末だけが取り直せます。同じ端末の新しい接続が`control.acquire`を送ったら、新しい接続へ移します。
-- MANUALかACTIONの間に`control.release`を受けたら、先に`mode.stop`を行います。
+- `control.release`を受けたら、先に`keep_patrol`付きの`mode.stop`を行います。MANUALとACTIONは終わり、PATROLは続きます。robot-apiが持つモードは最大200 ms遅れているので、どちらかはbehaviorがその時のモードで決めます。始めた直後の巡回を止めず、始めた直後のアクションを残さないためです。
 - トークンは、robot-apiだけが使う`clients.db`に保存します。
 - 緊急停止と同じ接続とループから、motiondへ100 msごとに心拍を送ります。ループが固まったら心拍も止まり、motiondが`API_LOST`で止めます。
 - 緊急停止は`safety.sock`へ直接渡し、200 ms以内に結果がなければ`BACKEND_UNAVAILABLE`を返します。

@@ -69,6 +69,8 @@ sealed interface RobotRequest {
         override val requestId: String,
         val mode: Mode,
         val actionId: String? = null,
+        /** 巡回で、画面に出ているルートの版。 */
+        val routeRevision: Int? = null,
     ) : RobotRequest
 
     data class StopMode(

@@ -103,9 +103,11 @@ class ModeManager:
         on_finish(code)
         self._job_ended.set()
 
-    async def stop(self) -> ErrorCode | None:
-        """速度0を送り、止まるのを待ってから IDLE に戻る。"""
+    async def stop(self, keep_patrol: bool = False) -> ErrorCode | None:
+        """速度0を送り、止まるのを待ってから IDLE に戻る。keep_patrol なら、巡回だけは続ける。"""
         async with self._lock:
+            if keep_patrol and self._mode == "PATROL":
+                return None
             if self._job is not None:
                 self._job.interrupt("cancelled")
                 await self._job_ended.wait()

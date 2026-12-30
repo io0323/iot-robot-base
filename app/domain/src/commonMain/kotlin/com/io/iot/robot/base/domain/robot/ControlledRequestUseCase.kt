@@ -25,7 +25,9 @@ class ControlledRequestUseCase(
 
     suspend fun startAction(actionId: String): Result<Unit> = send { RobotRequest.StartMode(it, Mode.ACTION, actionId) }
 
-    suspend fun startPatrol(): Result<Unit> = send { RobotRequest.StartMode(it, Mode.PATROL) }
+    /** routeRevision は、画面に出ているルートの版。本体と違えば REVISION_CONFLICT になり、走らない。 */
+    suspend fun startPatrol(routeRevision: Int): Result<Unit> =
+        send { RobotRequest.StartMode(it, Mode.PATROL, routeRevision = routeRevision) }
 
     /**
      * 巡回の「中止」。始めた後に画面を離れると操縦権を返しているので、取り直してから送る。

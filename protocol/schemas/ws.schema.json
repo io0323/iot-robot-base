@@ -189,6 +189,10 @@
           "type": "string",
           "minLength": 1
         },
+        "route_revision": {
+          "type": "integer",
+          "minimum": 0
+        },
         "v": {
           "$ref": "#/$defs/version"
         }
@@ -198,18 +202,36 @@
         "request_id",
         "mode"
       ],
-      "if": {
-        "properties": {
-          "mode": {
-            "const": "ACTION"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "ACTION"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "action_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "PATROL"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "route_revision"
+            ]
           }
         }
-      },
-      "then": {
-        "required": [
-          "action_id"
-        ]
-      }
+      ]
     },
     "mode.stop": {
       "type": "object",

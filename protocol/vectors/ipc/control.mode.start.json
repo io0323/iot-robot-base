@@ -33,6 +33,17 @@
         "recv_mono_ns": 123456789000,
         "action_id": "nod"
       }
+    },
+    {
+      "name": "巡回",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route_revision": 3
+      }
     }
   ],
   "invalid": [
@@ -76,6 +87,41 @@
         "mode": "ACTION",
         "client_id": "dev",
         "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "PATROLでroute_revisionがない",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000
+      }
+    },
+    {
+      "name": "route_revisionが負",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route_revision": -1
+      }
+    },
+    {
+      "name": "route_revisionが文字列",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "route_revision": "3"
       }
     }
   ]

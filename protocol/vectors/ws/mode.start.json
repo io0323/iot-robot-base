@@ -37,7 +37,8 @@
         "v": 1,
         "type": "mode.start",
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
-        "mode": "PATROL"
+        "mode": "PATROL",
+        "route_revision": 3
       }
     }
   ],
@@ -89,6 +90,38 @@
         "type": "mode.start",
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "mode": "ACTION"
+      }
+    },
+    {
+      "name": "PATROLでroute_revisionがない",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL"
+      }
+    },
+    {
+      "name": "route_revisionが負",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL",
+        "route_revision": -1
+      }
+    },
+    {
+      "name": "route_revisionが文字列",
+      "rejected_by": "schema",
+      "message": {
+        "v": 1,
+        "type": "mode.start",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "mode": "PATROL",
+        "route_revision": "3"
       }
     }
   ]

@@ -20,6 +20,16 @@
         "recv_mono_ns": 123456789000,
         "future_field": 1
       }
+    },
+    {
+      "name": "巡回なら続ける",
+      "message": {
+        "type": "mode.stop",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "keep_patrol": true
+      }
     }
   ],
   "invalid": [
@@ -50,6 +60,17 @@
         "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
         "client_id": "dev",
         "recv_mono_ns": "1"
+      }
+    },
+    {
+      "name": "keep_patrolが数値",
+      "rejected_by": "schema",
+      "message": {
+        "type": "mode.stop",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "client_id": "dev",
+        "recv_mono_ns": 123456789000,
+        "keep_patrol": 1
       }
     }
   ]

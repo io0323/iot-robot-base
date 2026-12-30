@@ -71,7 +71,7 @@ internal fun RobotRequest.toDto(): ClientMessage =
     when (this) {
         is RobotRequest.AcquireControl -> ControlAcquireDto(VERSION, requestId)
         is RobotRequest.ReleaseControl -> ControlReleaseDto(VERSION, requestId)
-        is RobotRequest.StartMode -> ModeStartDto(VERSION, requestId, mode.name, actionId)
+        is RobotRequest.StartMode -> ModeStartDto(VERSION, requestId, mode.name, actionId, routeRevision)
         is RobotRequest.StopMode -> ModeStopDto(VERSION, requestId)
         is RobotRequest.EmergencyStop -> SafetyEstopDto(VERSION, requestId)
         is RobotRequest.AcknowledgeStop -> SafetyAckDto(VERSION, requestId, reasons.map { it.name })

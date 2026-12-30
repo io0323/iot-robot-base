@@ -8,6 +8,8 @@ import com.io.iot.robot.base.presentation.app.AppViewModel
 import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.patrol.RouteFailure
 import com.io.iot.robot.base.presentation.patrol.RouteOperation
+import com.io.iot.robot.base.presentation.patrol.RouteUiState
+import com.io.iot.robot.base.presentation.patrol.RouteViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -121,6 +123,51 @@ class RouteViewModelTest {
             app.route.save()
             runCurrent()
             assertEquals(listOf("この端末", "キッチン"), routes.saved.waypoints.map { it.name })
+        }
+
+    /** 応答を待つ間に、別の機体へつなぎ替える。 */
+    private fun TestScope.switchWhile(
+        app: AppViewModel,
+        operation: () -> Unit,
+    ) {
+        val reply = CompletableDeferred<Result<Unit>>()
+        routes.answer = { reply.await() }
+        operation()
+        runCurrent()
+        assertTrue(app.now.saving)
+        app.back()
+        app.back()
+        runCurrent()
+        app.connect.open(robot.copy(robotId = "robot-base-02"))
+        runCurrent()
+        assertNull(app.now.saved)
+        reply.complete(Result.success(Unit))
+        runCurrent()
+    }
+
+    @Test
+    fun aSaveAnsweredAfterSwitchingRobotsIsNotShown() =
+        runTest {
+            val app = opened()
+            app.rename("前の機体")
+            switchWhile(app) { app.route.save() }
+            assertEquals(RouteUiState(), app.now)
+        }
+
+    @Test
+    fun aRouteReadForAConflictIsNotShownOnAnotherRobot() =
+        runTest {
+            for (resolve in listOf(RouteViewModel::takeTheirs, RouteViewModel::keepMine)) {
+                routes.answer = { Result.success(Unit) }
+                val app = opened()
+                app.rename("前の機体")
+                routes.saveFromAnother(sampleRoute.remove("b"))
+                app.route.save()
+                runCurrent()
+                assertTrue(app.now.conflict)
+                switchWhile(app) { resolve(app.route) }
+                assertEquals(RouteUiState(), app.now)
+            }
         }
 
     @Test

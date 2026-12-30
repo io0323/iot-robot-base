@@ -158,5 +158,13 @@ class ProtocolContractTest {
             val expected = cases(name, "valid").first().getValue("message")
             assertEquals(meaning(expected), meaning(Json.parseToJsonElement(encodeClientMessage(message))), name)
         }
+        val starts =
+            listOf(
+                RobotRequest.StartMode(id, Mode.ACTION, actionId = "nod"),
+                RobotRequest.StartMode(id, Mode.PATROL, routeRevision = 3),
+            )
+        val written = starts.map { meaning(Json.parseToJsonElement(encodeClientMessage(it.toDto()))) }
+        val expected = cases("ws/mode.start", "valid").map { meaning(it.getValue("message")) }
+        assertTrue(expected.containsAll(written), "$written")
     }
 }

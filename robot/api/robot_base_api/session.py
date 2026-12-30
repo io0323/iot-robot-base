@@ -19,7 +19,6 @@ from robot_base_common.messages import (
     HeadMessage,
     Ping,
     Reply,
-    SimpleRequest,
     describe,
     parse_client,
 )
@@ -147,7 +146,7 @@ class ControlSession:
                 self._gateway.controller_lost(self._client_id)
             # 通信断を「操縦の終了」と取り違えない。1000 以外は motiond の COMM_LOST に任せる
             if controlling and close_code == WS_NORMAL_CLOSURE:
-                await self._stop_manual(f"disconnect-{uuid.uuid4()}")
+                await self._gateway.leave_control(self._client_id, f"disconnect-{uuid.uuid4()}")
 
     def _watch_silence(self) -> None:
         if self._silence is not None:
@@ -251,19 +250,12 @@ class ControlSession:
 
     async def _release(self, request_id: str) -> ErrorCode | None:
         # 止まったことを確かめられないうちは、手放したことにしない
-        if await self._stop_manual(request_id) == "BACKEND_UNAVAILABLE":
+        # IDLE なら断られるだけなので、ほかの理由は手放す妨げにしない
+        reply = await self._gateway.leave_control(self._client_id, request_id)
+        if reply.code == "BACKEND_UNAVAILABLE":
             return "BACKEND_UNAVAILABLE"
         self._lease.release(self)
         return None
-
-    async def _stop_manual(self, request_id: str) -> ErrorCode | None:
-        """MANUAL と ACTION なら終える。巡回は、操縦の終了では止めない。"""
-        if self._gateway.mode == "PATROL":
-            return None
-        # 状態の通知は遅れて届くため、IDLE に見えても送る。IDLE なら断られるだけ
-        request = SimpleRequest(type="mode.stop", request_id=request_id)
-        reply = await self._gateway.execute(self._client_id, request, time.monotonic_ns())
-        return reply.code
 
 
 async def run_video(websocket: WebSocket) -> None:

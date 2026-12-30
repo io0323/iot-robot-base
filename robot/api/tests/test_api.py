@@ -280,7 +280,12 @@ async def test_release_is_refused_while_the_robot_may_be_moving(robot: Robot) ->
 
 @pytest.mark.parametrize(
     ("code", "mode", "stops"),
-    [(1000, "MANUAL", True), (1001, "MANUAL", False), (None, "MANUAL", False), (1000, "PATROL", 0)],
+    [
+        (1000, "MANUAL", True),
+        (1001, "MANUAL", False),
+        (None, "MANUAL", False),
+        (1000, "PATROL", True),
+    ],
 )
 async def test_only_a_normal_close_ends_manual(
     robot: Robot, code: int | None, mode: str, stops: bool
@@ -298,8 +303,37 @@ async def test_only_a_normal_close_ends_manual(
         # 切れたことは必ず先に伝え、操縦を終える要求は、正常な切断のときだけ送る
         expected = ["controller.lost"] + ["mode.stop"] * stops
         assert [m["type"] for m in robot.backend.to_behavior] == expected
+        # 巡回を止めるかは behavior が決める。ここの状態は遅れているので、送るかどうかでは決めない
+        assert all(m["keep_patrol"] for m in robot.backend.to_behavior[1:])
+        assert robot.backend.state["mode"] == ("IDLE" if stops and mode == "MANUAL" else mode)
         # watcher は同じ端末なので、待たずに取り直せる
         await receive(watcher, "status", controller="none")
+
+
+@pytest.mark.parametrize("mode", ["PATROL", "MANUAL", "ACTION"])
+@pytest.mark.parametrize("shown", ["IDLE", "PATROL"])
+@pytest.mark.parametrize("leave", ["release", "close"])
+async def test_leaving_right_after_the_start_keeps_only_a_patrol(
+    robot: Robot, mode: str, shown: str, leave: str
+) -> None:
+    """始めた直後は、behavior の古い状態しか届いていない。"""
+    robot.backend.stale_state = robot.backend.state | {"mode": shown}
+    every: dict[str, dict[str, Any]] = {
+        "PATROL": {"route_revision": 1},
+        "ACTION": {"action_id": "nod"},
+    }
+    fields = every.get(mode, {})
+    async with robot.connect() as watcher:
+        connection = await robot.connect()
+        await receive(watcher, "status", mode=shown)
+        await ask(connection, "control.acquire")
+        assert await ask(connection, "mode.start", mode=mode, **fields) == "OK"
+        if leave == "release":
+            assert await ask(connection, "control.release") == "OK"
+        await connection.close()
+        await asyncio.sleep(0.1)
+        await receive(watcher, "status", controller="none")
+    assert robot.backend.state["mode"] == ("PATROL" if mode == "PATROL" else "IDLE")
 
 
 async def test_close_without_the_lease_does_not_stop_the_other(robot: Robot) -> None:

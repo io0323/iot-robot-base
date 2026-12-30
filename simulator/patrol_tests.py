@@ -100,8 +100,13 @@ class Bench(ActionBench):
         self.pilot.events.clear()
 
     async def start(self) -> int:
-        await self.pilot.must("mode.start", mode="PATROL")
+        check(await self.begin(self.pilot) == "OK", "the patrol did not start")
         return (await self.room.trace(2**62)).now_ns
+
+    async def begin(self, pilot: Pilot) -> str:
+        """本体にある版のルートで始める。"""
+        revision = (await self.body("GET", "route"))["revision"]
+        return await pilot.ask("mode.start", mode="PATROL", route_revision=revision)
 
     async def wait_event(self, kind: str, count: int = 1, limit_s: float = PATROL_LIMIT_S) -> None:
         async def arrived() -> bool:
@@ -257,7 +262,7 @@ async def low_battery(bench: Bench, result: Measured) -> None:
     expected = ["reached", "reached", "low_battery", "low_battery"]
     check(outcomes(run) == expected, outcomes(run))
     await bench.at_home(result)
-    code = await bench.pilot.ask("mode.start", mode="PATROL")
+    code = await bench.begin(bench.pilot)
     check(code == "BATTERY_LOW", code)
     result.note("残りを飛ばして帰る。もう一度始めるのは断る")
 
