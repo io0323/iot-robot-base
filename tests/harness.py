@@ -14,6 +14,7 @@ import pytest
 import uvicorn
 from robot_base_api.app import create_app
 from robot_base_api.clients import ClientStore
+from robot_base_api.server import OPTIONS
 from robot_base_api.settings import Settings
 from robot_base_common.framing import Message
 from robot_base_common.ipc import IpcPeer, IpcServer
@@ -170,9 +171,7 @@ async def robot() -> AsyncIterator[Robot]:
             ClientStore(directory / "clients.db"),
             clock,
         )
-        server = uvicorn.Server(
-            uvicorn.Config(app, host="127.0.0.1", port=0, log_config=None, ws_max_size=1 << 20)
-        )
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, **OPTIONS))
         server_task = asyncio.create_task(server.serve())
         while not server.started:
             await asyncio.sleep(0.01)

@@ -28,6 +28,7 @@ from robot_base_common.messages import (
     State,
     describe,
 )
+from robot_base_common.timing import BeatTiming
 
 logger = logging.getLogger(__name__)
 
@@ -151,8 +152,10 @@ class Gateway:
 
     async def _beat(self) -> None:
         # 緊急停止を渡すのと同じ接続とループから送る。別のスレッドにすると、固まっても心拍が続く
+        timing = BeatTiming(logger, "gateway.beat_timing")
         while True:
             self._motiond.send({"type": "beat"})
+            timing.sent()
             await asyncio.sleep(ControlLoop.API_BEAT_INTERVAL_MS / 1000)
 
     async def _watch_safety(self) -> None:

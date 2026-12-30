@@ -256,15 +256,3 @@ class ControlSession:
             return "BACKEND_UNAVAILABLE"
         self._lease.release(self)
         return None
-
-
-async def run_video(websocket: WebSocket) -> None:
-    """P1 では映像を送らない。つながっていることの確認にだけ応える。"""
-    while True:
-        try:
-            message = parse_client(parse_object(await receive_text(websocket)))
-        except ValueError:
-            continue
-        if isinstance(message, Ping):
-            pong = {"v": Protocol.VERSION, "type": "pong", "t": message.t}
-            await websocket.send_text(json.dumps(pong))
