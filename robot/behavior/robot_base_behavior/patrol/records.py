@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 KEEP_MS = 30 * 24 * 60 * 60 * 1000
 MIN_FREE = 0.10
+# ほかのファイルが空きを使っていると、消しても増えない。新しい記録まで失わないようにする
+KEEP_RUNS = 10
 RUN_COLUMNS = (
     "id",
     "started_at",
@@ -223,9 +225,12 @@ class Recorder:
             self._store.db.execute("DELETE FROM events WHERE at < ?", (oldest_ms,))
         while self._free(self._photos) < MIN_FREE:
             deleted = self._delete(
-                "rowid = (SELECT min(rowid) FROM patrol_runs WHERE id IS NOT ?)", (active,)
+                "rowid = (SELECT min(rowid) FROM patrol_runs WHERE id IS NOT ? AND rowid NOT IN"
+                " (SELECT rowid FROM patrol_runs ORDER BY rowid DESC LIMIT ?))",
+                (active, KEEP_RUNS),
             )
             if not deleted:
+                logger.warning("patrol.low_space", extra={"kept_runs": KEEP_RUNS})
                 break
             logger.warning("patrol.deleted_for_space")
 

@@ -483,16 +483,49 @@ async def test_records_older_than_thirty_days_are_deleted(disk: Disk) -> None:
 
 
 async def test_the_oldest_records_are_deleted_when_the_disk_is_full(disk: Disk) -> None:
-    made = [await disk.run(NOW_MS + index) for index in range(4)]
+    made = [await disk.run(NOW_MS + index) for index in range(14)]
     disk.free = 0.10
     await disk.recorder.clean(None)
-    assert len(await disk.ids()) == 4
-    disk.recorder._free = lambda _path: 0.2 if len(files(disk.photos)) <= 2 else 0.09
+    assert len(await disk.ids()) == 14
+    disk.recorder._free = lambda _path: 0.2 if len(files(disk.photos)) <= 12 else 0.09
     await disk.recorder.clean(None)
-    assert await disk.ids() == [made[3], made[2]]
-    disk.recorder._free = lambda _path: 0.0
-    await disk.recorder.clean(made[3])
-    assert await disk.ids() == [made[3]]
+    assert await disk.ids() == made[:1:-1]
+
+
+async def test_the_newest_ten_stay_even_if_the_disk_stays_full(
+    disk: Disk, caplog: pytest.LogCaptureFixture
+) -> None:
+    """ほかのファイルが空きを使っていると、消しても増えない（OQ-29）。"""
+    made = [await disk.run(NOW_MS + index) for index in range(13)]
+    disk.free = 0.0
+    for _ in range(2):  # 1時間ごとに繰り返しても、減っていかない
+        caplog.clear()
+        await disk.recorder.clean(None)
+        assert await disk.ids() == made[:2:-1]
+        assert len(files(disk.photos)) == 10
+        assert [r.message for r in caplog.records].count("patrol.low_space") == 1
+    for run_id in made[3:]:
+        run = await disk.recorder.details(run_id)
+        assert run is not None
+        name = await disk.recorder.photo_file(run["visits"][0]["photo_id"])
+        assert (disk.photos / str(name)).read_bytes() == b"jpeg"
+
+
+async def test_ten_runs_or_less_are_not_deleted_for_space(
+    disk: Disk, caplog: pytest.LogCaptureFixture
+) -> None:
+    made = [await disk.run(NOW_MS + index) for index in range(10)]
+    disk.free = 0.0
+    await disk.recorder.clean(None)
+    assert await disk.ids() == made[::-1]
+    assert "patrol.low_space" in [r.message for r in caplog.records]
+
+
+async def test_the_newest_ten_do_not_outlive_thirty_days(disk: Disk) -> None:
+    await disk.run(NOW_MS)
+    disk.now_ms = NOW_MS + KEEP_MS + 1
+    await disk.recorder.clean(None)
+    assert await disk.ids() == []
 
 
 async def test_a_photo_that_cannot_be_written_does_not_lose_the_values(disk: Disk) -> None:
