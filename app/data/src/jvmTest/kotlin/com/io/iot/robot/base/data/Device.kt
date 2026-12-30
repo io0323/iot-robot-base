@@ -13,6 +13,7 @@ import com.io.iot.robot.base.data.local.TokenCipher
 import com.io.iot.robot.base.data.remote.ActionHttpApi
 import com.io.iot.robot.base.data.remote.Endpoints
 import com.io.iot.robot.base.data.remote.KtorControlSocketFactory
+import com.io.iot.robot.base.data.remote.KtorVideoSocketFactory
 import com.io.iot.robot.base.data.remote.PairingHttpApi
 import com.io.iot.robot.base.data.remote.PatrolHttpApi
 import com.io.iot.robot.base.data.remote.RobotHttp
@@ -75,7 +76,13 @@ internal class Device(
     private val robots = RobotPreferences(store("settings"))
     private val tokens = EncryptedTokenStore(store("secrets"), PlainCipher)
     val gateway =
-        WebSocketRobotGateway(KtorControlSocketFactory(client), endpoints, tokens, scope) {
+        WebSocketRobotGateway(
+            KtorControlSocketFactory(client),
+            KtorVideoSocketFactory(client),
+            endpoints,
+            tokens,
+            scope,
+        ) {
             start.elapsedNow().inWholeMilliseconds
         }
     val control = ControlledRequestUseCase(gateway, ids)

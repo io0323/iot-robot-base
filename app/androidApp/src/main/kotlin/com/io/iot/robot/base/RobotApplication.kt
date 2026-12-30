@@ -17,6 +17,7 @@ import com.io.iot.robot.base.data.platform.NsdRobotDiscovery
 import com.io.iot.robot.base.data.remote.ActionHttpApi
 import com.io.iot.robot.base.data.remote.Endpoints
 import com.io.iot.robot.base.data.remote.KtorControlSocketFactory
+import com.io.iot.robot.base.data.remote.KtorVideoSocketFactory
 import com.io.iot.robot.base.data.remote.PairingHttpApi
 import com.io.iot.robot.base.data.remote.PatrolHttpApi
 import com.io.iot.robot.base.data.remote.RobotHttp
@@ -88,7 +89,14 @@ private val robotModule =
         }
         single { PatrolHttpApi(get(), get()) }
         single<RobotGateway> {
-            WebSocketRobotGateway(KtorControlSocketFactory(get()), get(), get(), get(), SystemClock::elapsedRealtime)
+            WebSocketRobotGateway(
+                sockets = KtorControlSocketFactory(get()),
+                videos = KtorVideoSocketFactory(get()),
+                endpoints = get(),
+                tokens = get(),
+                scope = get(),
+                nowMs = SystemClock::elapsedRealtime,
+            )
         }
         single {
             val preferences = get<RobotPreferences>()

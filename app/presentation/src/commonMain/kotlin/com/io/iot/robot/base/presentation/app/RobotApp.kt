@@ -94,7 +94,15 @@ private fun CurrentScreen(
 
         Screen.DRIVE -> {
             val state by viewModel.drive.state.collectAsState()
-            DriveScreen(state, viewModel.drive::handle, viewModel::back, viewModel::openSettings, viewModel::openTab)
+            val video by viewModel.video.state.collectAsState()
+            DriveScreen(
+                state = state,
+                video = video,
+                onIntent = viewModel.drive::handle,
+                onDisconnect = viewModel::back,
+                onSettings = viewModel::openSettings,
+                onTab = viewModel::openTab,
+            )
         }
 
         Screen.PATROL -> {

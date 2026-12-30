@@ -17,6 +17,7 @@ import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.domain.robot.robotFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
@@ -33,7 +34,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -49,11 +54,15 @@ private const val NORMAL_CLOSURE = 1000
  */
 class WebSocketRobotGateway(
     private val sockets: ControlSocketFactory,
+    videos: VideoSocketFactory,
     private val endpoints: Endpoints,
     private val tokens: TokenStore,
     private val scope: CoroutineScope,
     private val nowMs: () -> Long,
 ) : RobotGateway {
+    private val receiver = VideoReceiver(videos, endpoints, tokens, nowMs)
+    private val target = MutableStateFlow<PairedRobot?>(null)
+
     private val _connection = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
     override val connection: StateFlow<ConnectionState> = _connection.asStateFlow()
 
@@ -65,14 +74,22 @@ class WebSocketRobotGateway(
         MutableSharedFlow<RobotEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val events: Flow<RobotEvent> = _events.asSharedFlow()
 
-    /** 映像は P4 で作る。 */
-    override val video: Flow<VideoFrame> = emptyFlow()
+    /** 操作用の接続ができている間だけつなぐ。操作用が切れたら、映像も閉じる。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val video: Flow<VideoFrame> =
+        combine(target, _connection) { robot, connection -> robot.takeIf { connection is ConnectionState.Connected } }
+            // 遅延の値が変わっただけでは、つなぎ直さない
+            .distinctUntilChanged()
+            .flatMapLatest { robot -> if (robot == null) emptyFlow() else receiver.frames(robot) }
+            // 画面が遅れたら、最新の1枚だけを残す。内側に付けると、flatMapLatest の中に古い画像が溜まる
+            .conflate()
 
     private var loop: Job? = null
     private var session: Session? = null
 
     override suspend fun connect(robot: PairedRobot) {
         disconnect()
+        target.value = robot
         _connection.value = ConnectionState.Connecting
         loop = scope.launch { stayConnected(robot) }
     }

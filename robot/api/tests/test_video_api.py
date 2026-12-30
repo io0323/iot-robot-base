@@ -135,6 +135,8 @@ async def test_a_viewer_that_falls_behind_jumps_to_the_latest(robot: Robot, came
         stall(slow)
         await asyncio.sleep(2)
         resumed = camera.seq
+        # この1枚が robot-api に届いてから読み始める。届く途中だと、1つ前が最新になる
+        await asyncio.sleep(0.1)
         slow.transport.resume_reading()
         numbers = [(await frame(slow)).seq for _ in range(12)]
         skipped = max(after - before for before, after in itertools.pairwise(numbers))

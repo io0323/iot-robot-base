@@ -18,8 +18,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +55,7 @@ private val STICK_SIZE = 140.dp
 @Composable
 internal fun DriveScreen(
     state: DriveUiState,
+    video: VideoUiState,
     onIntent: (DriveIntent) -> Unit,
     onDisconnect: () -> Unit,
     onSettings: () -> Unit,
@@ -62,21 +63,34 @@ internal fun DriveScreen(
 ) {
     Column(Modifier.fillMaxSize().padding(8.dp)) {
         TopBar(state, onDisconnect, onSettings, onTab)
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StickColumn(
-                label = stringResource(Res.string.drive_stick_label),
-                description = stringResource(Res.string.drive_stick),
-                active = state.phase == DrivePhase.DRIVING,
-                onMove = { input, touching -> onIntent(DriveIntent.MoveDrive(input, touching)) },
-            )
-            Center(state, onIntent, Modifier.weight(1f).fillMaxHeight())
-            StickColumn(
-                label = stringResource(Res.string.head_stick_label),
-                description = stringResource(Res.string.head_stick),
-                active = state.phase == DrivePhase.DRIVING,
-                onMove = { input, touching -> onIntent(DriveIntent.MoveHead(input, touching)) },
-            )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // 先に描き、スティックと停止の理由をどれも上に置く
+            VideoImage(video, Modifier.fillMaxSize())
+            Controls(state, video, onIntent)
         }
+    }
+}
+
+@Composable
+private fun Controls(
+    state: DriveUiState,
+    video: VideoUiState,
+    onIntent: (DriveIntent) -> Unit,
+) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StickColumn(
+            label = stringResource(Res.string.drive_stick_label),
+            description = stringResource(Res.string.drive_stick),
+            active = state.phase == DrivePhase.DRIVING,
+            onMove = { input, touching -> onIntent(DriveIntent.MoveDrive(input, touching)) },
+        )
+        Center(state, video, onIntent, Modifier.weight(1f).fillMaxHeight())
+        StickColumn(
+            label = stringResource(Res.string.head_stick_label),
+            description = stringResource(Res.string.head_stick),
+            active = state.phase == DrivePhase.DRIVING,
+            onMove = { input, touching -> onIntent(DriveIntent.MoveHead(input, touching)) },
+        )
     }
 }
 
@@ -136,7 +150,9 @@ private fun StickColumn(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        OverVideo {
+            Text(label, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.labelMedium)
+        }
         Stick(description, active, onMove, Modifier.size(STICK_SIZE))
     }
 }
@@ -144,12 +160,14 @@ private fun StickColumn(
 @Composable
 private fun Center(
     state: DriveUiState,
+    video: VideoUiState,
     onIntent: (DriveIntent) -> Unit,
     modifier: Modifier,
 ) {
     Column(
         modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        // 収まるときは下に寄せ、映像の真ん中を空ける
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ConnectionMessage(state.connection)
@@ -157,12 +175,8 @@ private fun Center(
         if (state.status != null) {
             Box(Modifier.alpha(if (state.fresh) 1f else STALE_ALPHA)) { SafetyPanel(state, onIntent) }
         }
+        VideoMessage(video)
         DriveButton(state, onIntent)
-        Text(
-            stringResource(Res.string.drive_no_video),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -198,11 +212,11 @@ private fun DriveButton(
 ) {
     when (state.phase) {
         DrivePhase.DRIVING -> {
-            OutlinedButton(onClick = { onIntent(DriveIntent.End) }) { Text(stringResource(Res.string.drive_end)) }
+            FilledTonalButton(onClick = { onIntent(DriveIntent.End) }) { Text(stringResource(Res.string.drive_end)) }
         }
 
         DrivePhase.STARTING -> {
-            Text(stringResource(Res.string.drive_starting))
+            OverVideo { Text(stringResource(Res.string.drive_starting), Modifier.padding(8.dp)) }
         }
 
         DrivePhase.IDLE -> {
@@ -210,9 +224,21 @@ private fun DriveButton(
                 onClick = { onIntent(DriveIntent.Start) },
                 enabled = state.canStart,
                 modifier = Modifier.heightIn(min = 56.dp),
+                // 押せない間も、明るい映像の上で読めるようにする
+                colors =
+                    ButtonDefaults.buttonColors(
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
             ) { Text(stringResource(Res.string.drive_start)) }
             if (state.readyToStart && !state.sticksReleased) {
-                Text(stringResource(Res.string.drive_release_sticks), textAlign = TextAlign.Center)
+                OverVideo {
+                    Text(
+                        stringResource(Res.string.drive_release_sticks),
+                        Modifier.padding(8.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
