@@ -68,6 +68,7 @@ Raspberry Pi 4 の見回りロボット（表示名：ミマワリ）と、KMP �
 | `make sim-smoke` | シミュレーターでの短い結合試験 |
 | `make sim-actions` | シミュレーターでのアクションの結合試験 |
 | `make sim-patrol` | シミュレーターでの巡回と記録の結合試験 |
+| `make sim-video` | シミュレーターでの映像の結合試験 |
 | `make check` | 上の検査をまとめて実行。生成物の更新漏れも調べる |
 
 完了と報告する前に、必ず `make check` を実行する。

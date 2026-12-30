@@ -35,6 +35,7 @@ import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.RobotStatus
 import com.io.iot.robot.base.domain.robot.SafetyState
 import com.io.iot.robot.base.domain.robot.UlidRequestIds
+import com.io.iot.robot.base.domain.robot.VideoFrame
 import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.domain.safety.EmergencyStopUseCase
 import kotlinx.coroutines.CoroutineScope
@@ -98,6 +99,10 @@ internal class Device(
     val history = HistoryUseCase(patrol, stored)
     private var driving: Job? = null
 
+    /** 映像。操縦の画面を開いているのと同じ。 */
+    val frames = mutableListOf<VideoFrame>()
+    private var watching: Job? = null
+
     private fun store(name: String) = PreferenceDataStoreFactory.create { File(folder, "$name.preferences_pb") }
 
     suspend fun pair(qr: String): Result<PairedRobot> = PairRobotUseCase(api, robots, tokens, name)(qr)
@@ -124,6 +129,19 @@ internal class Device(
 
     suspend fun stopDriving() {
         driving?.cancelAndJoin()
+    }
+
+    fun watch() {
+        watching = scope.launch { gateway.video.collect { frames += it } }
+    }
+
+    suspend fun stopWatching() {
+        watching?.cancelAndJoin()
+    }
+
+    suspend fun awaitFrames(count: Int) {
+        val before = frames.size
+        withTimeout(10_000) { while (frames.size < before + count) delay(20) }
     }
 
     suspend fun awaitStatus(accept: (RobotStatus) -> Boolean): RobotStatus =

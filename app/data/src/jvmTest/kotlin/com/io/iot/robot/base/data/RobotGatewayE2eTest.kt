@@ -130,7 +130,12 @@ class RobotGatewayE2eTest {
                 step("ほかの端末は操縦できない") {
                     assertEquals(RobotError.CONTROL_BUSY, second.control.startManual().robotError)
                 }
+                step("映像を見ながら操縦し、カメラが止まっても続ける") { drivesWithTheVideo(first, second) }
                 step("異常な切断、つなぎ直し、確認、再開を10秒以内に行う") { reconnectsAndResumes(first) }
+                step("つなぎ直した後は、映像も戻る") {
+                    first.awaitFrames(5)
+                    first.stopWatching()
+                }
                 step("緊急停止、解除、確認、再開") {
                     drivesForward(first)
                     // 操縦していない端末からも止められる
@@ -163,9 +168,13 @@ class RobotGatewayE2eTest {
                     )
                 }
                 step("登録を解除すると、つなぎ直さない") {
+                    second.awaitFrames(1)
                     second.unpair(robot).getOrThrow()
                     val failed = withTimeout(5000) { second.gateway.connection.first { it is ConnectionState.Failed } }
                     assertEquals(ConnectionError.UNAUTHORIZED, assertIs<ConnectionState.Failed>(failed).cause)
+                    val last = second.frames.size
+                    delay(1000)
+                    assertEquals(last, second.frames.size, "解除した後も映像が届いている")
                 }
             } finally {
                 first.close()
@@ -289,6 +298,32 @@ class RobotGatewayE2eTest {
             device.block()
             withTimeout(10_000) { ended.await() }.also { device.awaitStatus { it.mode == Mode.IDLE } }
         }
+
+    private suspend fun drivesWithTheVideo(
+        device: Device,
+        other: Device,
+    ) {
+        device.watch()
+        other.watch()
+        device.awaitFrames(20)
+        other.awaitFrames(5)
+        assertTrue(device.frames.all { it.jpeg.size > 1000 })
+        assertTrue(device.frames.zipWithNext().all { (before, after) -> before.sequence < after.sequence })
+        fault("camera.freeze")
+        delay(500)
+        val last = device.frames.size
+        drivesForward(device)
+        assertEquals(last, device.frames.size)
+        assertEquals(
+            Mode.MANUAL,
+            device.gateway.status.value
+                ?.mode,
+        )
+        device.stick.value = StickInput.CENTER
+        fault("camera.thaw")
+        device.awaitFrames(5)
+        delay(700)
+    }
 
     private suspend fun reconnectsAndResumes(device: Device) {
         val start = TimeSource.Monotonic.markNow()
