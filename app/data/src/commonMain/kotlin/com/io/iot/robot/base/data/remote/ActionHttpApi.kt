@@ -13,18 +13,18 @@ import com.io.iot.robot.base.domain.robot.robotFailure
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.decodeFromJsonElement
 
 class ActionHttpApi(
-    private val http: RobotHttp,
-    private val tokens: TokenStore,
-    /** 一覧は 1 MB 近くになりうる。読む間に、緊急停止を送る画面のスレッドを止めない。 */
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    http: RobotHttp,
+    tokens: TokenStore,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ActionApi {
+    private val api = RobotApi(http, tokens, dispatcher)
+
     override suspend fun list(robot: PairedRobot): Result<ActionList> =
-        call(robot, HttpMethod.Get, "/v1/actions") { text ->
+        api.call(robot, HttpMethod.Get, "/v1/actions") { text ->
             val elements = protocolJson.decodeFromString<ActionsResponseDto>(text).actions
             val actions =
                 elements.mapNotNull {
@@ -58,25 +58,8 @@ class ActionHttpApi(
     ): Result<Unit> =
         // 斜線や点を含む id は、別のパスを指しうる
         if (isActionId(actionId)) {
-            call(robot, method, "/v1/actions/$actionId", body) { }
+            api.call(robot, method, "/v1/actions/$actionId", body) { }
         } else {
             robotFailure(RobotError.INVALID_REQUEST)
         }
-
-    private suspend fun <T> call(
-        robot: PairedRobot,
-        method: HttpMethod,
-        path: String,
-        body: String? = null,
-        read: (String) -> T,
-    ): Result<T> =
-        withContext(dispatcher) {
-            val token = tokens.load(robot.robotId).getOrElse { return@withContext Result.failure(it) }
-            http.call(robot.host, robot.port, method, path, token, body, TIMEOUT_MS, read)
-        }
-
-    private companion object {
-        /** robot-api が behavior を待つ時間（store_result_timeout_ms）より長くし、失敗の理由を受け取る。 */
-        const val TIMEOUT_MS = 8000L
-    }
 }

@@ -30,6 +30,7 @@ type ErrorCode = Literal[
     "NOT_CONTROLLER",
     "CONTROL_BUSY",
     "INVALID_STATE",
+    "REVISION_CONFLICT",
     "SAFETY_NOT_OK",
     "REASON_REMAINS",
     "ROUTE_INCOMPLETE",
@@ -44,6 +45,7 @@ type ErrorCode = Literal[
 ]
 
 type Source = Literal["MANUAL", "PATROL", "ACTION"]
+type VisitCode = Literal["reached", "unreached", "not_saved"]
 type EventKind = Literal["patrol.visit", "patrol.finished", "action.finished"]
 type FinishCode = Literal["completed", "cancelled", "disconnected", "safety_stop", "blocked"]
 type RunResult = Literal["completed", "return_failed", "cancelled", "safety_stop"]

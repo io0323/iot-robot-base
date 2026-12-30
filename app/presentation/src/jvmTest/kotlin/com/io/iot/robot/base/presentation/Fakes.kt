@@ -24,6 +24,7 @@ import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.Controller
 import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.PairedRobot
+import com.io.iot.robot.base.domain.robot.PatrolProgress
 import com.io.iot.robot.base.domain.robot.RobotError
 import com.io.iot.robot.base.domain.robot.RobotEvent
 import com.io.iot.robot.base.domain.robot.RobotGateway
@@ -52,6 +53,7 @@ internal fun status(
     safety: SafetyState = SafetyState.OK,
     reasons: Set<StopReason> = emptySet(),
     controller: Controller = Controller.NONE,
+    patrol: PatrolProgress? = null,
 ) = RobotStatus(
     mode = mode,
     safety = safety,
@@ -62,7 +64,7 @@ internal fun status(
     headPanDeg = 0.0,
     headTiltDeg = 0.0,
     controller = controller,
-    patrol = null,
+    patrol = patrol,
     maxLinearMps = 0.3,
 )
 
@@ -201,7 +203,7 @@ internal class FakeActions :
             }
 
             current?.let { revisionOf(it.id) } != revision -> {
-                robotFailure(RobotError.INVALID_STATE)
+                robotFailure(RobotError.REVISION_CONFLICT)
             }
 
             else -> {
@@ -243,6 +245,8 @@ internal fun appViewModel(
     gateway: FakeGateway = FakeGateway(),
     stores: FakeStores = FakeStores(),
     actions: FakeActions = FakeActions(),
+    routes: FakeRoutes = FakeRoutes(),
+    history: FakeHistory = FakeHistory(),
 ): AppViewModel {
     var count = 0
     return AppViewModel(
@@ -254,6 +258,9 @@ internal fun appViewModel(
             settings = stores,
             actions = actions,
             drafts = actions,
+            route = routes,
+            history = history,
+            historyStore = history,
             discovery = stores,
             ids = { "id-${++count}" },
             deviceName = "端末",

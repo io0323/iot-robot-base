@@ -2,6 +2,7 @@ package com.io.iot.robot.base.presentation.connect
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,6 +16,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.io.iot.robot.base.domain.pairing.DiscoveredRobot
@@ -34,9 +37,13 @@ internal fun ConnectScreen(
     effects: DeviceEffects,
     onPair: () -> Unit,
     onSettings: () -> Unit,
+    onHistory: (PairedRobot) -> Unit,
 ) {
     ScreenColumn(stringResource(Res.string.connect_title)) {
-        if (state.network != NetworkAccess.GRANTED) {
+        // 家庭内の通信を許していなくても、取り込んだ履歴は見られる
+        val granted = state.network == NetworkAccess.GRANTED
+        Paired(state.paired, if (granted) viewModel::open else null, onHistory)
+        if (!granted) {
             NetworkCard(state.network, effects)
         } else {
             DisposableEffect(viewModel) {
@@ -46,7 +53,6 @@ internal fun ConnectScreen(
             if (state.damaged) {
                 Text(stringResource(Res.string.connect_damaged), color = MaterialTheme.colorScheme.error)
             }
-            Paired(state.paired, viewModel::open)
             Found(state, viewModel::open)
             Address(state, viewModel)
             Button(onClick = onPair) { Text(stringResource(Res.string.connect_pair)) }
@@ -77,13 +83,17 @@ private fun NetworkCard(
 @Composable
 private fun Paired(
     robots: List<PairedRobot>,
-    onOpen: (PairedRobot) -> Unit,
+    /** つなげないときは null。 */
+    onOpen: ((PairedRobot) -> Unit)?,
+    onHistory: (PairedRobot) -> Unit,
 ) {
     if (robots.isEmpty()) {
         return
     }
     SectionTitle(stringResource(Res.string.connect_paired))
-    robots.forEach { robot -> RobotCard(robot.name, robot.host) { onOpen(robot) } }
+    robots.forEach { robot ->
+        RobotCard(robot.name, robot.host, onOpen?.let { { it(robot) } }) { onHistory(robot) }
+    }
 }
 
 @Composable
@@ -92,7 +102,7 @@ private fun Found(
     onOpen: (DiscoveredRobot) -> Unit,
 ) {
     SectionTitle(stringResource(Res.string.connect_found))
-    state.found.forEach { robot -> RobotCard(robot.name, robot.host) { onOpen(robot) } }
+    state.found.forEach { robot -> RobotCard(robot.name, robot.host, { onOpen(robot) }) }
     when {
         state.discoveryError != null -> {
             Text(stringResource(state.discoveryError.text))
@@ -113,13 +123,24 @@ private fun Found(
 private fun RobotCard(
     name: String,
     host: String,
-    onOpen: () -> Unit,
+    onOpen: (() -> Unit)?,
+    onHistory: (() -> Unit)? = null,
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium)
             Text(host, style = MaterialTheme.typography.bodySmall)
-            Button(onClick = onOpen) { Text(stringResource(Res.string.connect_open)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onOpen != null) {
+                    Button(onClick = onOpen) { Text(stringResource(Res.string.connect_open)) }
+                }
+                if (onHistory != null) {
+                    val description = stringResource(Res.string.connect_history_description, name)
+                    OutlinedButton(onHistory, Modifier.semantics { contentDescription = description }) {
+                        Text(stringResource(Res.string.connect_history))
+                    }
+                }
+            }
         }
     }
 }

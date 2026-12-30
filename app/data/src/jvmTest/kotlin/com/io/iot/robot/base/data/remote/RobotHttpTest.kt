@@ -112,9 +112,9 @@ class RobotHttpTest {
                 body = """{"code":"$error","message":""}"""
                 assertEquals(error, actions().save(robot, action, revision = 1).robotError)
             }
-            body = """{"code":"INVALID_STATE","message":"t0ken"}"""
+            body = """{"code":"REVISION_CONFLICT","message":"t0ken"}"""
             val refused = actions().save(robot, action, revision = 1)
-            assertEquals(RobotError.INVALID_STATE, refused.robotError)
+            assertEquals(RobotError.REVISION_CONFLICT, refused.robotError)
             assertFalse("t0ken" in refused.exceptionOrNull()!!.stackTraceToString())
             status = 200
             body = "[]"

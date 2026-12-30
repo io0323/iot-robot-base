@@ -408,8 +408,8 @@ OSごとに実装が分かれるのは、mDNSの発見、秘密の保存（Keyst
 | `ObserveRobotUseCase` | 接続と状態をまとめ、画面用の1つの流れにする |
 | `DriveSessionUseCase` | スティックの値を受け、100 msごとの送信と即時送信を受け持つ |
 | `EmergencyStopUseCase` | 応答があるまで200 msごとに再送する |
-| `StartPatrolUseCase`、`StopPatrolUseCase` | 開始条件を確認して要求を送る |
-| `SyncHistoryUseCase` | 未取得の履歴と写真だけを取り込む |
+| `ControlledRequestUseCase` | 操縦権を取ってから、操縦、再生、巡回の開始と中止などの要求を送る |
+| `HistoryUseCase` | 未取得の履歴と写真だけを取り込む。一括削除も行い、2つを同時に動かさない |
 | `PreviewActionUseCase` | 定義から、画面上のロボットの姿勢を計算する |
 | `SaveActionUseCase` | 検証に合格した定義を本体へ送る |
 

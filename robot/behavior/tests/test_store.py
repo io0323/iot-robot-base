@@ -145,17 +145,19 @@ async def test_a_stale_revision_is_refused(store: RobotStore) -> None:
     first = await store.put_action(custom("wave", "最初"), None)
     second = await store.put_action(custom("wave", "先に保存"), first)
     assert second > first
-    assert await refused(store.put_action(custom("wave", "後から"), first)) == "INVALID_STATE"
-    assert await refused(store.put_action(custom("wave", "新しいもの"), None)) == "INVALID_STATE"
+    assert await refused(store.put_action(custom("wave", "後から"), first)) == "REVISION_CONFLICT"
+    assert (
+        await refused(store.put_action(custom("wave", "新しいもの"), None)) == "REVISION_CONFLICT"
+    )
     assert await store.action("wave") == custom("wave", "先に保存").dump()
     # 応答だけが失われて送り直した場合は、版が変わらず成功する
     assert await store.put_action(custom("wave", "先に保存"), first) == second
     # 消して作り直したものは、前の版では書き換えられない
     await store.delete_action("wave")
-    assert await refused(store.put_action(custom("wave", "後から"), second)) == "INVALID_STATE"
+    assert await refused(store.put_action(custom("wave", "後から"), second)) == "REVISION_CONFLICT"
     again = await store.put_action(custom("wave", "作り直し"), None)
     assert again > second
-    assert await refused(store.put_action(custom("wave", "後から"), second)) == "INVALID_STATE"
+    assert await refused(store.put_action(custom("wave", "後から"), second)) == "REVISION_CONFLICT"
 
 
 async def test_custom_actions_survive_the_upgrade(tmp_path: Path) -> None:

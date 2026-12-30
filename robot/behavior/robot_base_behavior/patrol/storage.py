@@ -46,7 +46,7 @@ class RouteStore:
                 return current.revision
             if route.revision != current.revision:
                 raise Refused(
-                    "INVALID_STATE",
+                    "REVISION_CONFLICT",
                     f"the saved revision is {current.revision}, not {route.revision}",
                 )
             db = self._store.db

@@ -16,7 +16,7 @@ interface ActionApi {
     /**
      * revision は、変更する元の版。新しいものでは null。
      *
-     * ほかの端末が先に変えていたら INVALID_STATE で断られ、本体のものは変わらない。
+     * ほかの端末が先に変えていたら REVISION_CONFLICT で断られ、本体のものは変わらない。
      */
     suspend fun save(
         robot: PairedRobot,

@@ -96,6 +96,17 @@
           ]
         }
       }
+    },
+    {
+      "name": "版が古い",
+      "message": {
+        "type": "result",
+        "client_id": "dev",
+        "request_id": "01JG7Q6V3M8Z4T9K2N5R1W0XYB",
+        "ok": false,
+        "code": "REVISION_CONFLICT",
+        "message": "the saved revision is 4, not 3"
+      }
     }
   ],
   "invalid": [

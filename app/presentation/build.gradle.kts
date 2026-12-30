@@ -48,6 +48,8 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.resources)
+            // 履歴の日時を、端末の地域の時刻で出すため
+            implementation(libs.kotlinx.datetime)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))

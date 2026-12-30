@@ -27,6 +27,13 @@
         "code": "NOT_FOUND",
         "message": "no such run"
       }
+    },
+    {
+      "name": "版が古い",
+      "message": {
+        "code": "REVISION_CONFLICT",
+        "message": "the saved revision is 4, not 3"
+      }
     }
   ],
   "invalid": [

@@ -4,18 +4,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.io.iot.robot.base.domain.pairing.PairedRobotStore
 import com.io.iot.robot.base.domain.pairing.UnpairRobotUseCase
+import com.io.iot.robot.base.domain.patrol.PhotoLimit
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotConstants.Drive
 import com.io.iot.robot.base.domain.robot.RobotError
@@ -23,9 +28,13 @@ import com.io.iot.robot.base.domain.robot.robotError
 import com.io.iot.robot.base.domain.settings.DriveSettingsStore
 import com.io.iot.robot.base.domain.settings.SpeedLimit
 import com.io.iot.robot.base.presentation.common.ErrorText
+import com.io.iot.robot.base.presentation.common.QuestionCard
 import com.io.iot.robot.base.presentation.common.ScreenColumn
 import com.io.iot.robot.base.presentation.common.SectionTitle
 import com.io.iot.robot.base.presentation.common.oneDecimal
+import com.io.iot.robot.base.presentation.common.text
+import com.io.iot.robot.base.presentation.history.HistoryUiState
+import com.io.iot.robot.base.presentation.history.HistoryViewModel
 import com.io.iot.robot.base.presentation.resources.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +91,9 @@ class SettingsViewModel(
 
     fun forget(robot: PairedRobot) =
         removing {
+            if (!beforeRemoving(robot)) {
+                return@removing
+            }
             val result = unpair.forget(robot)
             local.update { it.copy(error = result.robotError, notReached = null) }
         }
@@ -106,6 +118,10 @@ internal fun SettingsScreen(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
     version: String,
+    history: HistoryUiState,
+    histories: HistoryViewModel,
+    /** 今つないでいる機体。 */
+    connected: PairedRobot?,
     onBack: () -> Unit,
 ) {
     ScreenColumn(stringResource(Res.string.settings_title)) {
@@ -139,7 +155,52 @@ internal fun SettingsScreen(
                 }
             }
         }
+        HistorySettings(history, histories, connected)
         Text(stringResource(Res.string.settings_version, version))
         TextButton(onClick = onBack) { Text(stringResource(Res.string.back)) }
     }
 }
+
+/** 一括削除。本体とこの端末の両方を消すので、つないでいる機体だけを対象にする。 */
+@Composable
+private fun HistorySettings(
+    state: HistoryUiState,
+    viewModel: HistoryViewModel,
+    connected: PairedRobot?,
+) {
+    SectionTitle(stringResource(Res.string.settings_history))
+    val (used, limit) = state.photoBytes / MEGA to (PhotoLimit.TOTAL_BYTES / MEGA).toInt()
+    Text(stringResource(Res.string.settings_photo_bytes, oneDecimal(used), limit.toString()))
+    if (connected == null) {
+        Text(stringResource(Res.string.settings_delete_connect))
+        return
+    }
+    if (state.confirmingDelete) {
+        QuestionCard(stringResource(Res.string.settings_delete_question, connected.name)) {
+            Button(onClick = { viewModel.deleteAll(connected) }, enabled = !state.deleting) {
+                val label = if (state.deleting) Res.string.settings_deleting else Res.string.settings_delete_confirm
+                Text(stringResource(label))
+            }
+            TextButton(onClick = { viewModel.askDelete(false) }, enabled = !state.deleting) {
+                Text(stringResource(Res.string.settings_delete_cancel))
+            }
+        }
+    } else {
+        OutlinedButton(onClick = { viewModel.askDelete(true) }) { Text(stringResource(Res.string.settings_delete)) }
+    }
+    val polite = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    if (state.deleted) {
+        Text(stringResource(Res.string.settings_deleted), polite)
+    }
+    state.deleteFailure?.let {
+        val reason =
+            when (it) {
+                RobotError.INVALID_STATE -> Res.string.settings_delete_patrolling
+                RobotError.NO_RESPONSE -> Res.string.settings_delete_no_response
+                else -> it.text
+            }
+        Text(stringResource(reason), polite, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+private const val MEGA = 1_000_000.0

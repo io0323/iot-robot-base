@@ -65,7 +65,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 
 `action.finished`の`code`は`completed`、`cancelled`、`disconnected`、`safety_stop`、`blocked`のどれか、`detail`はアクションの`id`です。
 
-`patrol.visit`の`code`は`reached`か`unreached`、`patrol.finished`の`code`は巡回の結果です。`detail`は、どちらも巡回の`id`です。地点の名前や計測値は、履歴のAPIで読みます。保存できなかった地点は、`patrol.visit`を`not_saved`で送ります（P4bで実装）。
+`patrol.visit`の`code`は`reached`、`unreached`、`not_saved`のどれか、`patrol.finished`の`code`は巡回の結果です。`detail`は、どちらも巡回の`id`です。地点の名前や計測値は、履歴のAPIで読みます。保存できなかった地点は、`patrol.visit`を`not_saved`で送ります。その地点は履歴に出ません。
 
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
 
@@ -80,7 +80,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | `NOT_CONTROLLER` | 操縦権がない | 403 |
 | `CONTROL_BUSY` | ほかの端末が操縦中 | 409 |
 | `INVALID_STATE` | 今の状態ではできない | 409 |
-| `REVISION_CONFLICT` | `revision`が古い（P4bで実装。それまでは`INVALID_STATE`） | 409 |
+| `REVISION_CONFLICT` | `revision`が古い。読み直してから保存し直す | 409 |
 | `SAFETY_NOT_OK` | 安全状態がOKではない | 409 |
 | `REASON_REMAINS` | 停止の原因が残っている | 409 |
 | `ROUTE_INCOMPLETE` | 出発点か地点が足りない | 409 |
@@ -122,11 +122,11 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 アクションの`revision`は、ほかの端末が先に変えたものを、知らずに消さないための版です。
 
 - 定義の中には入れません。保存するときは、読んだときの値を送ります。新しいものでは`null`です。省いたら422で断ります。
-- 今の版と違えば、`INVALID_STATE`で断ります。同じ`id`があるのに`null`を送った場合と、削除されたものへの保存も同じです。
+- 今の版と違えば、`REVISION_CONFLICT`で断ります。同じ`id`があるのに`null`を送った場合と、削除されたものへの保存も同じです。
 - 保存済みのものと同じ内容なら、版を比べずに今の版を返します。応答だけが失われた後の送り直しを、ほかの端末の変更と取り違えないためです。
 - 番号はアクション全体で1つを増やします。削除して作り直したものが、前と同じ版になりません。
 
-`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。巡回中の変更は409で断ります。まだ保存していなければ、`home`は`null`、`waypoints`は空、`revision`は0です。
+`PUT /v1/route`の例です。`home`は出発点で、写真も計測もしません。今の版と違えば`REVISION_CONFLICT`、巡回中なら`INVALID_STATE`で、どちらも409で断ります。まだ保存していなければ、`home`は`null`、`waypoints`は空、`revision`は0です。
 
 - `marker_id`は、出発点と地点のすべてで違う値にします。
 - `warn_action_id`は、`drive`を含まない、保存済みのアクションだけを選べます。

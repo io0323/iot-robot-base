@@ -40,6 +40,8 @@ internal abstract class UiTest {
     protected val gateway = FakeGateway()
     protected val stores = FakeStores()
     protected val actions = FakeActions()
+    protected val routes = FakeRoutes()
+    protected val history = FakeHistory()
     protected lateinit var app: AppViewModel
 
     /** 小さめの端末の大きさ（dp）で画面を出す。 */
@@ -50,7 +52,7 @@ internal abstract class UiTest {
         test: DesktopComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(width * SCALE, height * SCALE) {
         val scope = CoroutineScope(Dispatchers.Unconfined + Job())
-        app = appViewModel(scope, gateway, stores, actions)
+        app = appViewModel(scope, gateway, stores, actions, routes, history)
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(SCALE.toFloat(), fontScale)) {
                 RobotApp(app, DeviceEffects.None, fakeInputs)

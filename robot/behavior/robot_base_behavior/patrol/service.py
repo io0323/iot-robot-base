@@ -17,13 +17,13 @@ from robot_base_common.messages import (
     StoreRunsDelete,
     StoreRunsGet,
     StoreRunsList,
+    VisitCode,
 )
 
 from ..camera import CameraError
 from ..store import Refused, RobotStore, StoreError
 from ..vision import Vision
 from .job import Parts, PatrolJob
-from .machine import Visit
 from .readings import is_low
 from .route import Route, RouteInvalid
 from .storage import RouteStore
@@ -60,7 +60,7 @@ class PatrolService:
             await asyncio.sleep(CLEAN_INTERVAL_S)
 
     async def prepare(
-        self, recv_mono_ns: int, on_visit: Callable[[str, Visit], None]
+        self, recv_mono_ns: int, on_visit: Callable[[str, VisitCode], None]
     ) -> PatrolJob | Reply:
         """始められなければ、その理由を返す。"""
         self._starting = True
@@ -72,7 +72,7 @@ class PatrolService:
             self._starting = False
 
     async def _prepare(
-        self, recv_mono_ns: int, on_visit: Callable[[str, Visit], None]
+        self, recv_mono_ns: int, on_visit: Callable[[str, VisitCode], None]
     ) -> PatrolJob | Reply:
         route = await self._routes.get()
         if route.home is None or not route.is_complete:
@@ -101,7 +101,7 @@ class PatrolService:
             route.waypoints,
             self._parts,
             self._vision,
-            lambda visit: on_visit(run_id, visit),
+            lambda code: on_visit(run_id, code),
         )
         return self._job
 

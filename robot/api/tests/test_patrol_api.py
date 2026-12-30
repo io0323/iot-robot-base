@@ -81,7 +81,13 @@ async def test_a_wrong_limit_is_refused(robot: Robot, limit: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("code", "status"), [("INVALID_STATE", 409), ("NOT_FOUND", 404), ("BACKEND_UNAVAILABLE", 503)]
+    ("code", "status"),
+    [
+        ("INVALID_STATE", 409),
+        ("REVISION_CONFLICT", 409),
+        ("NOT_FOUND", 404),
+        ("BACKEND_UNAVAILABLE", 503),
+    ],
 )
 async def test_reasons_are_returned(robot: Robot, code: str, status: int) -> None:
     robot.backend.store_reply = Reply(code, "why", "home")  # type: ignore[arg-type]

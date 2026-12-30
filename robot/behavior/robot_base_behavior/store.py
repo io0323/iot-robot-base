@@ -122,7 +122,9 @@ class RobotStore:
                 # 応答だけが失われた後の送り直しを、ほかの端末の変更と取り違えない
                 return int(current)
             if current != revision:
-                raise Refused("INVALID_STATE", f"the saved revision is {current}, not {revision}")
+                raise Refused(
+                    "REVISION_CONFLICT", f"the saved revision is {current}, not {revision}"
+                )
             if definition.drives and self._is_used(definition.id):
                 raise Refused("ACTION_IN_USE", "an action used as a warning must not drive")
             count, size = self.db.execute(

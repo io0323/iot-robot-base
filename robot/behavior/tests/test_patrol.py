@@ -16,7 +16,7 @@ from robot_base_behavior.settings import DriveLimits
 from robot_base_behavior.vision import Bearing
 from robot_base_common.constants import Patrol
 from robot_base_common.messages import Telemetry
-from robot_base_sim.scene import load
+from robot_base_sim.scene import Marker, box, load
 
 LIMITS = DriveLimits(0.3, 0.15, 1.0)
 SECOND_NS = 1_000_000_000
@@ -304,6 +304,30 @@ async def test_one_approach_has_a_time_limit() -> None:
     assert not await patrol(body, 1)
     assert reasons(body) == ["blocked"]
     assert times == pytest.approx([90.0], abs=0.2)
+
+
+@pytest.mark.parametrize("drift", [0.0, 0.03, 0.05, 0.08])
+@pytest.mark.parametrize("forward_mps", [0.15, 0.30])
+async def test_uneven_wheels_are_not_a_blocked_way(forward_mps: float, drift: float) -> None:
+    """流れを直す旋回が打ち消されて向きが変わらなくても、進んでいる間は続ける。"""
+    room = replace(
+        load("patrol_cliff"),
+        walls=box(1.15, 0.0, 3.8, 2.8),
+        markers=(Marker(0, -0.7, 0.0, 0.0, 0.0), Marker(1, 3.0, 0.0, math.pi, 0.0)),
+    )
+    body = VirtualBody(room, drift=drift)
+    give_up_the_test_after(body, 200)
+    ends: list[float] = []
+
+    def enter(state: State, _progress: Progress) -> None:
+        if state is State.CAPTURE:
+            ends.append(body.distance_m(1))
+
+    body.on_enter = enter
+    returned = await patrol(body, 1, DriveLimits(forward_mps, 0.15, 1.0))
+    assert reasons(body) == [None]
+    assert ends == pytest.approx([0.50], abs=0.05)
+    assert returned
 
 
 async def test_continues_when_the_way_is_cleared_in_time() -> None:

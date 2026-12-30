@@ -617,6 +617,7 @@
         "NOT_CONTROLLER",
         "CONTROL_BUSY",
         "INVALID_STATE",
+        "REVISION_CONFLICT",
         "SAFETY_NOT_OK",
         "REASON_REMAINS",
         "ROUTE_INCOMPLETE",

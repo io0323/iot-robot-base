@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.SafetyState
 import com.io.iot.robot.base.presentation.actions.ActionsScreen
 import com.io.iot.robot.base.presentation.common.DeviceEffects
@@ -26,7 +27,9 @@ import com.io.iot.robot.base.presentation.common.PairingInputs
 import com.io.iot.robot.base.presentation.connect.ConnectScreen
 import com.io.iot.robot.base.presentation.drive.DriveScreen
 import com.io.iot.robot.base.presentation.edit.EditScreen
+import com.io.iot.robot.base.presentation.history.HistoryScreen
 import com.io.iot.robot.base.presentation.pairing.PairingScreen
+import com.io.iot.robot.base.presentation.patrol.PatrolScreen
 import com.io.iot.robot.base.presentation.resources.*
 import com.io.iot.robot.base.presentation.settings.SettingsScreen
 import org.jetbrains.compose.resources.stringResource
@@ -74,7 +77,14 @@ private fun CurrentScreen(
     when (screen) {
         Screen.CONNECT -> {
             val state by viewModel.connect.state.collectAsState()
-            ConnectScreen(state, viewModel.connect, effects, { viewModel.openPairing() }, viewModel::openSettings)
+            ConnectScreen(
+                state = state,
+                viewModel = viewModel.connect,
+                effects = effects,
+                onPair = { viewModel.openPairing() },
+                onSettings = viewModel::openSettings,
+                onHistory = viewModel::openHistory,
+            )
         }
 
         Screen.PAIRING -> {
@@ -85,6 +95,35 @@ private fun CurrentScreen(
         Screen.DRIVE -> {
             val state by viewModel.drive.state.collectAsState()
             DriveScreen(state, viewModel.drive::handle, viewModel::back, viewModel::openSettings, viewModel::openTab)
+        }
+
+        Screen.PATROL -> {
+            val state by viewModel.patrol.state.collectAsState()
+            val route by viewModel.route.state.collectAsState()
+            val drive by viewModel.drive.state.collectAsState()
+            PatrolScreen(
+                state = state,
+                viewModel = viewModel.patrol,
+                route = route,
+                routes = viewModel.route,
+                drive = drive,
+                onDrive = viewModel.drive::handle,
+                onTab = viewModel::openTab,
+            )
+        }
+
+        Screen.HISTORY -> {
+            val state by viewModel.history.state.collectAsState()
+            val app by viewModel.state.collectAsState()
+            val drive by viewModel.drive.state.collectAsState()
+            val opened = app.robot != null
+            HistoryScreen(
+                state = state,
+                viewModel = viewModel.history,
+                connected = opened && drive.connection is ConnectionState.Connected,
+                onTab = if (opened) viewModel::openTab else null,
+                onBack = viewModel::back,
+            )
         }
 
         Screen.ACTIONS -> {
@@ -109,7 +148,17 @@ private fun CurrentScreen(
 
         Screen.SETTINGS -> {
             val state by viewModel.settings.state.collectAsState()
-            SettingsScreen(state, viewModel.settings, viewModel.version, viewModel::back)
+            val history by viewModel.history.state.collectAsState()
+            val app by viewModel.state.collectAsState()
+            SettingsScreen(
+                state = state,
+                viewModel = viewModel.settings,
+                version = viewModel.version,
+                history = history,
+                histories = viewModel.history,
+                connected = app.robot,
+                onBack = viewModel::back,
+            )
         }
     }
 }
@@ -122,8 +171,10 @@ private fun Effects(
 ) {
     val driving = app.screen == Screen.DRIVE
     val actions by viewModel.actions.state.collectAsState()
-    // 画面が消えると、再生が途中で止まる
-    val keepScreenOn = driving || actions.playing != null
+    val patrol by viewModel.patrol.state.collectAsState()
+    // 画面が消えると、再生が途中で止まる。巡回は続くが、緊急停止をすぐ押せるように、つけたままにする
+    val patrolling = app.robot != null && patrol.fresh && patrol.patrolling
+    val keepScreenOn = driving || patrolling || actions.playing != null
     LaunchedEffect(driving) { effects.setLandscape(driving) }
     LaunchedEffect(keepScreenOn) { effects.setKeepScreenOn(keepScreenOn) }
     val drive by viewModel.drive.state.collectAsState()

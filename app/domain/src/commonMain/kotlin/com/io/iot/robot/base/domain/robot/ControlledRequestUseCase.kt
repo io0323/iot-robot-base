@@ -25,12 +25,21 @@ class ControlledRequestUseCase(
 
     suspend fun startAction(actionId: String): Result<Unit> = send { RobotRequest.StartMode(it, Mode.ACTION, actionId) }
 
+    suspend fun startPatrol(): Result<Unit> = send { RobotRequest.StartMode(it, Mode.PATROL) }
+
+    /**
+     * 巡回の「中止」。始めた後に画面を離れると操縦権を返しているので、取り直してから送る。
+     *
+     * ほかの端末が持っていれば CONTROL_BUSY になり、mode.stop は送らない。
+     */
+    suspend fun stopPatrol(): Result<Unit> = send { RobotRequest.StopMode(it) }
+
     /** reasons は、押した時に画面へ出していた理由だけにする。後から増えた理由を確認済みにしない。 */
     suspend fun acknowledge(reasons: Set<StopReason>): Result<Unit> = send { RobotRequest.AcknowledgeStop(it, reasons) }
 
     suspend fun release(): Result<Unit> = send { RobotRequest.ReleaseEmergencyStop(it) }
 
-    /** 「止める」。操縦権は返さない。 */
+    /** 操縦と再生の「止める」。操縦権は返さない。 */
     suspend fun stopMode(): Result<Unit> = gateway.request(RobotRequest.StopMode(ids.next()))
 
     /**

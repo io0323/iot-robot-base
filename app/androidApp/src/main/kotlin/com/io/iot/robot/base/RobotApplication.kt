@@ -7,8 +7,10 @@ import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.io.iot.robot.base.data.local.AppDatabase
 import com.io.iot.robot.base.data.local.EncryptedTokenStore
+import com.io.iot.robot.base.data.local.FolderPhotoFiles
 import com.io.iot.robot.base.data.local.RobotPreferences
 import com.io.iot.robot.base.data.local.RoomActionDraftStore
+import com.io.iot.robot.base.data.local.RoomHistoryStore
 import com.io.iot.robot.base.data.local.openPreferences
 import com.io.iot.robot.base.data.platform.KeystoreTokenCipher
 import com.io.iot.robot.base.data.platform.NsdRobotDiscovery
@@ -16,6 +18,7 @@ import com.io.iot.robot.base.data.remote.ActionHttpApi
 import com.io.iot.robot.base.data.remote.Endpoints
 import com.io.iot.robot.base.data.remote.KtorControlSocketFactory
 import com.io.iot.robot.base.data.remote.PairingHttpApi
+import com.io.iot.robot.base.data.remote.PatrolHttpApi
 import com.io.iot.robot.base.data.remote.RobotHttp
 import com.io.iot.robot.base.data.remote.SystemHostResolver
 import com.io.iot.robot.base.data.remote.WebSocketRobotGateway
@@ -25,6 +28,8 @@ import com.io.iot.robot.base.domain.action.ActionDraftStore
 import com.io.iot.robot.base.domain.pairing.HomeAddress
 import com.io.iot.robot.base.domain.pairing.PairingApi
 import com.io.iot.robot.base.domain.pairing.TokenStore
+import com.io.iot.robot.base.domain.patrol.HistoryStore
+import com.io.iot.robot.base.domain.robot.RequestIds
 import com.io.iot.robot.base.domain.robot.RobotGateway
 import com.io.iot.robot.base.domain.robot.UlidRequestIds
 import com.io.iot.robot.base.presentation.app.AppDependencies
@@ -67,15 +72,21 @@ private val robotModule =
             val file = File(androidContext().noBackupFilesDir, "tokens.preferences_pb")
             EncryptedTokenStore(openPreferences(file), KeystoreTokenCipher())
         }
-        single<ActionDraftStore> {
-            val database =
-                Room
-                    .databaseBuilder<AppDatabase>(androidContext(), "robot-base.db")
-                    .setDriver(AndroidSQLiteDriver())
-                    .setQueryCoroutineContext(Dispatchers.IO)
-                    .build()
-            RoomActionDraftStore(database, System::currentTimeMillis)
+        single {
+            Room
+                .databaseBuilder<AppDatabase>(androidContext(), "robot-base.db")
+                .setDriver(AndroidSQLiteDriver())
+                .setQueryCoroutineContext(Dispatchers.IO)
+                .build()
         }
+        single<ActionDraftStore> { RoomActionDraftStore(get(), System::currentTimeMillis) }
+        single<RequestIds> { UlidRequestIds(System::currentTimeMillis) }
+        single<HistoryStore> {
+            // 家の中の写真なので、ほかのアプリから見えず、バックアップの対象にもならない場所に置く
+            val folder = File(androidContext().noBackupFilesDir, "photos")
+            RoomHistoryStore(get(), FolderPhotoFiles(folder), get(), System::currentTimeMillis)
+        }
+        single { PatrolHttpApi(get(), get()) }
         single<RobotGateway> {
             WebSocketRobotGateway(KtorControlSocketFactory(get()), get(), get(), get(), SystemClock::elapsedRealtime)
         }
@@ -90,8 +101,11 @@ private val robotModule =
                     settings = preferences,
                     actions = get(),
                     drafts = get(),
+                    route = get<PatrolHttpApi>(),
+                    history = get<PatrolHttpApi>(),
+                    historyStore = get(),
                     discovery = NsdRobotDiscovery(androidContext()),
-                    ids = UlidRequestIds(System::currentTimeMillis),
+                    ids = get(),
                     deviceName = Build.MODEL,
                     version = BuildConfig.VERSION_NAME,
                     scope = get(),

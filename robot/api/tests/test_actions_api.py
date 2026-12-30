@@ -131,6 +131,7 @@ async def test_actions_are_passed_to_behavior_without_the_lease(robot: Robot) ->
             ("BUILTIN_READONLY", 403),
             ("NOT_FOUND", 404),
             ("INVALID_STATE", 409),
+            ("REVISION_CONFLICT", 409),
             ("ACTION_LIMIT", 409),
             ("ACTIONS_TOO_LARGE", 409),
             ("ACTION_IN_USE", 409),

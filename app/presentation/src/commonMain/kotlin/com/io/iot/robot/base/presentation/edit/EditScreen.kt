@@ -35,6 +35,7 @@ import com.io.iot.robot.base.domain.action.PointRef
 import com.io.iot.robot.base.domain.action.SoundClip
 import com.io.iot.robot.base.presentation.actions.problemText
 import com.io.iot.robot.base.presentation.actions.text
+import com.io.iot.robot.base.presentation.common.NumberField
 import com.io.iot.robot.base.presentation.common.QuestionCard
 import com.io.iot.robot.base.presentation.common.STOP_BUTTON_AREA
 import com.io.iot.robot.base.presentation.common.SectionTitle

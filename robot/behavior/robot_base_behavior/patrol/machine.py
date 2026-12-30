@@ -385,10 +385,14 @@ class Patroller:
                 return "blocked"
 
     def _is_stuck(self, linear_mps: float, angular_rps: float) -> bool:
-        """前進か旋回の指令どおりに動いていない。段差の後は、旋回だけが許されないこともある。"""
-        no_advance = linear_mps > 0 and abs(self._speed_mps or 0.0) < Drive.STOP_SPEED_MPS
-        no_turn = abs(self._turning_rps) < abs(angular_rps) * TURNING_SHARE
-        return no_advance or no_turn
+        """前進の指令、またはその場の旋回の指令どおりに動いていない。
+
+        段差の後は、旋回だけが許されないこともある。進みながらの旋回は、左右の車輪の差を
+        打ち消して向きが変わらないことがあるので、進めているかだけを見る。
+        """
+        if linear_mps > 0:
+            return abs(self._speed_mps or 0.0) < Drive.STOP_SPEED_MPS
+        return abs(self._turning_rps) < abs(angular_rps) * TURNING_SHARE
 
     # --- 1周期 ---
 
