@@ -1,10 +1,6 @@
 package com.io.iot.robot.base.data.local
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.room3.Room
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import com.io.iot.robot.base.data.remote.encodeAction
 import com.io.iot.robot.base.domain.action.ActionDefinition
 import com.io.iot.robot.base.domain.action.ActionDraft
@@ -20,8 +16,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.File
-import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,15 +35,15 @@ private class FakeCipher : TokenCipher {
 }
 
 class StoresTest {
-    private val folder = createTempDirectory().toFile()
+    private val folder = createTestFolder()
 
-    private fun store(name: String) = PreferenceDataStoreFactory.create { File(folder, "$name.preferences_pb") }
+    private fun store(name: String) = appPreferences(folder / "$name.preferences_pb")
 
     private val robot = PairedRobot("robot-1", "ロボット", "192.168.0.5", 8080)
 
     @AfterTest
     fun clean() {
-        folder.deleteRecursively()
+        files.deleteRecursively(folder)
     }
 
     @Test
@@ -85,7 +79,7 @@ class StoresTest {
             assertEquals(RobotError.UNAUTHORIZED, tokens.load("robot-1").robotError)
             assertTrue(tokens.save("robot-1", AccessToken("s3cret")).isSuccess)
             assertEquals(AccessToken("s3cret"), tokens.load("robot-1").getOrThrow())
-            assertFalse("s3cret" in File(folder, "secrets.preferences_pb").readText(Charsets.ISO_8859_1))
+            assertFalse("s3cret" in (folder / "secrets.preferences_pb").readBytes().decodeToString())
 
             cipher.lost = true
             val unreadable = tokens.load("robot-1")
@@ -100,11 +94,11 @@ class StoresTest {
     fun startsEmptyWhenTheFilesAreBroken() =
         runTest {
             val broken = byteArrayOf(-1, -1, -1, -1, 7, 0, 9)
-            val settings = File(folder, "settings.preferences_pb").apply { writeBytes(broken) }
-            val secrets = File(folder, "secrets.preferences_pb").apply { writeBytes(broken) }
+            val settings = (folder / "settings.preferences_pb").also { it.writeBytes(broken) }
+            val secrets = (folder / "secrets.preferences_pb").also { it.writeBytes(broken) }
             val damaged = MutableStateFlow(false)
-            val preferences = RobotPreferences(openPreferences(settings) { damaged.value = true }, damaged)
-            val tokens = EncryptedTokenStore(openPreferences(secrets), FakeCipher())
+            val preferences = RobotPreferences(appPreferences(settings) { damaged.value = true }, damaged)
+            val tokens = EncryptedTokenStore(appPreferences(secrets), FakeCipher())
 
             assertEquals(emptyList(), preferences.robots.first())
             assertEquals(0.3, preferences.maxLinearMps.first())
@@ -134,8 +128,8 @@ class StoresTest {
     fun failedWritesAreReturned() =
         runTest {
             // フォルダーの場所がファイルなので、書けない
-            val blocker = File(folder, "blocked").apply { writeText("") }
-            val file = PreferenceDataStoreFactory.create { File(blocker, "a.preferences_pb") }
+            val blocker = (folder / "blocked").also { it.writeText("") }
+            val file = appPreferences(blocker / "a.preferences_pb")
             val preferences = RobotPreferences(file)
             assertEquals(RobotError.STORAGE_FAILED, preferences.save(robot).robotError)
             assertEquals(RobotError.STORAGE_FAILED, preferences.saveMaxLinearMps(0.2).robotError)
@@ -146,19 +140,13 @@ class StoresTest {
             assertEquals(RobotError.STORAGE_FAILED, preferences.remove("robot-1").robotError)
         }
 
-    private fun database() =
-        Room
-            .databaseBuilder<AppDatabase>(File(folder, "test.db").path)
-            .setDriver(BundledSQLiteDriver())
-            .build()
-
     @Test
     fun draftsSurviveARestart() =
         runTest {
             val base = ActionDefinition("wave", "手を振る", 1000, pan = listOf(ActionPoint.Head(0, 10.5)))
             // 検証に合格しない途中の形も残す
             val editing = base.copy(name = "", durationMs = 100, pan = base.pan!! + ActionPoint.Head(500, 90.0))
-            val first = database()
+            val first = appDatabase(folder)
             with(RoomActionDraftStore(first) { 1 }) {
                 assertTrue(save("robot-1", ActionDraft(base, base = null, baseRevision = null)).isSuccess)
                 assertTrue(save("robot-1", ActionDraft(editing, base, 7)).isSuccess)
@@ -166,7 +154,7 @@ class StoresTest {
             }
             first.close()
 
-            val second = database()
+            val second = appDatabase(folder)
             with(RoomActionDraftStore(second) { 2 }) {
                 assertEquals(listOf(ActionDraft(editing, base, 7)), drafts("robot-1").first())
                 assertTrue(remove("robot-1", "wave").isSuccess)
@@ -185,7 +173,7 @@ class StoresTest {
     fun draftsSurviveTheUpgrade() =
         runTest {
             val base = ActionDefinition("wave", "手を振る", 1000)
-            val schema = Json.parseToJsonElement(File("schemas/${AppDatabase::class.qualifiedName}/1.json").readText())
+            val schema = Json.parseToJsonElement(readSchema(1))
             val old = schema.jsonObject.getValue("database").jsonObject
             val table =
                 old
@@ -194,14 +182,12 @@ class StoresTest {
                     .single()
                     .jsonObject
             val create = table.getValue("createSql").jsonPrimitive.content
-            BundledSQLiteDriver().open(File(folder, "test.db").path).use { file ->
-                file.execSQL(create.replace("\${TABLE_NAME}", "action_drafts"))
-                old.getValue("setupQueries").jsonArray.forEach { file.execSQL(it.jsonPrimitive.content) }
-                file.execSQL("PRAGMA user_version = 1")
-                val text = encodeAction(base)
-                file.execSQL("INSERT INTO action_drafts VALUES ('robot-1', 'wave', '$text', '$text', 5)")
-            }
-            val database = database()
+            val setup = old.getValue("setupQueries").jsonArray.map { it.jsonPrimitive.content }
+            val text = encodeAction(base)
+            val row = "INSERT INTO action_drafts VALUES ('robot-1', 'wave', '$text', '$text', 5)"
+            val tables = listOf(create.replace("\${TABLE_NAME}", "action_drafts"))
+            executeSql(folder, tables + setup + "PRAGMA user_version = 1" + row)
+            val database = appDatabase(folder)
             val drafts = RoomActionDraftStore(database) { 1 }.drafts("robot-1").first()
             assertEquals(listOf(ActionDraft(base, base, baseRevision = null)), drafts)
             database.close()
@@ -210,8 +196,8 @@ class StoresTest {
     @Test
     fun aBrokenDatabaseDoesNotStopTheApp() =
         runTest {
-            File(folder, "test.db").writeText("not a database".repeat(100))
-            val database = database()
+            (folder / "robot-base.db").writeText("not a database".repeat(100))
+            val database = appDatabase(folder)
             val drafts = RoomActionDraftStore(database) { 1 }
             assertEquals(emptyList(), drafts.drafts("robot-1").first())
             val draft = ActionDraft(ActionDefinition("wave", "手", 1000), base = null, baseRevision = null)

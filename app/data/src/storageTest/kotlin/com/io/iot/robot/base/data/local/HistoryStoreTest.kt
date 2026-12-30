@@ -1,8 +1,5 @@
 package com.io.iot.robot.base.data.local
 
-import androidx.room3.Room
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
 import com.io.iot.robot.base.data.remote.encodeAction
 import com.io.iot.robot.base.domain.action.ActionDefinition
 import com.io.iot.robot.base.domain.action.ActionDraft
@@ -21,8 +18,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.File
-import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -31,24 +26,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class HistoryStoreTest {
-    private val folder = createTempDirectory().toFile()
-    private val photos = File(folder, "photos")
+    private val folder = createTestFolder()
+    private val photos = folder / "photos"
     private var count = 0
-    private val database by lazy(::openDatabase)
-
-    private fun openDatabase() =
-        Room
-            .databaseBuilder<AppDatabase>(File(folder, "test.db").path)
-            .setDriver(BundledSQLiteDriver())
-            .build()
+    private val database by lazy { appDatabase(folder) }
 
     private fun store(limitBytes: Long = PhotoLimit.TOTAL_BYTES) =
-        RoomHistoryStore(database, FolderPhotoFiles(photos), { "name-${++count}" }, { 9000 }, limitBytes)
+        RoomHistoryStore(database, appPhotoFiles(photos), { "name-${++count}" }, { 9000 }, limitBytes)
 
     @AfterTest
     fun clean() {
         database.close()
-        folder.deleteRecursively()
+        files.deleteRecursively(folder)
     }
 
     private fun details(
@@ -127,7 +116,7 @@ class HistoryStoreTest {
             // 開いていても、本体で消したものは残さない
             assertNull(store.photo("robot-1", "p2").getOrThrow())
             assertEquals(1, store.photo("robot-2", "p1").getOrThrow()?.let { 1 })
-            assertEquals(2, photos.list()?.size)
+            assertEquals(2, photos.names().size)
         }
 
     /** P4b-08。 */
@@ -136,12 +125,12 @@ class HistoryStoreTest {
         runTest {
             val store = store()
             store.fill("robot-1", 1)
-            File(photos, "name-77.jpg.tmp").writeBytes(ByteArray(10))
-            File(photos, "name-78.jpg").writeBytes(ByteArray(10))
+            (photos / "name-77.jpg.tmp").writeBytes(ByteArray(10))
+            (photos / "name-78.jpg").writeBytes(ByteArray(10))
             store.startSync("robot-1").getOrThrow()
-            assertEquals(1, photos.list()?.size)
+            assertEquals(1, photos.names().size)
             // ファイルだけが消えていたら、次に読み直す
-            photos.listFiles()!!.single().delete()
+            files.delete(files.list(photos).single())
             assertEquals(emptyList(), store.missingPhotos("robot-1").getOrThrow())
             assertNull(store.photo("robot-1", "p1").getOrThrow())
             assertEquals(listOf(photo(1)), store.missingPhotos("robot-1").getOrThrow())
@@ -166,7 +155,7 @@ class HistoryStoreTest {
             store.protect(emptySet())
             store.savePhoto("robot-1", photo(5), content).getOrThrow()
             assertNull(store.photo("robot-1", "p1").getOrThrow())
-            assertEquals(3, photos.list()?.size)
+            assertEquals(3, photos.names().size)
             // 記録は残す
             assertEquals(listOf("r2"), store.shown("robot-2"))
         }
@@ -179,7 +168,7 @@ class HistoryStoreTest {
             val size = 4_000_000
             for (number in 1..52) store.savePhoto("robot-1", photo(number), ByteArray(size)).getOrThrow()
             assertEquals(200_000_000, store.photoBytes.first())
-            assertEquals(200_000_000, photos.listFiles()!!.sumOf { it.length() })
+            assertEquals(200_000_000, files.list(photos).sumOf { files.metadata(it).size!! })
             assertNull(store.photo("robot-1", "p2").getOrThrow())
             assertEquals(size, store.photo("robot-1", "p3").getOrThrow()?.size)
         }
@@ -193,7 +182,7 @@ class HistoryStoreTest {
             store.fill("robot-2", 1)
             assertTrue(store.removeAll("robot-1").isSuccess)
             assertEquals(emptyList(), store.shown())
-            assertEquals(1, photos.list()?.size)
+            assertEquals(1, photos.names().size)
             assertEquals(listOf("r1"), store.shown("robot-2"))
         }
 
@@ -210,7 +199,7 @@ class HistoryStoreTest {
     @Test
     fun aBrokenDatabaseDoesNotStopTheApp() =
         runTest {
-            File(folder, "test.db").writeText("not a database".repeat(100))
+            (folder / "robot-base.db").writeText("not a database".repeat(100))
             val store = store()
             assertEquals(emptyList(), store.shown())
             assertEquals(0, store.photoBytes.first())
@@ -222,24 +211,24 @@ class HistoryStoreTest {
     fun draftsSurviveTheUpgrade() =
         runTest {
             val base = ActionDefinition("wave", "手を振る", 1000)
-            val file = File("schemas/${AppDatabase::class.qualifiedName}/2.json")
             val old =
                 Json
-                    .parseToJsonElement(file.readText())
+                    .parseToJsonElement(readSchema(2))
                     .jsonObject
                     .getValue("database")
                     .jsonObject
-            BundledSQLiteDriver().open(File(folder, "test.db").path).use { connection ->
-                for (table in old.getValue("entities").jsonArray.map { it.jsonObject }) {
+            val tables =
+                old.getValue("entities").jsonArray.map { it.jsonObject }.map { table ->
                     val name = table.getValue("tableName").jsonPrimitive.content
-                    val create = table.getValue("createSql").jsonPrimitive.content
-                    connection.execSQL(create.replace("\${TABLE_NAME}", name))
+                    table
+                        .getValue("createSql")
+                        .jsonPrimitive.content
+                        .replace("\${TABLE_NAME}", name)
                 }
-                old.getValue("setupQueries").jsonArray.forEach { connection.execSQL(it.jsonPrimitive.content) }
-                connection.execSQL("PRAGMA user_version = 2")
-                val text = encodeAction(base)
-                connection.execSQL("INSERT INTO action_drafts VALUES ('robot-1', 'wave', '$text', '$text', 7, 5)")
-            }
+            val setup = old.getValue("setupQueries").jsonArray.map { it.jsonPrimitive.content }
+            val text = encodeAction(base)
+            val row = "INSERT INTO action_drafts VALUES ('robot-1', 'wave', '$text', '$text', 7, 5)"
+            executeSql(folder, tables + setup + "PRAGMA user_version = 2" + row)
             val drafts = RoomActionDraftStore(database) { 1 }.drafts("robot-1").first()
             assertEquals(listOf(ActionDraft(base, base, baseRevision = 7)), drafts)
             store().fill("robot-1", 1)

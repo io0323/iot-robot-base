@@ -29,8 +29,10 @@ kotlin {
     }
     // 端末やエミュレーターなしで試験するための対象。配るものには含まない
     jvm()
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        // OS の SQLite を使う
+        target.binaries.all { linkerOpts("-lsqlite3") }
+    }
 
     applyDefaultHierarchyTemplate()
 
@@ -63,8 +65,13 @@ kotlin {
         val jvmSharedTest by creating { dependsOn(commonTest.get()) }
         named("androidHostTest") { dependsOn(jvmSharedTest) }
         jvmTest.get().dependsOn(jvmSharedTest)
+        // 保存の試験。端末の外の Android では、データベースの部品が動かないので分ける
+        val storageTest by creating { dependsOn(commonTest.get()) }
+        jvmTest.get().dependsOn(storageTest)
+        iosTest.get().dependsOn(storageTest)
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            implementation(libs.androidx.sqlite.framework)
         }
     }
 }
@@ -97,4 +104,9 @@ tasks.named<Test>("jvmTest") {
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }
     }
+}
+
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    // SIMCTL_CHILD_ で始まるものだけが、シミュレーターの中へ届く
+    environment("SIMCTL_CHILD_ROBOT_BASE_MODULE_FOLDER", layout.projectDirectory.asFile.path)
 }
