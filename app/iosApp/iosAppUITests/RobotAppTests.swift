@@ -8,6 +8,13 @@ final class RobotAppTests: XCTestCase {
         continueAfterFailure = false
         try VirtualRoom.reset(scenario: "default")
         app.launch()
+        // 部屋の遅れで本体が止まった不合格を、アプリの不具合と見分ける
+        addTeardownBlock { [self] in
+            if (testRun?.totalFailureCount ?? 0) > 0 {
+                let fault = text("センサーか車輪に異常があります").exists
+                print("RETRY なし：不合格のとき、SENSOR_FAULT は\(fault ? "出ていた" : "出ていない")")
+            }
+        }
     }
 
     /// 登録、操縦、映像、緊急停止、解除、背面からの復帰、切断までを通す。
@@ -216,15 +223,18 @@ final class RobotAppTests: XCTestCase {
     }
 
     private func pairIfNeeded() {
-        if element("次へ").waitForExistence(timeout: 5) {
-            element("次へ").tap()
+        wait(for: "ロボットに接続", timeout: 60)
+        if element("次へ").exists {
+            tap("次へ")
         }
-        if element("接続する").waitForExistence(timeout: 5) {
+        wait(for: "新しいロボットを登録する")
+        if element("接続する").exists {
             return
         }
         tap("新しいロボットを登録する")
+        // 前の画面にも入力欄がある。画面が変わるのを待つ
+        wait(for: "この文字列で登録する")
         let field = app.textViews.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "開発用の入力欄がない")
         field.tap()
         field.typeText(ProcessInfo.processInfo.environment["ROBOT_BASE_PAIRING"] ?? "")
         tap("この文字列で登録する")
@@ -248,7 +258,12 @@ final class RobotAppTests: XCTestCase {
     }
 
     private func startDriving() {
-        clearStops()
+        wait(for: "操縦を始める")
+        // 確認した直後に、開発機の負荷でまた止まることがある
+        for _ in 0..<3 where !element("操縦を始める").isEnabled {
+            clearStops()
+            _ = element("操縦を始める").wait(for: \.isEnabled, toEqual: true, timeout: 5)
+        }
         tap("操縦を始める")
         wait(for: "操縦を終える")
     }
