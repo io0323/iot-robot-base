@@ -19,10 +19,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.experimental.xor
+
+/** 閉じない。使っている間に閉じると、iOS では試験のプロセスごと落ちる。 */
+private val selector by lazy { SelectorManager(Dispatchers.Default) }
 
 /**
  * 届いた文字と、返す文字を、そのまま扱うサーバー。
@@ -34,7 +38,6 @@ internal class TestServer(
     private val serve: suspend Exchange.() -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val selector = SelectorManager(scope.coroutineContext)
     private val server: ServerSocket = runBlocking { aSocket(selector).tcp().bind(address, 0) }
     val port = (server.localAddress as InetSocketAddress).port
 
@@ -67,12 +70,13 @@ internal class TestServer(
         }
     }
 
-    fun close() {
-        // 先に閉じると、待ち受けの処理が例外で終わる
-        scope.cancel()
-        server.close()
-        selector.close()
-    }
+    /** 終わるまで待つ。途中で次のサーバーを始めると、同じ番号のソケットを取り違えて閉じうる。 */
+    fun close() =
+        runBlocking {
+            // 先に閉じると、待ち受けの処理が例外で終わる
+            scope.coroutineContext.job.cancelAndJoin()
+            server.close()
+        }
 
     private suspend fun <T : Any> generateSequenceSuspending(next: suspend () -> T?): List<T> =
         buildList { while (true) add(next() ?: break) }
