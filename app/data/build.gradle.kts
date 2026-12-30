@@ -32,6 +32,10 @@ kotlin {
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         // OS の SQLite を使う
         target.binaries.all { linkerOpts("-lsqlite3") }
+        target.compilations
+            .getByName("main")
+            .cinterops
+            .create("websocket")
     }
 
     applyDefaultHierarchyTemplate()

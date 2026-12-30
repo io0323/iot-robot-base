@@ -56,12 +56,30 @@ class SocketCloseTest {
             }
         }
 
+    /** 本体が、続けて送ってすぐに閉じても、順番どおりに全部読める。 */
+    @Test
+    fun keepsWhatArrivedJustBeforeTheClose() =
+        runBlocking {
+            repeat(BURST_TIMES) {
+                val socket =
+                    open {
+                        repeat(BURST) { sendText("$it") }
+                        sendClose(4401)
+                        awaitClose()
+                    }
+                assertEquals(List(BURST) { "$it" }, List(BURST) { socket.receive() })
+                assertNull(socket.receive())
+                assertEquals(4401, socket.closeCode())
+            }
+        }
+
     @Test
     fun aCutIsNotANormalClose() =
         runBlocking {
             val socket = open { sendText("last") }
             assertEquals("last", socket.receive())
-            assertNull(socket.receive())
+            // 気づくのが遅れると、つながっているように見え続ける
+            assertEquals(listOf(null), withTimeoutOrNull(1000) { listOf(socket.receive()) })
             assertNull(socket.closeCode())
         }
 
@@ -108,5 +126,7 @@ class SocketCloseTest {
         /** つなぐときの制限時間（5秒）より長くする。 */
         const val QUIET_MS = 6000L
         const val CLOSE_TIMES = 100
+        const val BURST = 10
+        const val BURST_TIMES = 30
     }
 }

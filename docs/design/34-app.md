@@ -262,7 +262,7 @@ iOSでは、次のようにします（OQ-34）。
 - Androidの平文HTTPは、IPアドレスの範囲では制限できません。アプリ側で、接続先を家庭内のアドレス（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、169.254.0.0/16）に限ります。ホスト名は、解決した後のアドレスで確認します。
 - 例外として、開発用ビルドだけ`localhost`と`10.0.2.2`を許します。
 - iOSの平文HTTPとWebSocketは、IPアドレスへの接続も`NSAllowsLocalNetworking`だけで通ります。`NSAllowsArbitraryLoads`は使いません。
-- iOSのWebSocketは、KtorのDarwin用の部品ではなく、OSの`NSURLSessionWebSocketTask`を直接使います。Ktorの部品では、異常な切断が切断コード1006として届き、アプリから送った1000が本体に届かないことがありました。操縦の終わりと通信断を、本体が取り違えないためです。
+- iOSのWebSocketは、KtorのDarwin用の部品でも`NSURLSessionWebSocketTask`でもなく、OSのNetworkフレームワークを直接使います。前の2つは、アプリから送った1000を本体に届けずに切ることがありました（`NSURLSessionWebSocketTask`はOS 27で確認）。操縦の終わりと通信断を、本体が取り違えないためです。Networkの値をKotlinで直接受け取ると落ちることがあるので、`app/data`の`websocket.def`（Objective-C）で受け取ります。
 - iOSでは、前面でなくなった時点（通知の画面を引き出しただけのときも含む）で操縦を終えます。
 - 操縦画面と巡回の進み具合の画面、アクションの再生中は、画面を消灯させません。
 
