@@ -109,4 +109,6 @@ tasks.named<Test>("jvmTest") {
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
     // SIMCTL_CHILD_ で始まるものだけが、シミュレーターの中へ届く
     environment("SIMCTL_CHILD_ROBOT_BASE_MODULE_FOLDER", layout.projectDirectory.asFile.path)
+    // CI のシミュレーターでだけ起きる不合格の、理由を残す
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
 }

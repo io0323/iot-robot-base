@@ -73,7 +73,6 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.lock
       - run: make ios-framework
-      - run: make ios-app
       - run: make ios-test
       # 端末に設定された代理のサーバーを使うなら、応答のないここへつなぎに行って失敗する
       - name: 代理のサーバーを使わない
@@ -84,6 +83,8 @@ jobs:
           sudo networksetup -setwebproxy "$service" 127.0.0.1 9
           sudo networksetup -setproxybypassdomains "$service" Empty
           cd app && ./gradlew :data:iosSimulatorArm64Test --rerun
+          sudo networksetup -setwebproxystate "$service" off
+      - run: make ios-app
 
   sim-smoke:
     runs-on: ubuntu-24.04

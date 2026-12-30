@@ -7,10 +7,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.TimeSource
 
 /**
  * 切れ方を取り違えないことを、本物の WebSocket の部品で確かめる。
@@ -66,18 +68,27 @@ class SocketCloseTest {
     @Test
     fun tellsTheRobotANormalClose() =
         runBlocking {
-            // 送ってすぐに切ると届かないことがあるので、繰り返して確かめる
-            repeat(CLOSE_TIMES) { time ->
-                val received = CompletableDeferred<Int>()
+            // 送ってすぐに切ると届かないことがあるので、繰り返して、届いたものを数える
+            val results = mutableListOf<String>()
+            repeat(CLOSE_TIMES) {
+                val received = CompletableDeferred<String>()
                 val socket =
                     open {
-                        received.complete(awaitClose())
-                        sendClose(1000)
+                        try {
+                            received.complete(awaitClose().toString())
+                            sendClose(1000)
+                        } catch (cut: IOException) {
+                            received.complete("切れた：${cut::class.simpleName}")
+                        }
                     }
                 socket.send("a")
+                val start = TimeSource.Monotonic.markNow()
                 socket.close(1000)
-                assertEquals(1000, withTimeoutOrNull(1000) { received.await() }, "$time")
+                val tookMs = start.elapsedNow().inWholeMilliseconds
+                val result = withTimeoutOrNull(1000) { received.await() } ?: "届かない"
+                results += if (result == "1000") result else "$result（閉じるまで $tookMs ms）"
             }
+            assertEquals(mapOf("1000" to CLOSE_TIMES), results.groupingBy { it }.eachCount())
         }
 
     /** 映像は、カメラが止まると何も届かない。つながったままなら、切れたとみなさない。 */
@@ -96,6 +107,6 @@ class SocketCloseTest {
     private companion object {
         /** つなぐときの制限時間（5秒）より長くする。 */
         const val QUIET_MS = 6000L
-        const val CLOSE_TIMES = 20
+        const val CLOSE_TIMES = 100
     }
 }
