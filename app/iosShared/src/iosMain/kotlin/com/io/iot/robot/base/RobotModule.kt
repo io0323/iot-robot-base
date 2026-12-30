@@ -61,7 +61,8 @@ internal val robotModule =
             val damaged = MutableStateFlow(false)
             RobotPreferences(openPreferences(appFolder(), "settings.preferences_pb") { damaged.value = true }, damaged)
         }
-        single<TokenStore> { KeychainTokenStore(SystemKeychain(), FirstLaunchMarkFile(appFolder())) }
+        single { KeychainTokenStore(SystemKeychain(), FirstLaunchMarkFile(appFolder())) }
+        single<TokenStore> { get<KeychainTokenStore>() }
         single { openAppDatabase(appFolder()) }
         single<ActionDraftStore> { RoomActionDraftStore(get(), ::wallClockMs) }
         single<RequestIds> { UlidRequestIds(::wallClockMs) }

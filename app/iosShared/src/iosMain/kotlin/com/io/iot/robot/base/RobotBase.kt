@@ -1,10 +1,13 @@
 package com.io.iot.robot.base
 
 import androidx.compose.ui.window.ComposeUIViewController
+import com.io.iot.robot.base.data.local.KeychainTokenStore
 import com.io.iot.robot.base.presentation.app.AppViewModel
 import com.io.iot.robot.base.presentation.app.RobotApp
 import com.io.iot.robot.base.presentation.common.PairingInputs
 import com.io.iot.robot.base.presentation.connect.NetworkAccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.koin.dsl.koinApplication
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIViewController
@@ -20,6 +23,7 @@ class RobotBase {
     private val viewModel: AppViewModel = koin.get()
 
     init {
+        koin.get<CoroutineScope>().launch { koin.get<KeychainTokenStore>().removeLeftovers() }
         updateNetworkAccess()
     }
 

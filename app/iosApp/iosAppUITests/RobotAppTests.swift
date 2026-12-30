@@ -234,7 +234,8 @@ final class RobotAppTests: XCTestCase {
         if element("接続する").waitForExistence(timeout: 5) {
             element("接続する").tap()
         }
-        wait(for: "操縦を始める")
+        // 止まった理由が多いと、「操縦を始める」は画面の外へ押し出される
+        wait(for: "切断")
     }
 
     /// 前の試験の緊急停止や、部屋の作り直しで止まった理由が、本体に残っている。

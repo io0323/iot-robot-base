@@ -82,6 +82,19 @@ class KeychainTokenStoreTest {
             assertTrue(keychain.values.isEmpty())
         }
 
+    /** P5a-08。登録しないまま使っていても、残しておかない。 */
+    @Test
+    fun startingRemovesTheOldToken() =
+        runTest {
+            keychain.values["robot-1"] = "old"
+            val mark = FakeMark()
+            assertTrue(KeychainTokenStore(keychain, mark).removeLeftovers().isSuccess)
+            assertTrue(keychain.values.isEmpty())
+            keychain.values["robot-1"] = "current"
+            assertTrue(KeychainTokenStore(keychain, mark).removeLeftovers().isSuccess)
+            assertEquals("current", keychain.values["robot-1"])
+        }
+
     @Test
     fun anUnreadableMarkDoesNotRemoveTheToken() =
         runTest {

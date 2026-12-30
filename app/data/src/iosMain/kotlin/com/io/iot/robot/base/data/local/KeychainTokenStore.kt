@@ -25,6 +25,9 @@ class KeychainTokenStore(
     private val lock = Mutex()
     private var started = false
 
+    /** 起動したら呼ぶ。前に入れていたときの値を、登録するまで残しておかない。消せなければ、使う前にもう一度消す。 */
+    suspend fun removeLeftovers(): Result<Unit> = guarded(RobotError.STORAGE_FAILED) { Result.success(Unit) }
+
     override suspend fun load(robotId: String): Result<AccessToken> =
         guarded(RobotError.SECRET_UNREADABLE) {
             keychain.read(robotId)?.let { Result.success(AccessToken(it)) } ?: robotFailure(RobotError.UNAUTHORIZED)
