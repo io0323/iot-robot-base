@@ -226,6 +226,7 @@
     <string name="error_pairing_failed">QRコードが違います。本体のQRコードを読み取ってください</string>
     <string name="error_not_controller">操縦権がありません。もう一度操作してください</string>
     <string name="error_invalid_state">今の状態ではできません</string>
+    <string name="error_revision_conflict">ほかの端末が先に変えています。読み直してください</string>
     <string name="error_safety_not_ok">停止の理由を確認してから始めてください</string>
     <string name="error_reason_remains">まだ原因が残っています</string>
     <string name="error_route_incomplete">出発点と地点を登録すると、巡回を始められます</string>

@@ -88,6 +88,7 @@ internal val RobotError.text: StringResource
             RobotError.NOT_CONTROLLER -> Res.string.error_not_controller
             RobotError.CONTROL_BUSY -> Res.string.drive_other_controller
             RobotError.INVALID_STATE -> Res.string.error_invalid_state
+            RobotError.REVISION_CONFLICT -> Res.string.error_revision_conflict
             RobotError.SAFETY_NOT_OK -> Res.string.error_safety_not_ok
             RobotError.REASON_REMAINS -> Res.string.error_reason_remains
             RobotError.ROUTE_INCOMPLETE -> Res.string.error_route_incomplete

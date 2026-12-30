@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import cv2
 from robot_base_common.constants import Drive
 from robot_base_common.framing import Message
-from robot_base_common.messages import FinishCode, RunResult
+from robot_base_common.messages import FinishCode, RunResult, VisitCode
 
 from ..action.player import Playback
 from ..braking import DrivingMotion, brake
@@ -50,7 +50,7 @@ class PatrolJob:
         waypoints: list[Waypoint],
         parts: Parts,
         vision: Vision,
-        on_visit: Callable[[Visit], None],
+        on_visit: Callable[[VisitCode], None],
     ) -> None:
         self.run_id = run_id
         self._home = home
@@ -165,8 +165,11 @@ class PatrolJob:
 
     async def save(self, visit: Visit) -> None:
         self._early = self._early or visit.reason == "low_battery"
-        if await self._parts.recorder.add_visit(self.run_id, visit):
-            self._on_visit(visit)
+        # 確定した後に知らせる。受け取った端末が、すぐに記録を読めるようにする
+        if not await self._parts.recorder.add_visit(self.run_id, visit):
+            self._on_visit("not_saved")
+        else:
+            self._on_visit("reached" if visit.reason is None else "unreached")
 
     def entered(self, state: State, progress: Progress) -> None:
         self._progress = progress

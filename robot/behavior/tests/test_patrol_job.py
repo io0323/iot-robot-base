@@ -82,7 +82,7 @@ async def test_the_route_is_saved_with_its_revision(service: Service) -> None:
     # 応答だけが失われた後の送り直し
     assert (await save(service, route()))["body"] == {"revision": 1}
     changed = route(2)
-    assert (await save(service, changed))["code"] == "INVALID_STATE"
+    assert (await save(service, changed))["code"] == "REVISION_CONFLICT"
     assert (await save(service, changed | {"revision": 1}))["body"] == {"revision": 2}
     assert (await save(service, empty | {"revision": 2}))["body"] == {"revision": 3}
     assert (await service.ask("store.route.get"))["body"] == empty | {"revision": 3}
@@ -319,7 +319,7 @@ async def test_a_waypoint_without_a_photo_keeps_the_values(service: Service) -> 
     assert (visit["photo_id"], visit["temp_c"]) == (None, 24.0)
 
 
-async def test_an_unsaved_waypoint_is_not_reported(service: Service) -> None:
+async def test_an_unsaved_waypoint_is_reported(service: Service) -> None:
     await save(service, route(2))
     await asyncio.sleep(0.1)
     service.store.db.execute(
@@ -328,8 +328,12 @@ async def test_an_unsaved_waypoint_is_not_reported(service: Service) -> None:
     )
     assert await begin(service) is None
     assert (await ended(service))["code"] == "completed"
-    assert [e["kind"] for e in service.events] == ["patrol.visit", "patrol.finished"]
     run = await latest(service)
+    assert [(e["kind"], e["code"], e["detail"]) for e in service.events] == [
+        ("patrol.visit", "not_saved", run["id"]),
+        ("patrol.visit", "reached", run["id"]),
+        ("patrol.finished", "completed", run["id"]),
+    ]
     assert [visit["seq"] for visit in run["visits"]] == [1]
     # 登録できなかった写真も残さない
     assert len(files(service.directory / "photos")) == 1

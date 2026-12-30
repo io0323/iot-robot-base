@@ -52,6 +52,16 @@
         "code": "completed",
         "detail": "01JG7Q7B2C0000000000000002"
       }
+    },
+    {
+      "name": "地点を保存できなかった",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542100000,
+        "kind": "patrol.visit",
+        "code": "not_saved",
+        "detail": "01JG7Q7B2C0000000000000002"
+      }
     }
   ],
   "invalid": [

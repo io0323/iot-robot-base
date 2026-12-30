@@ -330,7 +330,7 @@ class RobotGatewayE2eTest {
         val byOther = own.copy(name = "ほかの端末")
         other.actions.save(robot, byOther, first.revision).getOrThrow()
         val late = device.actions.save(robot, own.copy(name = "後から"), first.revision)
-        assertEquals(RobotError.INVALID_STATE, late.robotError)
+        assertEquals(RobotError.REVISION_CONFLICT, late.robotError)
         val latest = device.actions.list(robot).getOrThrow()
         val second = latest.actions.single { !it.builtin }
         assertEquals(byOther, second.definition)

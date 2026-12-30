@@ -24,6 +24,7 @@ from robot_base_common.messages import (
     StoreActionsList,
     StoreActionsPut,
     StoreRequest,
+    VisitCode,
     describe,
     parse_control,
 )
@@ -31,7 +32,6 @@ from robot_base_common.messages import (
 from .action.service import ActionService
 from .mode import ModeManager
 from .motion_client import MotionClient
-from .patrol.machine import Visit
 from .patrol.service import PatrolService
 from .store import RobotStore, StoreError
 
@@ -141,9 +141,8 @@ class ControlServer:
         logger.info("action.finished", extra=extra)
         self._notify("action.finished", code, action_id)
 
-    def _visited(self, run_id: str, visit: Visit) -> None:
-        """地点を確定した後に呼ぶ。受け取った端末が、すぐに記録を読めるようにする。"""
-        self._notify("patrol.visit", "reached" if visit.reason is None else "unreached", run_id)
+    def _visited(self, run_id: str, code: VisitCode) -> None:
+        self._notify("patrol.visit", code, run_id)
 
     def _patrol_finished(self, result: RunResult) -> None:
         progress = self._patrol.progress

@@ -201,7 +201,7 @@ internal class FakeActions :
             }
 
             current?.let { revisionOf(it.id) } != revision -> {
-                robotFailure(RobotError.INVALID_STATE)
+                robotFailure(RobotError.REVISION_CONFLICT)
             }
 
             else -> {

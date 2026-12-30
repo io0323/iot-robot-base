@@ -202,8 +202,7 @@ class EditViewModel(
                     close()
                 }
 
-                // 保存を断る理由のうち、INVALID_STATE は、版が古いときだけに使われる
-                saved.robotError == RobotError.INVALID_STATE -> {
+                saved.robotError == RobotError.REVISION_CONFLICT -> {
                     update { it.copy(saving = false, conflict = true) }
                 }
 
@@ -252,7 +251,7 @@ class EditViewModel(
                 discardDraft(robot, now.definition.id)
                 close()
             } else {
-                if (saved.robotError == RobotError.INVALID_STATE) {
+                if (saved.robotError == RobotError.REVISION_CONFLICT) {
                     // 前の複製は届いていて、その後に編集していた。次は別の id にする
                     copyId = null
                 }
