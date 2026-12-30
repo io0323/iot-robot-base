@@ -59,6 +59,8 @@ class VirtualBody:
     can_go: bool = True
     can_turn: bool = True
     head_works: bool = True
+    # 左の車輪に対して、右の車輪が遅い割合。左右の差を直すフィードバックは、実機にもない
+    drift: float = 0.0
     # 状態に入ったときに呼ぶ
     on_enter: Callable[[State, Progress], None] = lambda _state, _progress: None
     # 1周期ごとに呼ぶ
@@ -114,7 +116,7 @@ class VirtualBody:
         for _ in range(STEPS):
             self.world.step(
                 (forward_mps - turn_mps) / MOTOR_MAX_MPS,
-                (forward_mps + turn_mps) / MOTOR_MAX_MPS,
+                (forward_mps + turn_mps) * (1 - self.drift) / MOTOR_MAX_MPS,
                 "drive",
             )
         if self.head_works:
