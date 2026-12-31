@@ -1,6 +1,7 @@
 # 本体の OS（Raspberry Pi OS、Debian 13 系）にそろえる
 FROM debian:13-slim AS build
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends ca-certificates cmake g++ ninja-build python3-venv xz-utils \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
@@ -14,6 +15,7 @@ RUN cmake -S robot/motiond -B build -G Ninja -DROBOT_BASE_TESTS=OFF -DCMAKE_BUIL
 
 FROM debian:13-slim AS base
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends python3 python3-opencv \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --user-group robot-base \
