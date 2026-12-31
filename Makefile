@@ -168,14 +168,12 @@ ios-test:
 	$(GRADLE) :domain:iosSimulatorArm64Test :data:iosSimulatorArm64Test :presentation:iosSimulatorArm64Test
 
 # 画面からの通しの試験。登録の受付は起動から10分で閉じるので、ビルドを終えてから起動する。
-# 記録には、打ち込んだ登録の文字列が残る。自分だけが読めるようにし、画面には結果の行だけを出す
-ios-e2e: sim-build
+# 不合格のときは、部屋と本体の記録を $(IOS_APPS)/ios-e2e*-simulator.log に残す。CASES="testReconnects" のように選べる
+ios-e2e: setup sim-build
 	mkdir -p $(IOS_APPS)
 	device=$$(tools/ios_simulator.sh); umask 077; \
 		run="$(IOS_BUILD) -scheme iosApp -destination id=$$device -derivedDataPath $(IOS_APPS)/e2e"; \
 		$$run build-for-testing > $(IOS_APPS)/ios-e2e-build.log 2>&1 || { tail -30 $(IOS_APPS)/ios-e2e-build.log; exit 1; }; \
 		$(MAKE) sim-up || exit 1; \
-		export TEST_RUNNER_ROBOT_BASE_PAIRING="robot-base://pair?id=robot-base-01&host=127.0.0.1&port=8080&s=$$(cat simulator/.pairing.secret)"; \
-		status=0; $$run test-without-building > $(IOS_APPS)/ios-e2e.log 2>&1 || status=$$?; \
-		grep -E "error:|RETRY|Test Case .*(passed|failed)|\*\* TEST" $(IOS_APPS)/ios-e2e.log | grep -v "robot-base://"; \
-		xcrun simctl shutdown $$device; $(MAKE) sim-down; exit $$status
+		status=0; PYTHONPATH=$(PACKAGES) $(CURDIR)/$(PY) simulator/ios_e2e.py $$run || status=$$?; \
+		xcrun simctl shutdown $$device; exit $$status
