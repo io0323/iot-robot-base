@@ -126,7 +126,10 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   ASSERT_NE(edges, nullptr);
   std::atomic<int> error{0};
   rpi::EncoderCounter counter(*os, std::make_unique<Recording>(std::move(edges), error), {});
+  // 1回転分は8件。設計の上限の、左右の合計で毎秒 6,000 件にする
+  const auto start = std::chrono::steady_clock::now();
   for (int turn = 0; turn < 250; ++turn) {
+    std::this_thread::sleep_until(start + std::chrono::microseconds(1333) * turn);
     for (const bool high : {true, false}) {
       drive(lines[0], high);
       drive(lines[3], high);
