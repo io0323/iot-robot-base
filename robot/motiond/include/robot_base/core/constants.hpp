@@ -86,6 +86,13 @@ inline constexpr std::int64_t kDrivePowerRestoreMs = 500;
 inline constexpr double kStallOutput = 0.3;
 inline constexpr double kStallSpeedMps = 0.02;
 inline constexpr std::int64_t kStallAfterMs = 500;
+// wheel_ で始まる値は仮の値。P6b の実機で確かめて決め直す
+inline constexpr std::int64_t kWheelFaultAfterMs = 200;
+inline constexpr double kWheelReverseOutput = 0.3;
+inline constexpr double kWheelReverseMps = 0.05;
+inline constexpr std::int64_t kWheelStopWaitMs = 1000;
+inline constexpr double kWheelStoppedMps = 0.05;
+inline constexpr double kWheelExcessMps = 0.2;
 inline constexpr std::int64_t kRangeStaleMs = 150;
 inline constexpr std::int64_t kImuStaleMs = 100;
 inline constexpr std::int64_t kEnvStaleMs = 5000;

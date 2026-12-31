@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 #include "robot_base/core/constants.hpp"
@@ -191,11 +192,8 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   inputs.api_beat_at = in.api_beat_at;
   inputs.autonomous = in.command.mode == Mode::Patrol || in.command.mode == Mode::Action;
   inputs.self_test_passed = true;
-  // 平均では止まったことに気づくのが遅れるため、最新の1周の速度で調べる
-  const bool left_stalled = left_stall_.update(written_.left, left_speed_.latest_mps(), in.now);
-  const bool right_stalled = right_stall_.update(written_.right, right_speed_.latest_mps(), in.now);
   // 書き込みに失敗した後も、直っただけでは走り出さない
-  inputs.wheels_ok = !left_stalled && !right_stalled && output_.output_ok;
+  inputs.wheels_ok = wheels_ok(in) && output_.output_ok;
   if (broken != nullptr) {
     output_.faulty_part = broken;
   } else if (!inputs.wheels_ok) {
@@ -205,6 +203,37 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   return inputs;
 }
 
+bool ControlLoop::wheels_ok(const LoopInputs& in) {
+  // 平均では止まったことに気づくのが遅れるため、最新の1周の速度で調べる
+  const double left_mps = left_speed_.latest_mps();
+  const double right_mps = right_speed_.latest_mps();
+  const bool moving = is_moving(in.command.mode) && !waiting_;
+  // どれかで故障と分かっても、残りの時間も数え続ける
+  const bool faults[] = {
+      left_stall_.update(written_.left, left_mps, in.now),
+      right_stall_.update(written_.right, right_mps, in.now),
+      left_guard_.update({moving, written_.brake, written_.left, targets_.left_mps, left_mps},
+                         in.now),
+      right_guard_.update({moving, written_.brake, written_.right, targets_.right_mps, right_mps},
+                          in.now)};
+  return std::none_of(std::begin(faults), std::end(faults), [](bool fault) { return fault; });
+}
+
+bool ControlLoop::waiting(const LoopInputs& in) {
+  // 確認の後、前から続くモードのままなら、動かないモードと同じに扱う。
+  // 制御に戻すと、故障した車輪が確認だけで回り出しうる
+  const bool idle = !is_moving(in.command.mode) || (blocked_ && output_.safety.state == Safety::Ok);
+  const bool late = lasted(idle_since_, idle, in.now, constants::safety::kWheelStopWaitMs);
+  const auto still = [](double target_mps, const WheelSpeedMeter& meter) {
+    return target_mps == 0.0 && std::abs(meter.average_mps()) < constants::safety::kStallSpeedMps;
+  };
+  const bool stopped =
+      still(targets_.left_mps, left_speed_) && still(targets_.right_mps, right_speed_);
+  // 一度止まったら、手で押されても制御に戻らない
+  waiting_ = idle && (waiting_ || late || stopped);
+  return waiting_;
+}
+
 hal::MotorOutput ControlLoop::drive(const LoopInputs& in, double dt_s) {
   const SafetyOutput& safety = output_.safety;
   if (safety.state != Safety::Ok) {
@@ -212,7 +241,11 @@ hal::MotorOutput ControlLoop::drive(const LoopInputs& in, double dt_s) {
   } else if (!is_moving(in.command.mode)) {
     blocked_ = false;
   }
-  if (safety.state == Safety::EStop || (safety.reasons & (Cliff | DrivePowerOff)) != 0) {
+  // 車輪か計測を信用できないときに速度制御を続けると、向きが逆なら全開で回り続ける
+  const bool brake_now = safety.state == Safety::EStop ||
+                         (safety.reasons & (Cliff | DrivePowerOff | SensorFault)) != 0;
+  if (waiting(in) || brake_now) {
+    targets_ = {};
     shaper_.reset();
     left_.reset();
     right_.reset();
@@ -224,11 +257,11 @@ hal::MotorOutput ControlLoop::drive(const LoopInputs& in, double dt_s) {
   const auto left_m = distance(in.slow.front_left);
   const auto right_m = distance(in.slow.front_right);
   const double front_m = std::min(left_m.value_or(0.0), right_m.value_or(0.0));
-  const WheelSpeeds wheels = diff_drive_.to_wheels(shaper_.update(target, safety, front_m, dt_s));
+  targets_ = diff_drive_.to_wheels(shaper_.update(target, safety, front_m, dt_s));
   hal::MotorOutput motors;
   motors.brake = false;
-  motors.left = left_.update(wheels.left_mps, left_speed_.average_mps(), dt_s);
-  motors.right = right_.update(wheels.right_mps, right_speed_.average_mps(), dt_s);
+  motors.left = left_.update(targets_.left_mps, left_speed_.average_mps(), dt_s);
+  motors.right = right_.update(targets_.right_mps, right_speed_.average_mps(), dt_s);
   return motors;
 }
 

@@ -27,6 +27,18 @@ double wrap(double angle_rad) { return std::remainder(angle_rad, 2.0 * kPi); }
 
 }  // namespace
 
+bool lasted(std::optional<Clock::time_point>& since, bool condition, Clock::time_point now,
+            std::int64_t duration_ms) {
+  if (!condition) {
+    since.reset();
+    return false;
+  }
+  if (!since) {
+    since = now;
+  }
+  return now - *since >= milliseconds(duration_ms);
+}
+
 WheelSpeeds DiffDrive::to_wheels(const Twist& twist) const {
   const double turn = twist.angular_rps * track_m_ / 2.0;
   WheelSpeeds wheels{twist.linear_mps - turn, twist.linear_mps + turn};
@@ -124,15 +136,27 @@ double TiltEstimator::tilt_deg() const {
 }
 
 bool StallDetector::update(double output, double speed_mps, Clock::time_point now) {
-  if (std::abs(output) <= constants::safety::kStallOutput ||
-      std::abs(speed_mps) >= constants::safety::kStallSpeedMps) {
-    since_.reset();
-    return false;
-  }
-  if (!since_) {
-    since_ = now;
-  }
-  return now - *since_ >= milliseconds(constants::safety::kStallAfterMs);
+  const bool stalled = std::abs(output) > constants::safety::kStallOutput &&
+                       std::abs(speed_mps) < constants::safety::kStallSpeedMps;
+  return lasted(since_, stalled, now, constants::safety::kStallAfterMs);
+}
+
+bool WheelGuard::update(const WheelState& wheel, Clock::time_point now) {
+  namespace limits = constants::safety;
+  const double speed = std::abs(wheel.speed_mps);
+  const bool reversed = !wheel.braking && std::abs(wheel.output) >= limits::kWheelReverseOutput &&
+                        wheel.output * wheel.speed_mps < 0.0 && speed >= limits::kWheelReverseMps;
+  // 短絡ブレーキの間も調べる。ブレーキが効かずに回り続けることも故障
+  const bool should_stop = lasted(no_target_, wheel.moving_mode && wheel.target_mps == 0.0, now,
+                                  limits::kWheelStopWaitMs);
+  const bool not_stopping = should_stop && speed >= limits::kWheelStoppedMps;
+  // ブレーキの間は目標が急に 0 になるので、比べる相手にならない
+  const bool too_fast =
+      !wheel.braking && speed - std::abs(wheel.target_mps) >= limits::kWheelExcessMps;
+  const bool faults[] = {lasted(reversed_, reversed, now, limits::kWheelFaultAfterMs),
+                         lasted(not_stopping_, not_stopping, now, limits::kWheelFaultAfterMs),
+                         lasted(too_fast_, too_fast, now, limits::kWheelFaultAfterMs)};
+  return faults[0] || faults[1] || faults[2];
 }
 
 void BatteryAverage::update(double volts, Clock::time_point sampled_at) {

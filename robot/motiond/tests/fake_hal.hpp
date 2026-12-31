@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 #include "robot_base/core/control_loop.hpp"
@@ -37,6 +38,16 @@ class FakeHal : public hal::Hal {
   int heartbeats{0};
 };
 
+// 1輪分の配線。gain が負なら、向きが逆につながっている
+struct Wiring {
+  double gain{1.0};
+  std::optional<double> stuck;  // 指令に関係なく出続ける出力。短絡ブレーキは効く
+
+  [[nodiscard]] double output(double command, bool brake) const {
+    return brake ? 0.0 : stuck.value_or(command * gain);
+  }
+};
+
 // 時刻を手で進める、平らな床の上の仮想のロボット
 class Rig {
  public:
@@ -56,8 +67,13 @@ class Rig {
     in.now += step;
     const double dt_s = std::chrono::duration<double>(step).count();
     const hal::MotorOutput motors = hal.outputs.empty() ? hal::MotorOutput{} : hal.outputs.back();
-    move(left_mps, left_m, motors.brake ? 0.0 : motors.left, jammed, dt_s);
-    move(right_mps, right_m, motors.brake ? 0.0 : motors.right, false, dt_s);
+    move(left_mps, left_m, left_wheel.output(motors.left, motors.brake), jammed, dt_s);
+    move(right_mps, right_m, right_wheel.output(motors.right, motors.brake), false, dt_s);
+    if (pushed_mps) {
+      left_mps = right_mps = *pushed_mps;
+      left_m += *pushed_mps * dt_s;
+      right_m += *pushed_mps * dt_s;
+    }
     if (sensors_alive) {
       hal.inputs.sampled_at = in.now;
       in.slow.imu_at = in.slow.ranges_at = in.slow.battery_at = in.slow.env_at = in.now;
@@ -104,6 +120,8 @@ class Rig {
   core::LoopOutput out;
   bool sensors_alive{true}, beating{true}, api_beating{true}, commanding{false}, jammed{false};
   double left_mps{0}, right_mps{0}, left_m{0}, right_m{0};
+  Wiring left_wheel, right_wheel;
+  std::optional<double> pushed_mps;  // 人が押している速さ
 
  private:
   static std::int64_t edges(double travel_m) {

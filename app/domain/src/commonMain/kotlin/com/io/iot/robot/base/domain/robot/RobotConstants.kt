@@ -85,6 +85,14 @@ object RobotConstants {
         const val STALL_OUTPUT: Double = 0.3
         const val STALL_SPEED_MPS: Double = 0.02
         const val STALL_AFTER_MS: Int = 500
+
+        // wheel_ で始まる値は仮の値。P6b の実機で確かめて決め直す
+        const val WHEEL_FAULT_AFTER_MS: Int = 200
+        const val WHEEL_REVERSE_OUTPUT: Double = 0.3
+        const val WHEEL_REVERSE_MPS: Double = 0.05
+        const val WHEEL_STOP_WAIT_MS: Int = 1000
+        const val WHEEL_STOPPED_MPS: Double = 0.05
+        const val WHEEL_EXCESS_MPS: Double = 0.2
         const val RANGE_STALE_MS: Int = 150
         const val IMU_STALE_MS: Int = 100
         const val ENV_STALE_MS: Int = 5000

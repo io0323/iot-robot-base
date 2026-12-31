@@ -15,19 +15,6 @@ constexpr std::uint32_t kFrontCliffs = CliffFrontLeft | CliffFrontRight;
 constexpr std::uint32_t kRearCliffs = CliffRearLeft | CliffRearRight;
 constexpr int kPowerLowCycles = 2;
 
-// 条件が続いている時間。途切れたら数え直す
-bool lasted(std::optional<Clock::time_point>& since, bool condition, Clock::time_point now,
-            std::int64_t duration_ms) {
-  if (!condition) {
-    since.reset();
-    return false;
-  }
-  if (!since) {
-    since = now;
-  }
-  return now - *since >= milliseconds(duration_ms);
-}
-
 }  // namespace
 
 SafetySupervisor::SafetySupervisor(std::uint32_t restored)
