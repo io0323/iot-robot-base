@@ -242,17 +242,53 @@ H-01〜H-04に合格するまで、床では走らせません。
 
 ## 品質ゲート
 
-| 対象 | 確認すること |
+| 対象 | 確認すること | コマンド | CIのジョブ |
+| --- | --- | --- | --- |
+| C++ | 警告なしのビルド、単体試験、AddressSanitizerとUBSan | `make test-cpp` | `cpp` |
+| C++ | clang-format、clang-tidy | `make lint-cpp` | `cpp` |
+| C++ | `core`の分岐の網羅率90%以上（安全判定は100%） | `make cov-cpp` | `cpp` |
+| Python | ruff、mypyの厳格設定 | `make lint-python` | `python` |
+| Python | pytest。`patrol`、`vision`、`action`、`video`の網羅率85%以上 | `make test-python` | `python` |
+| Kotlin | ktlint | `make lint-kotlin` | `android` |
+| Kotlin | 共通コードの試験、`:domain`の網羅率85%以上 | `make test-kotlin`、`make ios-test` | `android`、`ios` |
+| Kotlin | AndroidとiOSのビルド。公開用に開発用の機能がないこと | `make android-app`、`make ios-app` | `android`、`ios-app` |
+| 共通 | 契約テスト（3言語） | `make test` | `python`、`cpp`、`android` |
+| 共通 | 故障の試験 | `make sim-faults`、`sim-actions`、`sim-patrol` | 同じ名前のジョブ |
+| 共通 | 依存部品の脆弱性の確認 | `make vuln-check` | `vulnerabilities`（週1回も） |
+| 共通 | 秘密の値の混入の確認 | `make secrets-check` | `secrets` |
+| 共通 | 生成物の更新漏れ | `make gen-check` | `python` |
+| 依存の向き | `:domain`がKtorやComposeを、`core`が`hal`の実装を参照していないこと | `make deps-check` | `python` |
+| 版と文書 | 本体、motiond、Android、iOS、`CHANGELOG.md`の版が同じこと。文書の内部リンクが切れていないこと | `make deps-check` | `python` |
+
+### 依存部品の脆弱性
+
+`tools/check_vulnerabilities.py`が、OSVのデータベース（osv.dev）で調べます。外へ送るのは、部品の名前と版だけです。直した版がある「重大」と「高」（CVSSで7.0以上）を不合格にします。
+
+| 対象 | 調べる元 |
 | --- | --- |
-| C++ | 警告なしのビルド、clang-tidy、AddressSanitizerとUBSan、`core`の分岐の網羅率90%以上 |
-| Python | ruff、mypyの厳格設定、pytest。`patrol`、`vision`、`action`の網羅率85%以上 |
-| Kotlin | ktlint、共通コードの試験、AndroidとiOSのビルド、`:domain`の網羅率85%以上 |
-| 共通 | 契約テスト、故障の試験、依存部品の脆弱性の確認、秘密の値の混入の確認 |
-| 依存の向き | `:domain`がKtorやComposeを、`core`が`hal`の実装を参照していないこと |
+| Python | `requirements.lock`と`requirements-dev.lock` |
+| Kotlin | Gradleが実際に選んだ版。間接の依存とビルドの道具も含む。Gradle本体も調べる |
+| C++ | `FetchContent`の取得元のタグ |
+| CI | GitHub Actionsの部品（コミットで固定し、版を横に書く）、gitleaks |
+| シミュレーターのイメージ | 動かすイメージに入っているDebianのパッケージ。Debianが出している情報で、修正の有無を判断する |
+
+調べられないもの、または調べても十分とは言えないものです。0件でも、安全とはみなしません。
+
+| 対象 | 理由 |
+| --- | --- |
+| toml++、GoogleTest | OSVに、過去のものも含めて記録が1件もない。報告がないのか、集められていないのかを区別できない |
+| gitleaksの中の部品 | 配布物の中の部品の一覧を取っていない。通信を切って動かし、影響を抑える |
+| イメージを作る途中だけで使うコンパイラなど | 動かすイメージに残らないので、調べていない |
+| CIの仮想マシン、Xcode、Android SDK、Kotlin/Nativeのコンパイラ | 部品の一覧がない。提供元の更新に従う |
+| 評価が決まっていない脆弱性 | 「不明」として一覧に出す。不合格にはしない |
+
+GitHub Actionsの部品は、OSVが版を比べられず、版を付けて聞くと必ず0件になります。名前で全部を受け取り、版の範囲は手元で比べます。
 
 アクションの結合試験は`make sim-actions`です。behaviorの固まり（P3a-08）は、ばらつきを見るため、CIで別に20回続けて行います。走行中の停止はF-03、F-05、F-07と同じ時間で判定し、操縦する端末の異常な切断は500 ms以内に減速を始めることを確かめます。
 
 CIは変更ごとに単体、契約、短い結合試験を動かします。巡回の結合試験（`make sim-patrol`）も変更ごとに動かし、E-04の5回と、そのほかの2つに分けて並べます。
+
+iOSの画面からの通しの試験は`make ios-e2e`で、手元だけで動かします。不合格のときは、部屋と本体の記録を`app/iosApp/build/ios-e2e-simulator.log`に残します。試験の間の`SENSOR_FAULT`が、どれも開発機の遅れと記録で確かめられたときだけ、その試験を2回までやり直します。記録に秘密の値が見つかったら、残さずに不合格にします。
 
 映像の結合試験は`make sim-video`です。E-10のほか、3分間の受信、5台へ配りながらの巡回、カメラの停止、操作用の接続だけの沈黙、10分間のメモリーを確かめます。E-10の操作の遅延は、指令が中継を通ってから車輪が動き出すまでに、アプリが送るまでの最長の待ち（`drive.min_interval_ms`）を足した値で判定します。CIでは3つに分けて並べます。
 
