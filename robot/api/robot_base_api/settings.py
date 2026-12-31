@@ -7,7 +7,7 @@ from pathlib import Path
 
 from robot_base_common.constants import Drive, Protocol
 
-VERSION = "0.1.0"
+VERSION = "0.9.0"
 DISPLAY_NAME = "ミマワリ"
 MIN_SECRET_CHARS = 32
 

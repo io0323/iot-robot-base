@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 from collections.abc import AsyncIterator, Iterator
+from itertools import pairwise
 from pathlib import Path
 
 import cv2
@@ -73,12 +74,13 @@ async def test_makes_pictures_only_while_someone_watches(path: Path) -> None:
     async with serving(path, device):
         await asyncio.sleep(0.3)
         assert device.shots == 0
-        reader, writer = await asyncio.open_unix_connection(path)
         started = time.monotonic()
+        reader, writer = await asyncio.open_unix_connection(path)
         frames = [await read(reader) for _ in range(31)]
-        fps = 30 / (time.monotonic() - started)
-        assert 13 <= fps <= 17
-        assert [frame.seq for frame in frames] == list(range(1, 32))
+        # 遅れたら古い画像を捨てるので、下限と連番は見ない。15 fps が出ることは P4c-04 で確かめる
+        made = device.shots
+        assert (made - 1) / (time.monotonic() - started) <= 17
+        assert all(before.seq < after.seq for before, after in pairwise(frames))
         ages = [time.time() * 1000 - frames[-1].captured_at_ms]
         assert 0 <= ages[0] < 200
         image = cv2.imdecode(np.frombuffer(frames[0].jpeg, np.uint8), cv2.IMREAD_COLOR)
@@ -90,7 +92,7 @@ async def test_makes_pictures_only_while_someone_watches(path: Path) -> None:
         assert device.shots == shots
         # 見る相手が戻れば、続きの番号で作る
         reader, writer = await asyncio.open_unix_connection(path)
-        assert (await read(reader)).seq > 31
+        assert (await read(reader)).seq > frames[-1].seq
         writer.close()
 
 

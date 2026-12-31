@@ -28,7 +28,8 @@ endif
 IOS_FRAMEWORK := app/iosShared/build/bin/iosSimulatorArm64/debugFramework/RobotBaseShared.framework
 
 .PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
-	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-video sim-qr vision-accuracy app-e2e android-app ios-framework ios-app ios-test ios-e2e
+	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-video sim-qr vision-accuracy app-e2e android-app ios-framework ios-app ios-test ios-e2e \
+	secrets-check vuln-check licenses FORCE
 
 setup: .venv/.stamp
 
@@ -91,8 +92,36 @@ lint-cpp: setup $(MOTIOND_BUILD)/build.ninja
 lint-kotlin:
 	$(GRADLE) ktlintCheck
 
+# 依存の向き、4つの版、文書のリンク
 deps-check: setup
 	$(PY) tools/check_deps.py
+	$(PY) tools/check_versions.py
+	$(PY) tools/check_links.py
+
+# これまでの全部のコミットに、秘密の値がないかを調べる。中身を外へ送れないように、通信を切って動かす
+GITLEAKS := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+secrets-check:
+	docker run --rm --network none -v "$(CURDIR):/repo" -w /repo $(GITLEAKS) git --redact --verbose /repo
+
+# 依存部品の既知の脆弱性。外へ送るのは、部品の名前と版だけ（OQ-37）。
+# Debian のパッケージは、キャッシュを使わずに入れ直してから調べる
+DEPENDENCIES := app/build/dependencies.txt
+$(DEPENDENCIES): FORCE
+	$(GRADLE) listDependencies
+
+vuln-check: setup $(DEPENDENCIES)
+	mkdir -p simulator/build
+	for target in robot sim; do \
+		docker build --quiet --pull --no-cache-filter base --file simulator/Dockerfile --target $$target --tag robot-base-check-$$target . ; \
+		docker run --rm --network none --entrypoint dpkg-query robot-base-check-$$target \
+			-W -f='$${source:Package} $${source:Version}\n' | sort -u > simulator/build/packages-$$target.txt; \
+	done
+	$(PY) tools/check_vulnerabilities.py --kotlin $(DEPENDENCIES) \
+		--image simulator/build/packages-robot.txt --image simulator/build/packages-sim.txt
+
+# 使っている部品のライセンスの一覧を作り直す
+licenses: setup $(DEPENDENCIES)
+	$(PY) tools/list_licenses.py $(DEPENDENCIES)
 
 check: gen-check lint test
 
@@ -146,8 +175,13 @@ app-e2e: sim-build
 sim-qr: setup simulator/.pairing.secret
 	@PYTHONPATH=$(PACKAGES) $(PY) tools/pairing_qr.py --secret-file simulator/.pairing.secret $(if $(HOST),--host $(HOST))
 
-android-app:
-	$(GRADLE) :androidApp:assembleDebug
+ANDROID_APPS := app/androidApp/build/outputs/apk
+
+# デバッグ版と、署名なしの公開用を作り、公開用に開発用の機能がないことを調べる
+android-app: setup
+	$(GRADLE) :androidApp:assembleDebug :androidApp:assembleRelease
+	$(PY) tools/check_android_app.py $(ANDROID_APPS)/debug/androidApp-debug.apk \
+		$(ANDROID_APPS)/release/androidApp-release-unsigned.apk
 
 ios-framework:
 	$(GRADLE) :data:compileKotlinIosSimulatorArm64 :iosShared:linkDebugFrameworkIosSimulatorArm64
@@ -168,14 +202,12 @@ ios-test:
 	$(GRADLE) :domain:iosSimulatorArm64Test :data:iosSimulatorArm64Test :presentation:iosSimulatorArm64Test
 
 # 画面からの通しの試験。登録の受付は起動から10分で閉じるので、ビルドを終えてから起動する。
-# 記録には、打ち込んだ登録の文字列が残る。自分だけが読めるようにし、画面には結果の行だけを出す
-ios-e2e: sim-build
+# 不合格のときは、部屋と本体の記録を $(IOS_APPS)/ios-e2e*-simulator.log に残す。CASES="testReconnects" のように選べる
+ios-e2e: setup sim-build
 	mkdir -p $(IOS_APPS)
 	device=$$(tools/ios_simulator.sh); umask 077; \
 		run="$(IOS_BUILD) -scheme iosApp -destination id=$$device -derivedDataPath $(IOS_APPS)/e2e"; \
 		$$run build-for-testing > $(IOS_APPS)/ios-e2e-build.log 2>&1 || { tail -30 $(IOS_APPS)/ios-e2e-build.log; exit 1; }; \
 		$(MAKE) sim-up || exit 1; \
-		export TEST_RUNNER_ROBOT_BASE_PAIRING="robot-base://pair?id=robot-base-01&host=127.0.0.1&port=8080&s=$$(cat simulator/.pairing.secret)"; \
-		status=0; $$run test-without-building > $(IOS_APPS)/ios-e2e.log 2>&1 || status=$$?; \
-		grep -E "error:|RETRY|Test Case .*(passed|failed)|\*\* TEST" $(IOS_APPS)/ios-e2e.log | grep -v "robot-base://"; \
-		xcrun simctl shutdown $$device; $(MAKE) sim-down; exit $$status
+		status=0; PYTHONPATH=$(PACKAGES) $(CURDIR)/$(PY) simulator/ios_e2e.py $$run || status=$$?; \
+		xcrun simctl shutdown $$device; exit $$status

@@ -8,12 +8,16 @@ final class RobotAppTests: XCTestCase {
         continueAfterFailure = false
         try VirtualRoom.reset(scenario: "default")
         app.launch()
-        // 部屋の遅れで本体が止まった不合格を、アプリの不具合と見分ける
+        // 部屋の記録のどこを見るかを、simulator/ios_e2e.py に知らせる
+        let started = Date()
         addTeardownBlock { [self] in
-            if (testRun?.totalFailureCount ?? 0) > 0 {
-                let fault = text("センサーか車輪に異常があります").exists
-                print("RETRY なし：不合格のとき、SENSOR_FAULT は\(fault ? "出ていた" : "出ていない")")
-            }
+            let test = name.split(separator: " ").last?.dropLast() ?? "?"
+            let failed = (testRun?.totalFailureCount ?? 0) > 0
+            // ほかの原因の不合格を、開発機の遅れのせいにしないため、不合格の時に画面に出ていたかも知らせる
+            let fault = failed && text("センサーか車輪に異常があります").exists
+            let times = [started, Date()].map { $0.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+            let result = failed ? (fault ? "不合格 SENSOR_FAULT" : "不合格") : "合格"
+            print("CASE \(test) \(times.joined(separator: " ")) \(result)")
         }
     }
 
@@ -139,23 +143,16 @@ final class RobotAppTests: XCTestCase {
         wait(for: "まだありません")
     }
 
-    /// 開発機の負荷で部屋の計算が遅れると、本体は異常とみて止まる。その停止だけを、記録を残してやり直す（OQ-27）。
+    /// 途中で止まったら不合格にする。やり直すかは、simulator/ios_e2e.py が記録を見て決める（OQ-27）。
     private func finishPatrol() throws {
         let finished = "巡回を終えて、出発点に戻りました"
-        for attempt in 1...3 {
-            try VirtualRoom.reset(scenario: "patrol")
-            clearStops()
-            tap("巡回を始める")
-            let ended = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", finished, "途中で止まりました")
-            let result = app.descendants(matching: .any).matching(ended).firstMatch
-            XCTAssertTrue(result.waitForExistence(timeout: 120), "巡回が終わらない")
-            if text(finished).exists {
-                return
-            }
-            XCTAssertTrue(text("センサーか車輪に異常があります").exists, "巡回が途中で止まった")
-            print("RETRY 巡回 \(attempt)回目：SENSOR_FAULT。部屋の記録の world.late と時刻を比べること")
-        }
-        XCTFail("3回とも、巡回が SENSOR_FAULT で止まった")
+        try VirtualRoom.reset(scenario: "patrol")
+        clearStops()
+        tap("巡回を始める")
+        let ended = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", finished, "途中で止まりました")
+        let result = app.descendants(matching: .any).matching(ended).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 120), "巡回が終わらない")
+        XCTAssertTrue(text(finished).exists, "巡回が途中で止まった")
     }
 
     private func element(_ label: String) -> XCUIElement {

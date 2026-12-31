@@ -153,6 +153,19 @@ TEST(TiltEstimator, FollowsTheGyroAndIsCorrectedByGravity) {
   EXPECT_NEAR(tilt.tilt_deg(), 180.0, 1e-6);
 }
 
+// 真後ろで角度の符号が変わる。ここで折り返しを誤ると、重力での補正が逆に働く
+TEST(TiltEstimator, KeepsTheAngleThroughAWholeTurn) {
+  constexpr double kDegrees = 180 / 3.14159265358979;
+  TiltEstimator tilt;
+  tilt.reset({0, 0, 9.8}, {0, 0, 0});
+  for (int i = 1; i <= 130; ++i) {
+    const double angle = 0.05 * i;
+    tilt.update({0, 9.8 * std::sin(angle), 9.8 * std::cos(angle)}, {angle, 0, 0});
+    const double expected = std::abs(std::remainder(angle * kDegrees, 360.0));
+    ASSERT_NEAR(tilt.tilt_deg(), expected, 1e-3) << angle;
+  }
+}
+
 TEST(StallDetector, DetectsAfterTheTimeOnly) {
   StallDetector stall;
   EXPECT_FALSE(stall.update(0.31, 0.0, kStart));
