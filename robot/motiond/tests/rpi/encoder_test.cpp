@@ -46,7 +46,9 @@ class EncoderTest : public ::testing::Test {
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    // 取り出した分を、数え終えるまで待つ
+    // 取り出した分を、数え終えるまで待つ。番号の飛びを待つ時間も過ぎさせる
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    board.clock.advance(std::chrono::milliseconds(10));
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   [[nodiscard]] bool ok() const { return counter->ok(board.clock.now()); }
@@ -89,6 +91,60 @@ TEST_F(EncoderTest, OneLostEdgeIsCountedButDoesNotStop) {
   // 失った1つと、次に A 相が来るまでの向きの誤り（1つで2つ分）と、合わせ直す1つ
   EXPECT_NEAR(static_cast<double>(counter->left()), 10.0, 4.0);
   EXPECT_TRUE(ok());
+}
+
+// 線ごとのスレッドが積む順番は、割り込みの順番と違うことがある（gpio-sim で見つけた）
+TEST_F(EncoderTest, SwappedDeliveryIsPutBackInOrder) {
+  open();
+  {
+    const std::lock_guard lock(board.edges_mutex);
+    std::vector<rpi::EdgeEvent> edges;
+    for (std::uint32_t i = 0; i < 400; ++i) {
+      const bool rising = i % 4 < 2;
+      edges.push_back({kLines[i % 2], rising, ++sequence});
+    }
+    // 隣どうし、3つ離れた所、まとめて読む境目をまたぐ所
+    for (std::size_t i = 0; i + 8 < edges.size(); i += 8) {
+      std::swap(edges[i], edges[i + 1]);
+      std::swap(edges[i + 3], edges[i + 6]);
+    }
+    std::swap(edges[63], edges[64]);
+    board.edges.assign(edges.begin(), edges.end());
+  }
+  drain();
+  EXPECT_EQ(counter->left(), 400);
+  EXPECT_EQ(counter->errors(), 0u);
+  EXPECT_TRUE(ok());
+}
+
+TEST(EdgeSorter, WaitsBrieflyThenCountsTheLoss) {
+  rpi::EdgeSorter sorter;
+  const rpi::Clock::time_point start{std::chrono::seconds(1)};
+  rpi::EdgeEvent event;
+  std::uint32_t lost = 0;
+  // 最初の番号が来ていなければ、最初の取りこぼしとして待つ
+  EXPECT_TRUE(sorter.push({17, true, 2}, start));
+  EXPECT_FALSE(sorter.take(start, event, lost));
+  EXPECT_TRUE(sorter.push({27, true, 1}, start));
+  EXPECT_TRUE(sorter.take(start, event, lost));
+  EXPECT_EQ(event.sequence, 1u);
+  EXPECT_TRUE(sorter.take(start, event, lost));
+  EXPECT_EQ(lost, 0u);
+  EXPECT_TRUE(sorter.push({17, false, 5}, start));
+  EXPECT_FALSE(sorter.take(start + std::chrono::milliseconds(4), event, lost));
+  EXPECT_TRUE(sorter.take(start + std::chrono::milliseconds(5), event, lost));
+  EXPECT_EQ(lost, 2u);
+  // 後から届いた分を、二重に数えない
+  EXPECT_TRUE(sorter.push({17, false, 4}, start));
+  EXPECT_FALSE(sorter.take(start, event, lost));
+  // いっぱいになったら、待たずに進める
+  for (std::uint32_t i = 0; i < 16; ++i) {
+    EXPECT_TRUE(sorter.push({17, true, 8 + i}, start));
+  }
+  EXPECT_FALSE(sorter.push({17, true, 24}, start));
+  EXPECT_TRUE(sorter.take(start, event, lost));
+  EXPECT_EQ(event.sequence, 8u);
+  EXPECT_EQ(lost, 4u);
 }
 
 TEST_F(EncoderTest, RepeatedErrorsAreAFaultUntilTheyStop) {

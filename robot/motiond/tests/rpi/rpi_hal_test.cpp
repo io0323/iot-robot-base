@@ -24,6 +24,8 @@ class RpiHalTest : public ::testing::Test {
     loop.reset();
     hal.reset();
     board.log.clear();
+    board.edges.clear();
+    sequence = 0;
     hal = std::make_unique<rpi::RpiHal>(os, test::rpi_config());
     loop = std::make_unique<core::ControlLoop>(*hal, test::default_config(), nullptr, 0);
     in = {};

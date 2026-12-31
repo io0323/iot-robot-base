@@ -15,6 +15,8 @@ constexpr std::chrono::milliseconds kDeadAfter{core::constants::safety::kImuStal
 // 仮の値。実機で、走行中の誤りの数を測って決める
 constexpr std::chrono::milliseconds kErrorWindow{200};
 constexpr std::uint32_t kErrorLimit = 10;
+// 番号が飛んだとき、遅れて届くのを待つ時間。短い入れ替わりだけを直す
+constexpr std::chrono::milliseconds kReorderWait{5};
 
 }  // namespace
 
@@ -41,6 +43,45 @@ void ErrorWindow::add(std::uint32_t errors, Clock::time_point now) {
     count_ = kErrorLimit;
     failed_until_ = now + kErrorWindow;
   }
+}
+
+bool EdgeSorter::push(const EdgeEvent& event, Clock::time_point now) {
+  if (size_ == waiting_.size()) {
+    return false;
+  }
+  since_ = size_ == 0 ? now : since_;
+  std::size_t at = size_++;
+  for (; at > 0 && static_cast<std::int32_t>(event.sequence - waiting_[at - 1].sequence) > 0;
+       --at) {
+    waiting_[at] = waiting_[at - 1];
+  }
+  waiting_[at] = event;
+  return true;
+}
+
+bool EdgeSorter::take(Clock::time_point now, EdgeEvent& event, std::uint32_t& lost) {
+  // 並びは、番号の大きい順。最後が一番古い
+  while (size_ > 0) {
+    const EdgeEvent& oldest = waiting_[size_ - 1];
+    const auto gap = static_cast<std::int32_t>(oldest.sequence - next_);
+    if (gap < 0) {
+      // 取りこぼしと決めた後に届いた。もう数えてあるので捨てる
+      --size_;
+      continue;
+    }
+    if (gap > 0) {
+      if (size_ < waiting_.size() && now - since_ < kReorderWait) {
+        return false;
+      }
+      lost += static_cast<std::uint32_t>(gap);
+    }
+    event = oldest;
+    next_ = event.sequence + 1;
+    --size_;
+    since_ = now;
+    return true;
+  }
+  return false;
 }
 
 EncoderCounter::EncoderCounter(Os& os, std::unique_ptr<Inputs> inputs, const RpiConfig& config)
@@ -71,15 +112,21 @@ bool EncoderCounter::ok(Clock::time_point now) const {
 }
 
 std::uint32_t EncoderCounter::count(const EdgeEvent& event) {
-  const std::uint32_t lost = first_ ? 0 : event.sequence - last_sequence_ - 1;
-  first_ = false;
-  last_sequence_ = event.sequence;
   const bool left = event.pin == pins::kEncoderLeftA || event.pin == pins::kEncoderLeftB;
   const bool is_a = event.pin == pins::kEncoderLeftA || event.pin == pins::kEncoderRightA;
   const std::size_t side = left ? 0 : 1;
   const int step = phases_[side].step(is_a, event.rising);
   counts_[side] += std::int64_t{step} * sign_[side];
-  return lost + (step == 0 ? 1 : 0);
+  return step == 0 ? 1 : 0;
+}
+
+std::uint32_t EncoderCounter::drain(Clock::time_point now) {
+  std::uint32_t errors = 0;
+  EdgeEvent event;
+  while (sorter_.take(now, event, errors)) {
+    errors += count(event);
+  }
+  return errors;
 }
 
 void EncoderCounter::run() {
@@ -91,12 +138,15 @@ void EncoderCounter::run() {
       failed_ = true;
       return;
     }
+    const auto now = os_.now();
     std::uint32_t errors = 0;
     for (std::size_t i = 0; i < static_cast<std::size_t>(size); ++i) {
-      errors += count(events_[i]);
+      while (!sorter_.push(events_[i], now)) {
+        errors += drain(now);
+      }
     }
+    errors += drain(now);
     errors_ += errors;
-    const auto now = os_.now();
     window.add(errors, now);
     failed_ = window.failed(now);
     alive_at_ = now.time_since_epoch().count();

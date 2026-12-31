@@ -36,6 +36,24 @@ class ErrorWindow {
   std::uint32_t count_{0};
 };
 
+// 通し番号の順に並べ直す。
+// カーネルは、割り込みで番号を付けてから、線ごとの別のスレッドで列に積む。
+// A相とB相が入れ替わって届くと、向きを逆に数え、取りこぼしとも見誤る
+class EdgeSorter {
+ public:
+  // いっぱいなら false。take で取り出してから、もう一度渡す
+  bool push(const EdgeEvent& event, Clock::time_point now);
+  // 次の番号があれば取り出す。待っても来ない番号は、lost に数えて飛ばす
+  bool take(Clock::time_point now, EdgeEvent& event, std::uint32_t& lost);
+
+ private:
+  static constexpr std::size_t kSize = 16;
+  std::array<EdgeEvent, kSize> waiting_{};
+  std::size_t size_{0};
+  std::uint32_t next_{1};  // カーネルの番号は 1 から始まる
+  Clock::time_point since_{};
+};
+
 // 専用のスレッドで、左右のエンコーダーのエッジを数える
 class EncoderCounter {
  public:
@@ -54,14 +72,14 @@ class EncoderCounter {
  private:
   static constexpr std::size_t kBatch = 64;
   void run();
+  std::uint32_t drain(Clock::time_point now);
   std::uint32_t count(const EdgeEvent& event);
 
   Os& os_;
   std::unique_ptr<Inputs> inputs_;
   std::array<int, 2> sign_;
   std::array<Quadrature, 2> phases_;
-  std::uint32_t last_sequence_{0};
-  bool first_{true};
+  EdgeSorter sorter_;
   std::array<EdgeEvent, kBatch> events_{};
 
   std::array<std::atomic<std::int64_t>, 2> counts_{};

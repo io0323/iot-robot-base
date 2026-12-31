@@ -11,7 +11,6 @@
 #include <iostream>
 #include <string>
 #include <thread>
-#include <vector>
 
 #include "robot_base/hal/rpi/encoder.hpp"
 #include "robot_base/hal/rpi/pins.hpp"
@@ -104,26 +103,12 @@ class Recording : public rpi::Inputs {
   bool read(bool* high, std::size_t count) override { return inputs_->read(high, count); }
   int wait_edges(rpi::EdgeEvent* events, std::size_t capacity, milliseconds timeout) override {
     errno = 0;
-    const auto began = std::chrono::steady_clock::now();
     const int size = inputs_->wait_edges(events, capacity, timeout);
-    const int code = errno;
     if (size < 0) {
-      error_ = code;
+      error_ = errno;
     }
-    trace.push_back({size, code, size > 0 ? events[0].sequence : 0,
-                     size > 0 ? events[size - 1].sequence : 0, size > 0 ? events[0].pin : 0,
-                     (std::chrono::steady_clock::now() - began) / std::chrono::microseconds(1)});
     return size;
   }
-
-  struct Entry {
-    int size;
-    int code;
-    std::uint32_t first, last;
-    unsigned pin;
-    std::int64_t us;
-  };
-  static inline std::vector<Entry> trace;
 
  private:
   std::unique_ptr<rpi::Inputs> inputs_;
@@ -140,8 +125,6 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   auto edges = os->open_inputs(lines.data(), pulls.data(), lines.size(), true);
   ASSERT_NE(edges, nullptr);
   std::atomic<int> error{0};
-  Recording::trace.clear();
-  Recording::trace.reserve(100000);
   rpi::EncoderCounter counter(*os, std::make_unique<Recording>(std::move(edges), error), {});
   for (int turn = 0; turn < 250; ++turn) {
     for (const bool high : {true, false}) {
@@ -160,20 +143,6 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   std::cout << "drain_ms=" << (std::chrono::steady_clock::now() - written) / milliseconds(1)
             << '\n';
   std::this_thread::sleep_for(milliseconds(30));
-  const auto checked = os->now();
-  const bool fine = counter.ok(checked);
-  if (!fine || counter.left() != 1000 || counter.right() != -1000) {
-    std::cout << "TRACE ok=" << fine << " left=" << counter.left() << " right=" << counter.right()
-              << " errors=" << counter.errors() << " n=" << Recording::trace.size() << '\n';
-    for (std::size_t i = 0; i < Recording::trace.size(); ++i) {
-      const auto& e = Recording::trace[i];
-      if (i < 4 || i + 6 > Recording::trace.size() || e.size < 0) {
-        std::cout << "TRACE " << i << " size=" << e.size << " errno=" << e.code
-                  << " seq=" << e.first << "-" << e.last << " pin=" << e.pin << " us=" << e.us
-                  << '\n';
-      }
-    }
-  }
   EXPECT_EQ(counter.left(), 1000);
   EXPECT_EQ(counter.right(), -1000);
   EXPECT_EQ(counter.errors(), 0u);
