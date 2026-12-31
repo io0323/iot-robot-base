@@ -99,6 +99,23 @@ jobs:
           device=$(tools/ios_simulator.sh)
           SIMCTL_CHILD_ROBOT_BASE_PROXY=127.0.0.1:18999 xcrun simctl spawn "$device" \
             "$PWD/app/data/build/bin/iosSimulatorArm64/debugTest/test.kexe" --ktest_filter='*IosNetworkTest.*'
+
+  # 公開用の最適化に20分以上かかるので、試験と分けて同時に動かす
+  ios-app:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
       - run: make ios-app
 
   sim-smoke:
