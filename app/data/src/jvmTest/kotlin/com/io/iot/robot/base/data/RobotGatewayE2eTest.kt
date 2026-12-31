@@ -118,10 +118,12 @@ class RobotGatewayE2eTest {
                 step("確認して操縦する") {
                     first.acknowledge()
                     first.startDriving()
+                    // 首の角度は、初めての指令で中央に落ち着くまで分からない。走りながら待つと、後の手順で壁に着く
+                    first.headStick.value = StickInput(x = 0.0, y = 1.0)
+                    first.awaitStatus { it.headPanDeg != null }
+                    first.headStick.value = StickInput.CENTER
                     drivesForward(first)
                     first.headStick.value = StickInput(x = -1.0, y = 0.0)
-                    // 初めての指令なので、首が中央に落ち着くまで待ってから動く
-                    first.awaitStatus { it.headPanDeg != null }
                     delay(500)
                     first.headStick.value = StickInput.CENTER
                     first.awaitStatus { (it.headPanDeg ?: 0.0) > 10 }
