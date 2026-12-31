@@ -39,7 +39,7 @@
 | nlohmann/json、toml++、GoogleTest | 3.12.0、3.5.2、1.18.0 |
 
 - **未確認**：Android Gradle PluginとGradleの組み合わせは、P1で決めます。Kotlin 2.5.0と合わない部品があれば、Kotlinを下げて全体をそろえます。
-- **OpenCV、NumPy、Picamera2、libgpiod**：pipで入れず、Raspberry Pi OS（Debian 13系）のパッケージを使います。コンテナも同じDebianにし、実機と版をそろえます。
+- **OpenCV、NumPy、Picamera2、libgpiod（2.2系）**：pipで入れず、Raspberry Pi OS（Debian 13系）のパッケージを使います。コンテナも同じDebianにし、実機と版をそろえます。
 - **言語**：Pythonは3.13、C++は17、AndroidのtargetSdkは37、minSdkは28です。
 
 ## フォルダ構成
@@ -66,7 +66,7 @@ iot-robot-base/
     api/             robot_base_api（ws, http, auth, lease）
     deploy/          systemd, config.txt の例, robot.toml
   simulator/         robot_base_sim（world, sensors, camera, faults）
-  hardware/          回路図、部品表、配線
+  hardware/          回路図、部品表、配線表、電気の計算
   docs/              設計書、open-questions.md、試験記録
 ```
 

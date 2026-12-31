@@ -96,11 +96,12 @@ lint-cpp: setup $(MOTIOND_BUILD)/build.ninja
 lint-kotlin:
 	$(GRADLE) ktlintCheck
 
-# 依存の向き、4つの版、文書のリンク
+# 依存の向き、4つの版、文書のリンク、配線表の番号
 deps-check: setup
 	$(PY) tools/check_deps.py
 	$(PY) tools/check_versions.py
 	$(PY) tools/check_links.py
+	$(PY) tools/check_wiring.py
 
 # これまでの全部のコミットに、秘密の値がないかを調べる。中身を外へ送れないように、通信を切って動かす
 GITLEAKS := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
