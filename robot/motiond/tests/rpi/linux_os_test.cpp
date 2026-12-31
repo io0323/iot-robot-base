@@ -3,7 +3,10 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <atomic>
+#include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -92,6 +95,26 @@ TEST_F(GpioSimTest, InputsKeepTheirOrder) {
   }
 }
 
+// 失敗した理由を残す
+class Recording : public rpi::Inputs {
+ public:
+  Recording(std::unique_ptr<rpi::Inputs> inputs, std::atomic<int>& error)
+      : inputs_(std::move(inputs)), error_(error) {}
+  bool read(bool* high, std::size_t count) override { return inputs_->read(high, count); }
+  int wait_edges(rpi::EdgeEvent* events, std::size_t capacity, milliseconds timeout) override {
+    errno = 0;
+    const int size = inputs_->wait_edges(events, capacity, timeout);
+    if (size < 0) {
+      error_ = errno;
+    }
+    return size;
+  }
+
+ private:
+  std::unique_ptr<rpi::Inputs> inputs_;
+  std::atomic<int>& error_;
+};
+
 TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   const std::array<unsigned, 4> lines{pins::kEncoderLeftA, pins::kEncoderLeftB,
                                       pins::kEncoderRightA, pins::kEncoderRightB};
@@ -101,7 +124,8 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   const std::array<rpi::Pull, 4> pulls{};
   auto edges = os->open_inputs(lines.data(), pulls.data(), lines.size(), true);
   ASSERT_NE(edges, nullptr);
-  rpi::EncoderCounter counter(*os, std::move(edges), {});
+  std::atomic<int> error{0};
+  rpi::EncoderCounter counter(*os, std::make_unique<Recording>(std::move(edges), error), {});
   for (int turn = 0; turn < 250; ++turn) {
     for (const bool high : {true, false}) {
       drive(lines[0], high);
@@ -123,6 +147,7 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   EXPECT_EQ(counter.right(), -1000);
   EXPECT_EQ(counter.errors(), 0u);
   EXPECT_TRUE(counter.ok(os->now()));
+  EXPECT_EQ(error, 0) << std::strerror(error);
 }
 
 }  // namespace
