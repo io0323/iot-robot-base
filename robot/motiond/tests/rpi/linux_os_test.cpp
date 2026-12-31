@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <thread>
 
@@ -109,7 +110,15 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
       drive(lines[2], high);
     }
   }
-  std::this_thread::sleep_for(milliseconds(100));
+  // 数えるスレッドが止まったのか、混んだ機械で遅れただけなのかを、かかった時間で見分ける
+  const auto written = std::chrono::steady_clock::now();
+  while (counter.right() != -1000 &&
+         std::chrono::steady_clock::now() - written < std::chrono::seconds(2)) {
+    std::this_thread::sleep_for(milliseconds(1));
+  }
+  std::cout << "drain_ms=" << (std::chrono::steady_clock::now() - written) / milliseconds(1)
+            << '\n';
+  std::this_thread::sleep_for(milliseconds(30));
   EXPECT_EQ(counter.left(), 1000);
   EXPECT_EQ(counter.right(), -1000);
   EXPECT_EQ(counter.errors(), 0u);

@@ -15,6 +15,10 @@ echo "libgpiod $(pkg-config --modversion libgpiod)"
 cmake -S robot/motiond -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DROBOT_BASE_SANITIZE=ON -DROBOT_BASE_RPI=ON
 cmake --build "$build_dir"
+if [[ -n ${ROBOT_BASE_GPIO_SIM:-} ]]; then
+  # 本物の割り込みを通すので、ほかの試験と重ねず、繰り返して確かめる
+  "$build_dir/motiond_tests" --gtest_filter='GpioSimTest.*' --gtest_repeat=20 --gtest_brief=1
+fi
 ctest --test-dir "$build_dir" --output-on-failure -j4
 # libgpiod がある所でしか調べられないファイル
 python3 -m venv /tmp/tidy
