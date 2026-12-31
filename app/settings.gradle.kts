@@ -16,4 +16,4 @@ dependencyResolutionManagement {
     }
 }
 
-include(":domain", ":data", ":presentation", ":androidApp")
+include(":domain", ":data", ":presentation", ":androidApp", ":iosShared")

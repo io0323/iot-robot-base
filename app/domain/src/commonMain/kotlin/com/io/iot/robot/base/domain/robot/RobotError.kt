@@ -32,6 +32,9 @@ enum class RobotError {
     SECRET_UNREADABLE,
     NOT_SUPPORTED,
 
+    /** OS が、ローカルネットワークの許可がないことを示した。推測では使わない。 */
+    NETWORK_DENIED,
+
     /** この端末の保存に失敗した。 */
     STORAGE_FAILED,
     UNKNOWN,

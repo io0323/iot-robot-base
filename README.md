@@ -6,9 +6,9 @@
 
 ## 今できること、できないこと
 
-| できること（P4c まで） | まだできないこと |
+| できること（P5a まで） | まだできないこと |
 | --- | --- |
-| Android のアプリから、仮想のロボットを登録して操縦する（前進、後退、旋回、首） | iOS のアプリの画面（P5）。今はビルドできるだけ |
+| Android と iOS のアプリから、仮想のロボットを登録して操縦する（前進、後退、旋回、首） | iPhone の実機での確認。iOS はシミュレーターでだけ確かめている |
 | 障害物、段差、傾き、通信断などで止まり、人が確認するまで止まり続ける | 実機での動作（P6）。本物のカメラとセンサーも含む |
 | 緊急停止と解除（behavior が固まっていても止まる） | 映像の録画、音声、外出先からの視聴 |
 | 端末の登録と解除、1台だけが持つ操縦権 | |
@@ -36,7 +36,7 @@
 | `robot/motiond/` | 走行と安全を受け持つ C++ のプロセス |
 | `robot/behavior/`、`robot/api/`、`robot/common/` | 動作の決定、アプリの受付、共通の処理（Python） |
 | `simulator/` | 仮想の部屋と、故障を起こす操作 |
-| `app/` | スマホアプリ（`domain`、`data`、`presentation`、`androidApp`、`iosApp`） |
+| `app/` | スマホアプリ（`domain`、`data`、`presentation`、`androidApp`、`iosShared`、`iosApp`） |
 | `docs/` | 設計書、決定の記録、未決の論点 |
 
 ## 準備
@@ -105,6 +105,7 @@ make android-app   # app/androidApp/build/outputs/apk/debug/ に APK ができ�
 | --- | --- |
 | 実機（開発機と同じ Wi-Fi） | `make sim-qr HOST=<開発機のアドレス>` の QR コードを、「新しいロボットを登録する」から読み取る |
 | エミュレーター | 下のコマンドで作った文字列を、「開発用」の欄に貼り付ける。秘密の値を含むので、共有しない |
+| iOS シミュレーター | 同じ文字列の `10.0.2.2` を `127.0.0.1` に変えて、「開発用」の欄に貼り付ける |
 
 ```bash
 echo "robot-base://pair?id=robot-base-01&host=10.0.2.2&port=8080&s=$(cat simulator/.pairing.secret)"
@@ -112,7 +113,7 @@ echo "robot-base://pair?id=robot-base-01&host=10.0.2.2&port=8080&s=$(cat simulat
 
 「確認しました」、「操縦を始める」の順に押し、左のスティックで走らせます。止まった後は、理由を確認するまで動きません。
 
-貼り付け欄と `10.0.2.2` への接続は、デバッグ版にだけあります。シミュレーターは mDNS を出さないので、「同じWi-Fiのロボット」には表示されません。
+貼り付け欄と、`10.0.2.2`、`127.0.0.1` への接続は、デバッグ版にだけあります。シミュレーターは mDNS を出さないので、「同じWi-Fiのロボット」には表示されません。
 
 ## 開発
 
@@ -123,7 +124,9 @@ echo "robot-base://pair?id=robot-base-01&host=10.0.2.2&port=8080&s=$(cat simulat
 | `make gen` | `protocol/` から3言語の定数とテスト用データを作る |
 | `make android-app` | Android のデバッグ版 |
 | `make app-e2e` | アプリの通信の部分と、シミュレーターの結合試験 |
-| `make ios-framework`、`make ios-app` | iOS シミュレーター用のフレームワークとアプリ |
+| `make ios-app` | iOS シミュレーター用のアプリ。デバッグ版と公開用を作り、公開用に開発用の機能がないことを調べる |
+| `make ios-test` | 共通の試験を、iOS シミュレーターで動かす |
+| `make ios-e2e` | 登録、操縦、緊急停止、再接続、巡回、アクションを、iOS シミュレーターの画面から通す。専用の `robot-base-test` を作って使う |
 
 上限値や時間を変えるときは `protocol/constants.json` を直し、`make gen` を実行します。生成されたファイルは手で直しません。
 

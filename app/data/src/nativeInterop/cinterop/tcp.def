@@ -1,0 +1,67 @@
+language = Objective-C
+package = com.io.iot.robot.base.data.tcp
+compilerOpts = -fobjc-arc
+linkerOpts = -framework Network -framework Foundation
+---
+#import <Foundation/Foundation.h>
+#import <Network/Network.h>
+
+// Network の部品の値を Kotlin へ渡すと、変換の途中で落ちることがある。
+// ここで受け取り、Kotlin へは中身と成否だけを渡す。
+
+typedef void (^RobotTcpDone)(BOOL succeeded);
+typedef void (^RobotTcpReceived)(NSData *_Nullable data, BOOL ended);
+
+static id _Nonnull robot_tcp_create(NSString *_Nonnull host, NSString *_Nonnull port) {
+    nw_parameters_t parameters =
+        nw_parameters_create_secure_tcp(NW_PARAMETERS_DISABLE_PROTOCOL, ^(nw_protocol_options_t tcp) {
+            // 小さい指令をまとめて送ると、走行の指令が遅れる
+            nw_tcp_options_set_no_delay(tcp, true);
+        });
+    nw_parameters_set_prefer_no_proxy(parameters, true);
+    nw_connection_t connection =
+        nw_connection_create(nw_endpoint_create_host(host.UTF8String, port.UTF8String), parameters);
+    // 通知は、このキューへ順番に届く
+    nw_connection_set_queue(connection, dispatch_queue_create("robot-base.tcp", DISPATCH_QUEUE_SERIAL));
+    return connection;
+}
+
+// opened は2回以上呼ぶことがある
+static void robot_tcp_open(id _Nonnull connection, RobotTcpDone _Nonnull opened) {
+    nw_connection_t target = connection;
+    dispatch_queue_t reports = dispatch_queue_create("robot-base.tcp.report", DISPATCH_QUEUE_SERIAL);
+    __weak nw_connection_t weak = target;
+    nw_connection_set_state_changed_handler(target, ^(nw_connection_state_t state, nw_error_t error) {
+        nw_connection_t current = weak;
+        if (state == nw_connection_state_ready && current != nil) {
+            // 代理を使わない指定は「優先」でしかない。直接つなげないと代理へ回るので、トークンを送る前に確かめる
+            nw_connection_access_establishment_report(current, reports, ^(nw_establishment_report_t report) {
+                opened(report != nil && !nw_establishment_report_get_used_proxy(report));
+            });
+        } else if (state == nw_connection_state_waiting || state == nw_connection_state_failed ||
+                   state == nw_connection_state_cancelled) {
+            // 待っても、つなぎ直しは呼び出し側が決める
+            opened(NO);
+        }
+    });
+    nw_connection_start(target);
+}
+
+static void robot_tcp_receive(id _Nonnull connection, RobotTcpReceived _Nonnull received) {
+    nw_connection_receive(
+        connection, 1, 65536, ^(dispatch_data_t content, nw_content_context_t context, bool complete, nw_error_t error) {
+            received((NSData *)content, complete || error != nil);
+        });
+}
+
+static void robot_tcp_send(id _Nonnull connection, NSData *_Nonnull data, RobotTcpDone _Nonnull sent) {
+    dispatch_data_t content = dispatch_data_create(data.bytes, data.length, nil, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    nw_connection_send(connection, content, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, ^(nw_error_t error) {
+        sent(error == nil);
+    });
+}
+
+// 渡し終えたものは送ってから切る
+static void robot_tcp_cancel(id _Nonnull connection) {
+    nw_connection_cancel(connection);
+}

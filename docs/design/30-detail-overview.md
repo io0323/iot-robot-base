@@ -56,7 +56,8 @@ iot-robot-base/
     presentation/    connect, pairing, drive, patrol, action, history,
                      settings, common
     androidApp/      起動、DI、権限
-    iosApp/
+    iosShared/       iOSのDI、権限、QRコード、画面の向き（Kotlin）
+    iosApp/          起動、画面の入れ物（Swift）、通しの試験
   robot/
     motiond/         include/robot_base/{core,hal,ipc}, src, tests
     common/          robot_base_common（ソケット、ログ、定数）
@@ -102,5 +103,6 @@ iot-robot-base/
 | P4a | 自走の前の安全の処理、マーカー、巡回、帰還、記録と写真（本体） | F-12、E-04〜E-09、`make sim-patrol` |
 | P4b | 巡回と履歴の画面（アプリ） | アプリからの巡回と、履歴の表示 |
 | P4c | 映像の配信と表示（本体とアプリ） | E-10、`make sim-video` |
-| P5 | iOS、品質ゲート、書類 | 全試験 |
+| P5a | iOSのアプリ | `make ios-e2e`、iOSシミュレーターでの操縦と停止 |
+| P5b | 品質ゲートの残り、公開用の書類、v0.9.0 | 全試験 |
 | P6〜P7 | 実機用の下位層、回路、調整 | H-01〜H-08 |

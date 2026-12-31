@@ -67,7 +67,55 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
       - run: make ios-framework
+      - run: make ios-test
+      # 受け取ったものを覚える代理のサーバーを、端末に設定する。トークンが渡れば失敗する
+      - name: 代理のサーバーを使わない
+        run: |
+          interface=$(route -n get default | awk '/interface:/ {print $2}')
+          service=$(networksetup -listallhardwareports | grep -B1 "Device: $interface$" | sed -n 's/^Hardware Port: //p')
+          python3 tools/recording_proxy.py 18999 &
+          proxy=$!
+          curl --silent --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:18999/seen
+          # 失敗しても戻す。残すと、CI がこのジョブの記録を送れない
+          reset() {
+            echo "代理が受け取ったもの："; curl --silent http://127.0.0.1:18999/seen | grep 10.77 || true
+            for kind in web secureweb socksfirewall; do
+              sudo networksetup "-set${kind}proxystate" "$service" off
+            done
+            kill "$proxy"
+          }
+          trap reset EXIT
+          for kind in web secureweb socksfirewall; do
+            sudo networksetup "-set${kind}proxy" "$service" 127.0.0.1 18999
+          done
+          sudo networksetup -setproxybypassdomains "$service" Empty
+          # Gradle は端末を起動せずに試験を動かすので、代理の設定が効かない。起動した端末で動かす
+          device=$(tools/ios_simulator.sh)
+          SIMCTL_CHILD_ROBOT_BASE_PROXY=127.0.0.1:18999 xcrun simctl spawn "$device" \
+            "$PWD/app/data/build/bin/iosSimulatorArm64/debugTest/test.kexe" --ktest_filter='*IosNetworkTest.*'
+
+  # 公開用の最適化に20分以上かかるので、試験と分けて同時に動かす
+  ios-app:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
       - run: make ios-app
 
   sim-smoke:

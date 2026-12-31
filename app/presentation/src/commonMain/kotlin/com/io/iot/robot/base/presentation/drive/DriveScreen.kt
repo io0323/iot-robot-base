@@ -2,6 +2,7 @@ package com.io.iot.robot.base.presentation.drive
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val STALE_ALPHA = 0.4f
 private val STICK_SIZE = 140.dp
+private val NARROW_WIDTH = 500.dp
 
 @Composable
 internal fun DriveScreen(
@@ -78,22 +80,51 @@ private fun Controls(
     video: State<VideoUiState>,
     onIntent: (DriveIntent) -> Unit,
 ) {
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StickColumn(
-            label = stringResource(Res.string.drive_stick_label),
-            description = stringResource(Res.string.drive_stick),
-            active = state.phase == DrivePhase.DRIVING,
-            onMove = { input, touching -> onIntent(DriveIntent.MoveDrive(input, touching)) },
-        )
-        Center(state, video, onIntent, Modifier.weight(1f).fillMaxHeight())
-        StickColumn(
-            label = stringResource(Res.string.head_stick_label),
-            description = stringResource(Res.string.head_stick),
-            active = state.phase == DrivePhase.DRIVING,
-            onMove = { input, touching -> onIntent(DriveIntent.MoveHead(input, touching)) },
-        )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // iPad の画面の分割では、スティックの間に、停止の理由を読める幅が残らない
+        if (maxWidth < NARROW_WIDTH) {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Center(state, video, onIntent, Modifier.weight(1f).fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    DriveStick(state, onIntent)
+                    HeadStick(state, onIntent)
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DriveStick(state, onIntent, Modifier.fillMaxHeight())
+                Center(state, video, onIntent, Modifier.weight(1f).fillMaxHeight())
+                HeadStick(state, onIntent, Modifier.fillMaxHeight())
+            }
+        }
     }
 }
+
+@Composable
+private fun DriveStick(
+    state: DriveUiState,
+    onIntent: (DriveIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) = StickColumn(
+    label = stringResource(Res.string.drive_stick_label),
+    description = stringResource(Res.string.drive_stick),
+    active = state.phase == DrivePhase.DRIVING,
+    onMove = { input, touching -> onIntent(DriveIntent.MoveDrive(input, touching)) },
+    modifier = modifier,
+)
+
+@Composable
+private fun HeadStick(
+    state: DriveUiState,
+    onIntent: (DriveIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) = StickColumn(
+    label = stringResource(Res.string.head_stick_label),
+    description = stringResource(Res.string.head_stick),
+    active = state.phase == DrivePhase.DRIVING,
+    onMove = { input, touching -> onIntent(DriveIntent.MoveHead(input, touching)) },
+    modifier = modifier,
+)
 
 @Composable
 private fun TopBar(
@@ -145,9 +176,10 @@ private fun StickColumn(
     description: String,
     active: Boolean,
     onMove: (StickInput, Boolean) -> Unit,
+    modifier: Modifier,
 ) {
     Column(
-        Modifier.width(STICK_SIZE).fillMaxHeight(),
+        modifier.width(STICK_SIZE),
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
