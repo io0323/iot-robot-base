@@ -70,6 +70,7 @@
 | 部品なし、途中で外れる、固まる、値が更新されない | 合格（偽の部品） | `parts_test.cpp`、`rpi_hal_test.cpp` |
 | 起動と再起動で、心拍より先に PWM が 0 になる | 合格（偽の部品） | `rpi_hal_test.cpp` |
 | 毎秒 6,000 エッジを数える | 合格（開発機） | `encoder_test.cpp`。Pi 4 で足りる根拠にはならない |
+| 本物の libgpiod とカーネルで、出力、入力、エッジを扱う | 合格（CI の `gpio-sim`） | `linux_os_test.cpp` を100回。手元の Docker では未実行 |
 | 本物の I2C のドライバーを通す試験 | 未実行 | カーネルの `i2c-stub` は、使っている読み書きの方法（`I2C_RDWR`）に対応しない |
 | Raspberry Pi での動作 | 未実施 | 機材がない |
 
