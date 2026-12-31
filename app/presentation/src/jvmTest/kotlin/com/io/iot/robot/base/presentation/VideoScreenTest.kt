@@ -4,6 +4,8 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -49,18 +51,32 @@ private val picture: ByteArray =
 internal class VideoScreenTest : UiTest() {
     private var sequence = 0L
 
+    /**
+     * 映像が画面に出て、2つの表示が消えるまで待つ。復号は別のスレッドで進み、内部の状態が変わっても
+     * 画面はまだ描き直されていないことがあるので、状態ではなく画面を見る。
+     */
     private fun DesktopComposeUiTest.showPicture() {
-        sequence++
-        gateway.frames.tryEmit(VideoFrame(sequence, sequence, picture))
-        waitUntil(timeoutMillis = 5000) {
-            app.video.state.value
-                .run { image != null && !stopped }
+        sendPicture()
+        waitUntil(timeoutMillis = 10_000) {
+            // 遅い機械では、見に来る前に1秒が過ぎることがある。そのときは次の1枚を送る
+            if (app.video.state.value.stopped) sendPicture()
+            // 部品がまだないと isDisplayed は例外になるので、先に数を見る
+            onAllNodesWithContentDescription(VIDEO).fetchSemanticsNodes().isNotEmpty() &&
+                onNodeWithContentDescription(VIDEO).isDisplayed() &&
+                !isShown(MISSING) &&
+                !isShown(STOPPED)
         }
-        waitForIdle()
     }
 
-    private fun DesktopComposeUiTest.waitForStopped() =
-        waitUntil(timeoutMillis = 5000) { onAllNodesWithText(STOPPED).fetchSemanticsNodes().isNotEmpty() }
+    private fun sendPicture() {
+        sequence++
+        gateway.frames.tryEmit(VideoFrame(sequence, sequence, picture))
+    }
+
+    private fun DesktopComposeUiTest.isShown(message: String) =
+        onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
+
+    private fun DesktopComposeUiTest.waitForStopped() = waitUntil(timeoutMillis = 5000) { isShown(STOPPED) }
 
     @Test
     fun drivingStartsWithoutTheVideo() =
@@ -97,8 +113,8 @@ internal class VideoScreenTest : UiTest() {
             // 止まっても、操縦は続く
             assertEquals(Mode.MANUAL, gateway.status.value?.mode)
             save("video-stopped")
+            // 表示が消えることは、この中で確かめる。後で確かめ直すと、1秒が過ぎてまた出ていることがある
             showPicture()
-            onNodeWithText(STOPPED).assertDoesNotExist()
             checkStopWorks("over the video")
         }
 
