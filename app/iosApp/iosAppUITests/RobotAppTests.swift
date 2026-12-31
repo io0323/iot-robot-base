@@ -13,12 +13,11 @@ final class RobotAppTests: XCTestCase {
         addTeardownBlock { [self] in
             let test = name.split(separator: " ").last?.dropLast() ?? "?"
             let failed = (testRun?.totalFailureCount ?? 0) > 0
-            if failed {
-                let fault = text("センサーか車輪に異常があります").exists
-                print("不合格のとき、SENSOR_FAULT は\(fault ? "出ていた" : "出ていない")")
-            }
-            let times = [started, Date()].map { $0.formatted(.iso8601.time(includingFractionalSeconds: true)) }
-            print("CASE \(test) \(times.joined(separator: " ")) \(failed ? "不合格" : "合格")")
+            // ほかの原因の不合格を、開発機の遅れのせいにしないため、不合格の時に画面に出ていたかも知らせる
+            let fault = failed && text("センサーか車輪に異常があります").exists
+            let times = [started, Date()].map { $0.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
+            let result = failed ? (fault ? "不合格 SENSOR_FAULT" : "不合格") : "合格"
+            print("CASE \(test) \(times.joined(separator: " ")) \(result)")
         }
     }
 

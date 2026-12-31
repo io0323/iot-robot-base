@@ -8,7 +8,7 @@ from sim_client import Failure
 
 OUTPUT = """
 CASE testDrivesAndStops 2026-12-30T00:49:00.000Z 2026-12-30T00:49:20.000Z 合格
-CASE testReconnects 2026-12-30T00:49:20.500Z 2026-12-30T00:49:40.000Z 不合格
+CASE testReconnects 2026-12-30T00:49:20.500Z 2026-12-30T00:49:40.000Z 不合格 SENSOR_FAULT
 """
 
 
@@ -40,6 +40,12 @@ def test_only_confirmed_delays_during_the_failed_test_allow_a_retry(
     [passed, failed] = ios_e2e.cases(OUTPUT)
     assert (passed.failed, failed.failed) == (False, True)
     assert bool(ios_e2e.confirmed_delays(failed, lines, [])) is expected
+
+
+def test_other_failures_are_not_blamed_on_delays() -> None:
+    [_, failed] = ios_e2e.cases(OUTPUT.replace(" SENSOR_FAULT", ""))
+    assert failed.failed
+    assert ios_e2e.confirmed_delays(failed, [fault("2026-12-30T00:49:30.000Z")], []) == []
 
 
 def test_records_with_secrets_are_not_kept(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

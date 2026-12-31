@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +29,8 @@ from sim_client import (
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "app/iosApp/build"
+# 5つの試験は、合わせて5分ほどで終わる
+RUN_LIMIT_S = 900
 HIDDEN = "<秘密の値>"
 TARGET = "iosAppUITests/RobotAppTests"
 # 画面に出す行。操作の細かい記録はファイルにだけ残す
@@ -36,7 +39,7 @@ SHOWN = re.compile(r"error:|Test Case .*(passed|failed)|^CASE |\*\* TEST")
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43,}")
 HASHES = (
     "import sqlite3; "
-    "db = sqlite3.connect('file:/var/lib/robot-base/robot.db?mode=ro', uri=True); "
+    "db = sqlite3.connect('file:/var/lib/robot-base/clients.db?mode=ro', uri=True); "
     "print(*[row[0].hex() for row in db.execute('SELECT token_sha256 FROM clients')])"
 )
 
@@ -47,20 +50,29 @@ class Case:
     started: datetime
     ended: datetime
     failed: bool
+    fault_shown: bool
 
 
 def cases(output: str) -> list[Case]:
     """試験が書いた、始まりと終わりの時刻。"""
     return [
-        Case(name, datetime.fromisoformat(start), datetime.fromisoformat(end), result == "不合格")
-        for name, start, end, result in re.findall(
-            r"^CASE (\w+) (\S+) (\S+) (合格|不合格)$", output, re.MULTILINE
+        Case(
+            name,
+            datetime.fromisoformat(start),
+            datetime.fromisoformat(end),
+            result == "不合格",
+            bool(fault),
+        )
+        for name, start, end, result, fault in re.findall(
+            r"^CASE (\w+) (\S+) (\S+) (合格|不合格)( SENSOR_FAULT)?$", output, re.MULTILINE
         )
     ]
 
 
 def confirmed_delays(case: Case, robot: list[str], room: list[str]) -> list[str]:
-    """その試験の間の SENSOR_FAULT が、どれも開発機の遅れと確かめられたときだけ、理由を返す。"""
+    """SENSOR_FAULT で不合格になり、どれも開発機の遅れと確かめられたときだけ、理由を返す。"""
+    if not case.fault_shown:
+        return []
     during = []
     for line in robot:
         text = line.partition("| ")[2]
@@ -100,13 +112,20 @@ def run_tests(command: list[str], only: list[str], secret: str) -> tuple[bool, s
         text=True,
         errors="replace",
     )
+    # xcodebuild は、試験を始められないまま待ち続けることがある
+    limit = threading.Timer(RUN_LIMIT_S, process.kill)
+    limit.start()
     lines = []
     for raw in process.stdout or ():
         line = raw.replace(secret, HIDDEN)
         lines.append(line)
         if SHOWN.search(line):
             print(line, end="", flush=True)
-    return process.wait() == 0, "".join(lines)
+    code = process.wait()
+    if not limit.is_alive():
+        print(f"xcodebuild が {RUN_LIMIT_S} 秒で終わらないので、止めた", flush=True)
+    limit.cancel()
+    return code == 0, "".join(lines)
 
 
 def main() -> int:
