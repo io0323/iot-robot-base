@@ -54,4 +54,6 @@
 
 ## 問題を見つけたら
 
-公開の Issue に、攻撃の手順や秘密の値を書かないでください。非公開の報告の窓口（GitHub の Private vulnerability reporting）は、まだ有効にしていません。Issue には「安全の問題を見つけた」とだけ書き、詳しい中身は、窓口ができてから伝えてください。
+[非公開の報告の窓口](https://github.com/io0323/iot-robot-base/security/advisories/new)から知らせてください。GitHub の「Security」にある「Report a vulnerability」と同じものです。公開の Issue には書かないでください。
+
+困ることと、起こす手順、版（コミット）があると助かります。トークン、ペアリングの秘密の値、QR コード、部屋の写真は入れないでください。
