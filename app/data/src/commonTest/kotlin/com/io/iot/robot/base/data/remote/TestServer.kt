@@ -114,6 +114,19 @@ internal class Exchange(
 
     suspend fun sendText(text: String) = sendFrame(TEXT, text.encodeToByteArray())
 
+    suspend fun sendBinary(payload: ByteArray) {
+        sendLongHeader(payload.size.toLong())
+        output.writeFully(payload)
+        output.flush()
+    }
+
+    /** 長さを8バイトで書いた見出しだけを送る。 */
+    suspend fun sendLongHeader(length: Long) {
+        val bytes = ByteArray(Long.SIZE_BYTES) { (length shr (Long.SIZE_BITS - Byte.SIZE_BITS * (it + 1))).toByte() }
+        output.writeFully(byteArrayOf((FINAL or BINARY).toByte(), LENGTH_MASK.toByte()) + bytes)
+        output.flush()
+    }
+
     suspend fun sendClose(code: Int) = sendFrame(CLOSE, byteArrayOf((code shr 8).toByte(), code.toByte()))
 
     private suspend fun sendFrame(
@@ -142,6 +155,7 @@ internal class Exchange(
 
     private companion object {
         const val TEXT = 1
+        const val BINARY = 2
         const val CLOSE = 8
         const val FINAL = 0x80
         const val KIND_MASK = 0x0f

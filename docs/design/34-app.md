@@ -263,6 +263,7 @@ iOSでは、次のようにします（OQ-34）。
 - 例外として、開発用ビルドだけ`localhost`と`10.0.2.2`を許します。
 - iOSの平文HTTPとWebSocketは、IPアドレスへの接続も`NSAllowsLocalNetworking`だけで通ります。`NSAllowsArbitraryLoads`は使いません。
 - iOSのWebSocketは、OSのNetworkフレームワークからTCPだけを借り、フレームはKtorの`RawWebSocket`で読み書きします。OSの`NSURLSessionWebSocketTask`と、それを使うKtorのDarwin用の部品は、アプリから送った1000を本体に届けずに切ることがあり（OS 27で確認）、本体が操縦の終わりと通信断を取り違えます。
+- iOSのWebSocketは、読まれるのを待つフレームを1つに限ります。読むのが遅れると受け取りも止まり、本体の送信も待たされます。`video.max_frame_bytes`を超える長さの見出しが届いたら、中身を読まずに切断として扱います。
 - iOSの端末に設定された代理のサーバーへ、トークンを渡しません。HTTPは`connectionProxyDictionary`を空にします。「使わない」を並べる形では、OS 27は代理へ送ります。WebSocketは、代理を通っていないことをOSの接続の報告で確かめてから、トークンを送ります。
 - Networkの値をKotlinで直接受け取ると落ちることがあるので、`app/data`の`tcp.def`（Objective-C）で受け取ります。
 - iOSでは、前面でなくなった時点（通知の画面を引き出しただけのときも含む）で操縦を終えます。

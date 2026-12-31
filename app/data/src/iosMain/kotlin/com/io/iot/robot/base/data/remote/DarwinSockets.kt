@@ -7,6 +7,7 @@ import com.io.iot.robot.base.data.tcp.robot_tcp_receive
 import com.io.iot.robot.base.data.tcp.robot_tcp_send
 import com.io.iot.robot.base.domain.pairing.AccessToken
 import com.io.iot.robot.base.domain.robot.RobotConstants.Protocol
+import com.io.iot.robot.base.domain.robot.RobotConstants.Video
 import io.ktor.http.websocket.websocketServerAccept
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.InternalAPI
@@ -14,9 +15,11 @@ import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readLine
 import io.ktor.utils.io.writeFully
+import io.ktor.websocket.ChannelOverflow
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.RawWebSocket
+import io.ktor.websocket.WebSocketChannelsConfig
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.readBytes
 import io.ktor.websocket.readReason
@@ -46,6 +49,9 @@ private const val OPEN_TIMEOUT_MS = 5000L
 private const val CLOSE_WAIT_MS = 500L
 private const val KEY_BYTES = 16
 private const val BUFFER_BYTES = 65536
+
+/** 読まれるのを待つフレームの数。 */
+private const val WAITING_FRAMES = 1
 
 /** 文に送った内容を入れない。 */
 private class SocketException : Exception("the socket is closed")
@@ -117,8 +123,22 @@ private class DarwinSocket(
         scope.launch { pumpFromRobot() }
         scope.launch { pumpToRobot() }
         shakeHands(token, path)
-        frames = RawWebSocket(fromRobot, toRobot, masking = true, coroutineContext = scope.coroutineContext)
+        frames = webSocket()
     }
+
+    @OptIn(InternalAPI::class)
+    private fun webSocket() =
+        RawWebSocket(
+            fromRobot,
+            toRobot,
+            // 超える長さは、中身を待たずに切断として扱う
+            maxFrameSize = Video.MAX_FRAME_BYTES.toLong(),
+            masking = true,
+            coroutineContext = scope.coroutineContext,
+            // 既定は上限がなく、読む側が遅いと溜まり続ける
+            channelsConfig =
+                WebSocketChannelsConfig().apply { incoming = bounded(WAITING_FRAMES, ChannelOverflow.SUSPEND) },
+        )
 
     @OptIn(InternalAPI::class)
     private suspend fun shakeHands(
@@ -154,13 +174,18 @@ private class DarwinSocket(
 
     /** 読む側が遅ければ、受け取りも遅らせる。古い画像を溜めないため。 */
     private suspend fun pumpFromRobot() {
+        val lengths = FrameLengthCheck()
         while (true) {
             val received = CompletableDeferred<Pair<NSData?, Boolean>>()
             robot_tcp_receive(connection) { data, ended -> received.complete(data to ended) }
             val (data, ended) = received.await()
             if (data != null) {
-                fromRobot.writeFully(data.toByteArray())
+                val bytes = data.toByteArray()
+                val accepted = lengths.accepted(bytes)
+                fromRobot.writeFully(bytes, 0, accepted)
                 fromRobot.flush()
+                // 途中で終わらせるので、読む側には切断に見える
+                if (accepted < bytes.size) break
             }
             if (ended) break
         }
