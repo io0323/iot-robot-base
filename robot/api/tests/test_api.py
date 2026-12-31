@@ -25,7 +25,7 @@ async def test_info_and_unknown_paths(robot: Robot) -> None:
         assert (await client.get("/v1/info")).json() == {
             "robot_id": "robot-base-01",
             "name": "ミマワリ",
-            "version": "0.1.0",
+            "version": "0.9.0",
             "protocol": 1,
             "pairing_open": True,
         }
