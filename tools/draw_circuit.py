@@ -8,7 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / "hardware" / "circuit.svg"
-WIDTH, HEIGHT = 1500, 1290
+WIDTH, HEIGHT = 1500, 1385
+# 1章の下に続く章を下げる量
+LOWER = 95
 
 POWER, LOGIC, SIGNAL, WARN = "#b3261e", "#1b6e3c", "#1f4e9c", "#a15c00"
 Point = tuple[float, float]
@@ -76,13 +78,13 @@ class Drawing:
             self.wire("#333333", (x - half, y + 5 * i), (x + half, y + 5 * i))
         self.text(x + 16, y + 11, "GND", size="12")
 
-    def contact(self, x: float, y: float, label: str) -> None:
+    def contact(self, x: float, y: float, label: str, color: str = POWER) -> None:
         """横の b 接点。左の端が (x, y)、右の端が (x + 70, y)。押すと開く。"""
-        self.wire(POWER, (x, y), (x + 15, y))
-        self.dot(x + 15, y, POWER)
-        self.wire(POWER, (x + 15, y), (x + 57, y - 5))
-        self.dot(x + 55, y, POWER)
-        self.wire(POWER, (x + 55, y), (x + 70, y))
+        self.wire(color, (x, y), (x + 15, y))
+        self.dot(x + 15, y, color)
+        self.wire(color, (x + 15, y), (x + 57, y - 5))
+        self.dot(x + 55, y, color)
+        self.wire(color, (x + 55, y), (x + 70, y))
         self.text(x + 35, y - 16, label, size="13", anchor="middle")
 
 
@@ -110,23 +112,24 @@ def _power(d: Drawing) -> None:
     d.dot(880, 220, POWER)
     d.capacitor(880, 220, "470 µF 以上", POWER)
     d.ground(880, 270)
-    d.dot(1010, 220, POWER)
-    d.resistor(1010, 220, "18 kΩ", POWER)
-    d.dot(1010, 270, SIGNAL)
-    d.wire(SIGNAL, (1010, 270), (1105, 270), arrow=True)
-    d.text(1110, 275, "GPIO 7（電源の検知）", size="13", color=SIGNAL)
-    d.resistor(1010, 270, "10 kΩ", SIGNAL)
-    d.ground(1010, 320)
     d.box(1180, 195, 280, 50, "TB6612FNG の VM", "左右のモーター")
 
     d.wire(POWER, (500, 340), (730, 340))
     d.contact(730, 340, "非常停止 接点2（b）")
     d.wire(POWER, (800, 340), (870, 340), arrow=True)
-    d.box(870, 320, 110, 45, "5 V の降圧", "未定（OQ-40）", dash=True)
-    d.wire(LOGIC, (980, 350), (1180, 350), arrow=True)
+    d.box(870, 320, 130, 45, "D36V50F5", "5 V、2個目")
+    d.wire(LOGIC, (1000, 350), (1180, 350), arrow=True)
     d.box(1180, 325, 280, 50, "PCA9685 の V+", "首のサーボ2個")
+    d.text(560, 435, "3.3 V（Pi の端子 17）", size="13", color=LOGIC)
+    d.wire(LOGIC, (700, 430), (730, 430))
+    d.contact(730, 430, "非常停止 接点3（b）", LOGIC)
+    d.wire(SIGNAL, (800, 430), (1180, 430), arrow=True)
+    d.text(1190, 435, "GPIO 7（押すと Low）", size="13", color=SIGNAL)
+    d.dot(960, 430, SIGNAL)
+    d.resistor(960, 430, "560 Ω", SIGNAL)
+    d.ground(960, 480)
     d.text(
-        30, 385, "押すと、2つの接点が一緒に開く。検知は接点1の側だけ（OQ-41、OQ-42）。",
+        30, 480, "押すと、3つの接点が一緒に開く。VM が切れなくても、接点3で押したことが分かる。",
         size="14", color=WARN,
     )  # fmt: skip
 
@@ -136,17 +139,20 @@ def _watchdog(d: Drawing) -> None:
     d.box(30, 520, 210, 270, "Raspberry Pi 4", "3.3 V の信号", "", "motiond だけが動かす")
     d.wire(SIGNAL, (240, 560), (520, 560), arrow=True)
     d.text(250, 552, "GPIO 4 心拍（25 Hz の方形波）", size="13", color=SIGNAL)
+    d.dot(440, 560, SIGNAL)
+    d.resistor(440, 560, "4.7 kΩ", SIGNAL)
+    d.ground(440, 610)
     d.box(520, 520, 230, 170, "CD74HC123E", "VCC 3.3 V、1A は GND", "1R は 3.3 V", "TI の品に限る")
     d.text(528, 565, "1B", size="12")
     d.wire(LOGIC, (590, 470), (590, 520))
     d.text(600, 487, "3.3 V", size="13", color=LOGIC)
     d.wire(LOGIC, (860, 470), (860, 480))
     d.text(872, 480, "3.3 V", size="13", color=LOGIC)
-    d.resistor(860, 480, "330 kΩ", LOGIC)
+    d.resistor(860, 480, "300 kΩ ±1%", LOGIC)
     d.dot(860, 530, SIGNAL)
     d.wire(SIGNAL, (750, 540), (800, 540), (800, 530), (860, 530))
     d.text(690, 545, "1RxCx", size="12")
-    d.capacitor(860, 530, "1 µF（フィルム）", SIGNAL)
+    d.capacitor(860, 530, "1 µF ±5%（フィルム）", SIGNAL)
     d.wire(SIGNAL, (860, 580), (750, 580))
     d.text(716, 585, "1Cx", size="12")
     d.wire(SIGNAL, (750, 650), (1130, 650), arrow=True)
@@ -162,7 +168,7 @@ def _watchdog(d: Drawing) -> None:
     d.text(250, 767, "GPIO 5、6、16、26 方向", size="13", color=SIGNAL)
     d.text(
         30, 820,
-        "心拍が止まると、計算では 120〜203 ms で STBY が Low になり、"
+        "心拍が止まると、計算では 120〜170 ms で STBY が Low になり、"
         "モーターは惰性になる（実測は H-01）。",
         size="14", color=WARN,
     )  # fmt: skip
@@ -221,8 +227,11 @@ def draw() -> str:
     ):  # fmt: skip
         drawing.wire(color, (x, 34), (x + 28, 34))
         drawing.text(x + 34, 39, label, size="13")
-    for part in (_power, _watchdog, _inputs, _bus):
+    _power(drawing)
+    drawing.parts.append(f'<g transform="translate(0,{LOWER})">')
+    for part in (_watchdog, _inputs, _bus):
         part(drawing)
+    drawing.parts.append("</g>")
     return "\n".join(
         [
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {HEIGHT}" '

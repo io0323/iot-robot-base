@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1290" font-family="'Hiragino Sans', 'Noto Sans CJK JP', 'Yu Gothic', sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1385" font-family="'Hiragino Sans', 'Noto Sans CJK JP', 'Yu Gothic', sans-serif">
 <title>iot-robot-base 回路図</title>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333333"/></marker></defs>
-<rect width="1500" height="1290" fill="#ffffff"/>
+<rect width="1500" height="1385" fill="#ffffff"/>
 <text x="30" y="40" font-size="24" text-anchor="start" fill="#1c1c1c" font-weight="700">iot-robot-base 回路図（机上の設計。組み立てと実測は未実施）</text>
 <polyline points="1010,34 1038,34" fill="none" stroke="#b3261e" stroke-width="2.2"/>
 <text x="1044" y="39" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">電池、5 V の信号</text>
@@ -54,22 +54,6 @@
 <polyline points="872,275 888,275" fill="none" stroke="#333333" stroke-width="2.2"/>
 <polyline points="876,280 884,280" fill="none" stroke="#333333" stroke-width="2.2"/>
 <text x="896" y="281" font-size="12" text-anchor="start" fill="#1c1c1c" font-weight="400">GND</text>
-<circle cx="1010" cy="220" r="4.5" fill="#b3261e"/>
-<polyline points="1010,220 1010,228" fill="none" stroke="#b3261e" stroke-width="2.2"/>
-<rect x="1003" y="228" width="14" height="34" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
-<polyline points="1010,262 1010,270" fill="none" stroke="#b3261e" stroke-width="2.2"/>
-<text x="1023" y="250" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">18 kΩ</text>
-<circle cx="1010" cy="270" r="4.5" fill="#1f4e9c"/>
-<polyline points="1010,270 1105,270" fill="none" stroke="#1f4e9c" stroke-width="2.2" marker-end="url(#arrow)"/>
-<text x="1110" y="275" font-size="13" text-anchor="start" fill="#1f4e9c" font-weight="400">GPIO 7（電源の検知）</text>
-<polyline points="1010,270 1010,278" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
-<rect x="1003" y="278" width="14" height="34" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
-<polyline points="1010,312 1010,320" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
-<text x="1023" y="300" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">10 kΩ</text>
-<polyline points="998,320 1022,320" fill="none" stroke="#333333" stroke-width="2.2"/>
-<polyline points="1002,325 1018,325" fill="none" stroke="#333333" stroke-width="2.2"/>
-<polyline points="1006,330 1014,330" fill="none" stroke="#333333" stroke-width="2.2"/>
-<text x="1026" y="331" font-size="12" text-anchor="start" fill="#1c1c1c" font-weight="400">GND</text>
 <rect x="1180" y="195" width="280" height="50" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <text x="1320" y="215.5" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">TB6612FNG の VM</text>
 <text x="1320" y="234.5" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">左右のモーター</text>
@@ -81,14 +65,34 @@
 <polyline points="785,340 800,340" fill="none" stroke="#b3261e" stroke-width="2.2"/>
 <text x="765" y="324" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">非常停止 接点2（b）</text>
 <polyline points="800,340 870,340" fill="none" stroke="#b3261e" stroke-width="2.2" marker-end="url(#arrow)"/>
-<rect x="870" y="320" width="110" height="45" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6" stroke-dasharray="6 4"/>
-<text x="925" y="338" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">5 V の降圧</text>
-<text x="925" y="357" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">未定（OQ-40）</text>
-<polyline points="980,350 1180,350" fill="none" stroke="#1b6e3c" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="870" y="320" width="130" height="45" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
+<text x="935" y="338" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">D36V50F5</text>
+<text x="935" y="357" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">5 V、2個目</text>
+<polyline points="1000,350 1180,350" fill="none" stroke="#1b6e3c" stroke-width="2.2" marker-end="url(#arrow)"/>
 <rect x="1180" y="325" width="280" height="50" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <text x="1320" y="345.5" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">PCA9685 の V+</text>
 <text x="1320" y="364.5" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">首のサーボ2個</text>
-<text x="30" y="385" font-size="14" text-anchor="start" fill="#a15c00" font-weight="400">押すと、2つの接点が一緒に開く。検知は接点1の側だけ（OQ-41、OQ-42）。</text>
+<text x="560" y="435" font-size="13" text-anchor="start" fill="#1b6e3c" font-weight="400">3.3 V（Pi の端子 17）</text>
+<polyline points="700,430 730,430" fill="none" stroke="#1b6e3c" stroke-width="2.2"/>
+<polyline points="730,430 745,430" fill="none" stroke="#1b6e3c" stroke-width="2.2"/>
+<circle cx="745" cy="430" r="4.5" fill="#1b6e3c"/>
+<polyline points="745,430 787,425" fill="none" stroke="#1b6e3c" stroke-width="2.2"/>
+<circle cx="785" cy="430" r="4.5" fill="#1b6e3c"/>
+<polyline points="785,430 800,430" fill="none" stroke="#1b6e3c" stroke-width="2.2"/>
+<text x="765" y="414" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">非常停止 接点3（b）</text>
+<polyline points="800,430 1180,430" fill="none" stroke="#1f4e9c" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="1190" y="435" font-size="13" text-anchor="start" fill="#1f4e9c" font-weight="400">GPIO 7（押すと Low）</text>
+<circle cx="960" cy="430" r="4.5" fill="#1f4e9c"/>
+<polyline points="960,430 960,438" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
+<rect x="953" y="438" width="14" height="34" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
+<polyline points="960,472 960,480" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
+<text x="973" y="460" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">560 Ω</text>
+<polyline points="948,480 972,480" fill="none" stroke="#333333" stroke-width="2.2"/>
+<polyline points="952,485 968,485" fill="none" stroke="#333333" stroke-width="2.2"/>
+<polyline points="956,490 964,490" fill="none" stroke="#333333" stroke-width="2.2"/>
+<text x="976" y="491" font-size="12" text-anchor="start" fill="#1c1c1c" font-weight="400">GND</text>
+<text x="30" y="480" font-size="14" text-anchor="start" fill="#a15c00" font-weight="400">押すと、3つの接点が一緒に開く。VM が切れなくても、接点3で押したことが分かる。</text>
+<g transform="translate(0,95)">
 <text x="30" y="440" font-size="21" text-anchor="start" fill="#1c1c1c" font-weight="700">2. 監視回路と、モーターの制御</text>
 <rect x="30" y="520" width="210" height="270" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <text x="135" y="631.5" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">Raspberry Pi 4</text>
@@ -97,6 +101,15 @@
 <text x="135" y="688.5" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">motiond だけが動かす</text>
 <polyline points="240,560 520,560" fill="none" stroke="#1f4e9c" stroke-width="2.2" marker-end="url(#arrow)"/>
 <text x="250" y="552" font-size="13" text-anchor="start" fill="#1f4e9c" font-weight="400">GPIO 4 心拍（25 Hz の方形波）</text>
+<circle cx="440" cy="560" r="4.5" fill="#1f4e9c"/>
+<polyline points="440,560 440,568" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
+<rect x="433" y="568" width="14" height="34" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
+<polyline points="440,602 440,610" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
+<text x="453" y="590" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">4.7 kΩ</text>
+<polyline points="428,610 452,610" fill="none" stroke="#333333" stroke-width="2.2"/>
+<polyline points="432,615 448,615" fill="none" stroke="#333333" stroke-width="2.2"/>
+<polyline points="436,620 444,620" fill="none" stroke="#333333" stroke-width="2.2"/>
+<text x="456" y="621" font-size="12" text-anchor="start" fill="#1c1c1c" font-weight="400">GND</text>
 <rect x="520" y="520" width="230" height="170" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <text x="635" y="581.5" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">CD74HC123E</text>
 <text x="635" y="600.5" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">VCC 3.3 V、1A は GND</text>
@@ -110,7 +123,7 @@
 <polyline points="860,480 860,488" fill="none" stroke="#1b6e3c" stroke-width="2.2"/>
 <rect x="853" y="488" width="14" height="34" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <polyline points="860,522 860,530" fill="none" stroke="#1b6e3c" stroke-width="2.2"/>
-<text x="873" y="510" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">330 kΩ</text>
+<text x="873" y="510" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">300 kΩ ±1%</text>
 <circle cx="860" cy="530" r="4.5" fill="#1f4e9c"/>
 <polyline points="750,540 800,540 800,530 860,530" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
 <text x="690" y="545" font-size="12" text-anchor="start" fill="#1c1c1c" font-weight="400">1RxCx</text>
@@ -118,7 +131,7 @@
 <polyline points="847,551 873,551" fill="none" stroke="#333333" stroke-width="2.2"/>
 <polyline points="847,559 873,559" fill="none" stroke="#333333" stroke-width="2.2"/>
 <polyline points="860,559 860,580" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
-<text x="878" y="560" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">1 µF（フィルム）</text>
+<text x="878" y="560" font-size="13" text-anchor="start" fill="#1c1c1c" font-weight="400">1 µF ±5%（フィルム）</text>
 <polyline points="860,580 750,580" fill="none" stroke="#1f4e9c" stroke-width="2.2"/>
 <text x="716" y="585" font-size="12" text-anchor="start" fill="#1c1c1c" font-weight="400">1Cx</text>
 <polyline points="750,650 1130,650" fill="none" stroke="#1f4e9c" stroke-width="2.2" marker-end="url(#arrow)"/>
@@ -142,7 +155,7 @@
 <text x="250" y="737" font-size="13" text-anchor="start" fill="#1f4e9c" font-weight="400">GPIO 12、13 PWM 20 kHz</text>
 <polyline points="240,775 1130,775" fill="none" stroke="#1f4e9c" stroke-width="2.2" marker-end="url(#arrow)"/>
 <text x="250" y="767" font-size="13" text-anchor="start" fill="#1f4e9c" font-weight="400">GPIO 5、6、16、26 方向</text>
-<text x="30" y="820" font-size="14" text-anchor="start" fill="#a15c00" font-weight="400">心拍が止まると、計算では 120〜203 ms で STBY が Low になり、モーターは惰性になる（実測は H-01）。</text>
+<text x="30" y="820" font-size="14" text-anchor="start" fill="#a15c00" font-weight="400">心拍が止まると、計算では 120〜170 ms で STBY が Low になり、モーターは惰性になる（実測は H-01）。</text>
 <text x="30" y="875" font-size="21" text-anchor="start" fill="#1c1c1c" font-weight="700">3. 段差とエンコーダー</text>
 <rect x="30" y="905" width="220" height="80" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <text x="140" y="931" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">TCRT5000 と LM393 ×4</text>
@@ -200,4 +213,5 @@
 <rect x="1330" y="1140" width="130" height="60" rx="5" fill="#ffffff" stroke="#333333" stroke-width="1.6"/>
 <text x="1395" y="1165.5" font-size="15" text-anchor="middle" fill="#1c1c1c" font-weight="700">WS2812B ×8</text>
 <text x="1395" y="1184.5" font-size="13" text-anchor="middle" fill="#1c1c1c" font-weight="400">5 V の信号</text>
+</g>
 </svg>
