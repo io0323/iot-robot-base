@@ -126,15 +126,20 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   ASSERT_NE(edges, nullptr);
   std::atomic<int> error{0};
   rpi::EncoderCounter counter(*os, std::make_unique<Recording>(std::move(edges), error), {});
-  // 1回転分は8件。設計の上限の、左右の合計で毎秒 6,000 件にする
-  const auto start = std::chrono::steady_clock::now();
+  // 設計の上限（左右の合計で毎秒 6,000 件）で、実物の車輪と同じく等間隔に入れる。
+  // まとめて入れると、同じ線の2件をカーネルが1件にまとめる。遅れても、間隔は詰めない
+  auto last = std::chrono::steady_clock::now();
+  const auto drive_in_turn = [&](unsigned line, bool high) {
+    while (std::chrono::steady_clock::now() - last < std::chrono::microseconds(167)) {
+    }
+    drive(line, high);
+    last = std::chrono::steady_clock::now();
+  };
   for (int turn = 0; turn < 250; ++turn) {
-    std::this_thread::sleep_until(start + std::chrono::microseconds(1333) * turn);
     for (const bool high : {true, false}) {
-      drive(lines[0], high);
-      drive(lines[3], high);
-      drive(lines[1], high);
-      drive(lines[2], high);
+      for (const std::size_t line : {0u, 3u, 1u, 2u}) {
+        drive_in_turn(lines.at(line), high);
+      }
     }
   }
   // 数えるスレッドが止まったのか、混んだ機械で遅れただけなのかを、かかった時間で見分ける
