@@ -13,7 +13,7 @@ using test::milliseconds;
 class SelfTestBench : public ::testing::Test {
  protected:
   SelfTestBench() {
-    fast = {now, 0, 0, false, false, false, false, true};
+    fast = {now, 0, 0, false, false, false, false, true, true};
     slow.imu.accel_mps2 = {0, 0, 9.8};
     slow.front_left = slow.front_right = slow.rear = {Range::Kind::OutOfRange, 0};
     slow.battery_v = 7.8;
@@ -119,6 +119,7 @@ TEST_F(SelfTestBench, BrokenSensorNamesStaleAndFaultyParts) {
   using F = hal::FastInputs;
   using S = hal::SlowReadings;
   EXPECT_EQ(check([](F& f, S&) { f.sampled_at.reset(); }), "gpio");
+  EXPECT_EQ(check([](F& f, S&) { f.encoder_ok = false; }), "encoder");
   EXPECT_EQ(check([](F&, S& s) { s.imu_at.reset(); }), "imu");
   EXPECT_EQ(check([](F&, S& s) { *s.imu_at -= milliseconds(100); }), "");
   EXPECT_EQ(check([](F&, S& s) { *s.imu_at -= milliseconds(101); }), "imu");

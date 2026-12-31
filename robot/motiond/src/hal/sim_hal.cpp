@@ -224,6 +224,7 @@ void SimHal::apply(const std::string& body) {
   fast.cliff_rl = cliff.at("rear_left").get<bool>();
   fast.cliff_rr = cliff.at("rear_right").get<bool>();
   fast.drive_power = input.at("drive_power").get<bool>();
+  fast.encoder_ok = true;
 
   const json& ranges = input.at("ranges_m");
   SlowReadings slow;

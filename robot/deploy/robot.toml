@@ -23,3 +23,12 @@ ki = 6.0
 pan_center_us = 1500
 tilt_center_us = 1500
 us_per_deg = 10.0
+
+[mounting]                      # 取り付けた向き。実機で確かめて書き換える（仮の値）
+motor_left_inverted = false     # 前進の指令で、左の車輪が後ろへ回るなら true
+motor_right_inverted = true     # 左右のモーターは向かい合わせなので、片方は逆になる
+encoder_left_inverted = false   # 前へ回したとき、左の数が減るなら true
+encoder_right_inverted = true
+imu_front = "+x"                # 機体の前、左、上に当たる、IMU の基板の軸
+imu_left = "+y"
+imu_up = "+z"

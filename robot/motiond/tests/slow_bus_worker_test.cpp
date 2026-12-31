@@ -89,5 +89,20 @@ TEST_F(SlowBusWorkerTest, RestoringThePowerDoesNotMoveTheHead) {
   EXPECT_FALSE(shared.head.get().pan_deg);
 }
 
+TEST_F(SlowBusWorkerTest, ABrokenServoDriverForgetsTheAngle) {
+  run(1, core::Safety::Ok, 0);
+  command(40);
+  run(100, core::Safety::Ok, 0);
+  ASSERT_EQ(shared.head.get().pan_deg, 40.0);
+  // 部品が初期値に戻ると、書いていないのに信号が止まる。直っても、前の指令で動き出さない
+  bus.readings.failed_parts = hal::kServoDriverFailed;
+  run(2, core::Safety::Ok, 0);
+  EXPECT_FALSE(shared.head.get().pan_deg);
+  bus.readings.failed_parts = 0;
+  bus.written.clear();
+  run(100, core::Safety::Ok, 0);
+  EXPECT_TRUE(bus.written.empty());
+}
+
 }  // namespace
 }  // namespace robot_base::ipc

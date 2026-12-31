@@ -42,7 +42,7 @@ class Rig {
  public:
   explicit Rig(std::uint32_t restored = 0, const char* config_error = nullptr)
       : loop(hal, default_config(), config_error, restored) {
-    hal.inputs = {in.now, 0, 0, false, false, false, false, true};
+    hal.inputs = {in.now, 0, 0, false, false, false, false, true, true};
     in.overran = false;
     in.api_connected = true;
     in.slow.imu.accel_mps2 = {0.0, 0.0, 9.80665};

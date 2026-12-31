@@ -1,0 +1,120 @@
+#include "robot_base/hal/rpi/linux_os.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstdlib>
+#include <fstream>
+#include <string>
+#include <thread>
+
+#include "robot_base/hal/rpi/encoder.hpp"
+#include "robot_base/hal/rpi/pins.hpp"
+
+namespace robot_base {
+namespace {
+
+namespace rpi = hal::rpi;
+namespace pins = hal::rpi::pins;
+using std::chrono::milliseconds;
+
+TEST(LinuxOs, MissingHardwareIsAnErrorNotADefault) {
+  rpi::LinuxPaths paths;
+  paths.gpio_label = "no-such-chip";
+  paths.pwm_root = "/nonexistent/pwm";
+  paths.i2c = "/nonexistent/i2c";
+  const auto os = rpi::make_linux_os(paths);
+  const unsigned pin = pins::kHeartbeat;
+  const rpi::Pull pull = rpi::Pull::Up;
+  EXPECT_EQ(os->open_pwm(), nullptr);
+  EXPECT_EQ(os->open_outputs(&pin, 1), nullptr);
+  EXPECT_EQ(os->open_inputs(&pin, &pull, 1, false), nullptr);
+  EXPECT_EQ(os->open_i2c(), nullptr);
+}
+
+// カーネルの gpio-sim で、本物の libgpiod を通す。tools/gpio_sim.sh が用意する
+class GpioSimTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    const char* root = std::getenv("ROBOT_BASE_GPIO_SIM");
+    if (root == nullptr) {
+      GTEST_SKIP() << "gpio-sim がない";
+    }
+    root_ = root;
+  }
+  void drive(unsigned pin, bool high) const {
+    std::ofstream(file(pin, "pull")) << (high ? "pull-up" : "pull-down") << std::flush;
+  }
+  [[nodiscard]] std::string value(unsigned pin) const {
+    std::string text;
+    std::ifstream(file(pin, "value")) >> text;
+    return text;
+  }
+  [[nodiscard]] std::string file(unsigned pin, const char* name) const {
+    return root_ + "/sim_gpio" + std::to_string(pin) + "/" + name;
+  }
+
+  std::string root_;
+  std::unique_ptr<rpi::Os> os = rpi::make_linux_os({});
+};
+
+TEST_F(GpioSimTest, OutputsStartLowAndCannotBeTakenTwice) {
+  const std::array<unsigned, 4> lines{pins::kAin1, pins::kAin2, pins::kBin1, pins::kBin2};
+  const auto outputs = os->open_outputs(lines.data(), lines.size());
+  ASSERT_NE(outputs, nullptr);
+  for (const unsigned line : lines) {
+    EXPECT_EQ(value(line), "0");
+  }
+  const std::array<bool, 4> levels{true, false, false, true};
+  EXPECT_TRUE(outputs->set(levels.data(), levels.size()));
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    EXPECT_EQ(value(lines.at(i)), levels.at(i) ? "1" : "0");
+  }
+  EXPECT_EQ(os->open_outputs(&lines[0], 1), nullptr);
+}
+
+TEST_F(GpioSimTest, InputsKeepTheirOrder) {
+  const std::array<unsigned, 3> lines{pins::kCliffFrontLeft, pins::kCliffRearRight,
+                                      pins::kDrivePower};
+  const std::array<rpi::Pull, 3> pulls{};
+  const auto inputs = os->open_inputs(lines.data(), pulls.data(), lines.size(), false);
+  ASSERT_NE(inputs, nullptr);
+  for (std::size_t high = 0; high < lines.size(); ++high) {
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+      drive(lines.at(i), i == high);
+    }
+    std::array<bool, 3> levels{};
+    ASSERT_TRUE(inputs->read(levels.data(), levels.size()));
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+      EXPECT_EQ(levels.at(i), i == high) << i;
+    }
+  }
+}
+
+TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
+  const std::array<unsigned, 4> lines{pins::kEncoderLeftA, pins::kEncoderLeftB,
+                                      pins::kEncoderRightA, pins::kEncoderRightB};
+  for (const unsigned line : lines) {
+    drive(line, false);
+  }
+  const std::array<rpi::Pull, 4> pulls{};
+  auto edges = os->open_inputs(lines.data(), pulls.data(), lines.size(), true);
+  ASSERT_NE(edges, nullptr);
+  rpi::EncoderCounter counter(*os, std::move(edges), {});
+  for (int turn = 0; turn < 250; ++turn) {
+    for (const bool high : {true, false}) {
+      drive(lines[0], high);
+      drive(lines[3], high);
+      drive(lines[1], high);
+      drive(lines[2], high);
+    }
+  }
+  std::this_thread::sleep_for(milliseconds(100));
+  EXPECT_EQ(counter.left(), 1000);
+  EXPECT_EQ(counter.right(), -1000);
+  EXPECT_EQ(counter.errors(), 0u);
+  EXPECT_TRUE(counter.ok(os->now()));
+}
+
+}  // namespace
+}  // namespace robot_base

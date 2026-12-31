@@ -5,6 +5,10 @@ namespace robot_base::ipc {
 void SlowBusWorker::step(double dt_s) {
   const hal::SlowReadings readings = bus_.read_slow();
   shared_.readings.set(readings);
+  if ((readings.failed_parts & hal::kServoDriverFailed) != 0) {
+    // 部品が初期値に戻ると、書き込みに失敗しないまま信号だけが止まる
+    head_.drop();
+  }
 
   const core::SafetyOutput safety = shared_.loop.get().safety;
   const bool powered = (safety.reasons & core::DrivePowerOff) == 0;

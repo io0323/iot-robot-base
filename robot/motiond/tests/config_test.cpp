@@ -68,5 +68,33 @@ TEST(Config, LimitsAreCheckedAgainstTheConstants) {
   EXPECT_STREQ(error_of(with("\ndecel_mps2", "\ndecel_mps2 = 2.5")), "emergency_decel_mps2");
 }
 
+const char* mounting_error_of(const std::string& text) {
+  const test::TempDir dir;
+  const std::string path = dir.path + "/robot.toml";
+  std::ofstream(path) << text;
+  return ipc::load_rpi_config(path, test::default_config()).error;
+}
+
+TEST(Mounting, DeployedFileIsValid) {
+  const auto file = ipc::load_rpi_config(ROBOT_BASE_CONFIG_FILE, test::default_config());
+  EXPECT_EQ(file.error, nullptr);
+  EXPECT_TRUE(hal::rpi::valid_axes(file.config.imu_axes));
+  EXPECT_NE(file.config.motor_left_inverted, file.config.motor_right_inverted);
+  EXPECT_EQ(file.config.pan_center_us, 1500);
+}
+
+TEST(Mounting, MissingAndWrongValuesAreRefused) {
+  // 書いていない向きを、決めつけて走らない
+  EXPECT_STREQ(mounting_error_of(with("motor_left_inverted", "")), "motor_left_inverted");
+  EXPECT_STREQ(mounting_error_of(with("encoder_right_inverted", "encoder_right_inverted = 1")),
+               "encoder_right_inverted");
+  for (const char* wrong : {"imu_up = \"z\"", "imu_up = \"+w\"", "imu_up = 3", ""}) {
+    EXPECT_STREQ(mounting_error_of(with("imu_up", wrong)), "imu_up") << wrong;
+  }
+  EXPECT_STREQ(mounting_error_of(with("imu_up", "imu_up = \"+x\"")), "imu_axes");
+  EXPECT_STREQ(mounting_error_of(with("imu_up", "imu_up = \"-z\"")), "imu_axes");
+  EXPECT_STREQ(mounting_error_of("not toml ="), "robot.toml");
+}
+
 }  // namespace
 }  // namespace robot_base
