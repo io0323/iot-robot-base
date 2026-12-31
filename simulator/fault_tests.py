@@ -47,7 +47,6 @@ ROOM_LATE_MS = 100
 LOG_DELAY_MS = 50
 # 記録の計算の丸めと、止まる直前のわずかな動きを除くための値
 STILL_M = 0.002
-SAFETY_FAULTS = ("COMM_LOST", "BEHAVIOR_LOST")
 
 
 @dataclass
@@ -252,6 +251,9 @@ async def f05(bench: Bench, result: Measured) -> None:
     await bench.run_up()
     await bench.room.fault("proc.stop behavior")
     await asyncio.sleep(1)
+    # 指令の期限切れ（S-01）でも止まるので、心拍の判定も働いたことを、理由で確かめる
+    reasons = bench.pilot.status["reasons"]
+    check("BEHAVIOR_LOST" in reasons, reasons)
     trace = await bench.room.trace()
     at_ns = trace.signal_ns("proc.stop behavior")
     slowing_ms = trace.slowing_ms(at_ns)
@@ -260,8 +262,6 @@ async def f05(bench: Bench, result: Measured) -> None:
     result.note(f"停止 {trace.stop_ms(at_ns):.0f} ms、{trace.distance_m(at_ns):.3f} m")
     result.note(await bench.stays_still(at_ns, nothing))
     await bench.pilot.wait_status(lambda status: status["mode"] == "IDLE", timeout_s=20)
-    reasons = bench.pilot.status["reasons"]
-    check(any(reason in reasons for reason in SAFETY_FAULTS), reasons)
     result.note(await bench.can_drive_again())
 
 
