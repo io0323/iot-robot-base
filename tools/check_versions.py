@@ -12,7 +12,8 @@ PLACES = {
     "motiond": ("robot/motiond/CMakeLists.txt", r"^project\(\S+ VERSION (\S+)"),
     "Android": ("app/androidApp/build.gradle.kts", r'^\s*versionName = "([^"]+)"'),
     "iOS": ("app/iosApp/iosApp.xcodeproj/project.pbxproj", r"MARKETING_VERSION = ([^;]+);"),
-    "CHANGELOG": ("CHANGELOG.md", r"\A(?:(?!^## ).*\n)*## ([^\s（]+)"),
+    # まだ公開していない変更の節は、版ではないので飛ばす
+    "CHANGELOG": ("CHANGELOG.md", r"\A(?:(?!^## (?!未公開)).*\n)*## ([^\s（]+)"),
 }
 
 

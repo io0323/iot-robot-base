@@ -84,17 +84,18 @@ class DriveSessionTest {
         }
 
     @Test
-    fun headWaitsForAKnownAngle() =
+    fun headIsCenteredUntilTheAngleIsKnown() =
         runTest {
             val gateway = gateway()
             gateway.status.value = robotStatus().copy(headPanDeg = null, headTiltDeg = null)
             stick.value = StickInput(x = -1.0, y = 0.0)
             val session = launch { HeadSessionUseCase(gateway)(stick) }
-            advanceTimeBy(500)
-            assertTrue(gateway.heads.isEmpty())
+            advanceTimeBy(501)
+            // 中央だけを送り、倒していた分をためない
+            assertEquals(setOf(HeadCommand(0.0, 0.0)), gateway.heads.map { it.second }.toSet())
             gateway.status.value = robotStatus()
-            runCurrent()
-            assertEquals(HeadCommand(6.0, 0.0), gateway.heads.single().second)
+            advanceTimeBy(100)
+            assertEquals(HeadCommand(6.0, 0.0), gateway.heads.last().second)
             session.cancelAndJoin()
         }
 }

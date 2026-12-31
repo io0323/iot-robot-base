@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 
@@ -25,6 +26,7 @@ class SimHal : public Hal, public SlowBus {
 
   SlowReadings read_slow() override;
   bool write_servo(double pan_deg, double tilt_deg) override;
+  bool release_servo() override;
 
  private:
   void run();
@@ -48,7 +50,7 @@ class SimHal : public Hal, public SlowBus {
 
   std::mutex slow_mutex_;
   SlowReadings slow_;
-  double pan_deg_{0.0}, tilt_deg_{0.0};
+  std::optional<double> pan_deg_, tilt_deg_;  // 空なら、信号を出さない
 
   std::thread thread_;
 };

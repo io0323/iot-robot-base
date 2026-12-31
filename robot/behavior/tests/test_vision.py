@@ -110,10 +110,22 @@ def test_head_angle_nearest_to_the_shot() -> None:
     heads = HeadHistory()
     assert heads.at(5) is None
     heads.add(100, 0.0, 0.0)
-    heads.add(150, None, 0.0)
     heads.add(200, 45.0, -10.0)
     assert heads.at(140) == (0.0, 0.0)
     assert heads.at(160) == pytest.approx((math.radians(45), math.radians(-10)))
+
+
+def test_an_unknown_head_angle_is_never_used() -> None:
+    heads = HeadHistory()
+    heads.add(100, 30.0, 0.0)
+    heads.add(150, None, None)
+    # 分からなくなった後は、前の角度で方位を作らない
+    assert heads.at(120) is None
+    assert heads.at(160) is None
+    heads.add(200, 0.0, 0.0)
+    # 分かる前に撮った画像では、首が動いている途中かもしれない
+    assert heads.at(199) is None
+    assert heads.at(201) == (0.0, 0.0)
 
 
 def test_found_when_seen_twice_in_three() -> None:

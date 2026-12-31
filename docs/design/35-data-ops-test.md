@@ -103,9 +103,9 @@ CREATE TABLE meta (
 id = "robot-base-01"
 
 [wheels]
-diameter_m = 0.065        # 実測して書き換える
+diameter_m = 0.070        # 実測して書き換える
 track_m = 0.150           # 左右の車輪の間隔。実測して書き換える
-edges_per_rev = 1200      # A相とB相の両エッジの合計
+edges_per_rev = 1204      # A相とB相の両エッジの合計
 
 [limits]
 forward_mps = 0.30        # 0.50まで。段差センサーの位置で決める

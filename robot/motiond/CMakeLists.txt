@@ -49,7 +49,7 @@ target_link_libraries(robot_base_core PRIVATE robot_base_options)
 
 add_library(robot_base_ipc STATIC
   src/ipc/config_file.cpp src/ipc/estop_mark.cpp src/ipc/framing.cpp src/ipc/log.cpp src/ipc/messages.cpp src/ipc/motion_server.cpp
-  src/ipc/safety_server.cpp src/ipc/socket_server.cpp)
+  src/ipc/safety_server.cpp src/ipc/slow_bus_worker.cpp src/ipc/socket_server.cpp)
 target_link_libraries(robot_base_ipc
   PUBLIC robot_base_core nlohmann_json::nlohmann_json
   PRIVATE tomlplusplus::tomlplusplus robot_base_options)
@@ -73,7 +73,7 @@ if(ROBOT_BASE_TESTS)
   add_executable(motiond_tests
     tests/config_test.cpp tests/control_loop_test.cpp tests/estop_mark_test.cpp
     tests/framing_test.cpp tests/motion_test.cpp tests/safety_test.cpp tests/self_test_test.cpp
-    tests/server_test.cpp tests/sim_hal_test.cpp tests/vectors_test.cpp)
+    tests/server_test.cpp tests/sim_hal_test.cpp tests/slow_bus_worker_test.cpp tests/vectors_test.cpp)
   target_link_libraries(motiond_tests PRIVATE
     robot_base_core robot_base_ipc robot_base_hal_sim robot_base_options GTest::gtest_main)
   target_compile_definitions(motiond_tests PRIVATE

@@ -6,15 +6,12 @@
 #include <optional>
 
 #include "robot_base/core/control_loop.hpp"
+#include "robot_base/core/head_mover.hpp"
 #include "robot_base/hal/slow_bus.hpp"
 
 namespace robot_base::ipc {
 
-// 首の目標。サーボを動かすスレッドが読む
-struct HeadTarget {
-  double pan_deg{0.0}, tilt_deg{0.0}, max_dps{0.0};
-};
-
+// 分からない間は空にする
 struct HeadPosition {
   std::optional<double> pan_deg, tilt_deg;
 };
@@ -83,7 +80,8 @@ class SharedState {
   Latest<core::BehaviorCommand> command;
   Latest<core::SafetyRequest> request;
   Latest<hal::SlowReadings> readings;
-  Latest<HeadTarget> head_target;
+  // 動かしてよい間に届いた、最新の首の指令
+  Latest<std::optional<core::HeadTarget>> head_target;
   Latest<HeadPosition> head;
   Latest<LoopTiming> timing;
   Latest<std::optional<core::Clock::time_point>> api_beat_at;

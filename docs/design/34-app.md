@@ -26,7 +26,7 @@ data class RobotStatus(
     val allow: Allow,
     val batteryLevel: BatteryLevel,
     val batteryVolts: Double?,                // 分からなければ null。「—」と表示する
-    val headPanDeg: Double?,                  // 首の操作を、今の角度から始めるため
+    val headPanDeg: Double?,                  // 首の操作を、今の角度から始めるため。不明なら null
     val headTiltDeg: Double?,
     val controller: Controller,
     val patrol: PatrolProgress?,
@@ -153,7 +153,7 @@ Androidでは、背面に回ったことを`onPause`で受けて、操縦と再�
 | --- | --- | --- | --- |
 | `COMM_LOST` | 通信が途切れたため止まりました | 周りを確認してから再開してください | 確認しました |
 | `CLIFF` | 段差を見つけて止まりました | 確認後、段差と反対の方向へゆっくり動かせます | 確認しました |
-| `CLIFF`（前後とも） | 床を検出できません | 平らな床に置き直してください | 確認しました |
+| `CLIFF`（`cliffs`に前と後ろの両方がある） | 床を検出できません | 平らな床に置き直してください | 確認しました |
 | `TILT` | 傾きを検出して止まりました | 平らな場所に置いてください | 確認しました |
 | `BEHAVIOR_LOST` | 本体の処理が止まりました | 自動で復旧しています。戻らなければ電源を入れ直してください | 確認しました |
 | `LOW_BATTERY` | 電池が少ないため止まりました | 電池を交換して、電源を入れ直してください | なし |

@@ -11,8 +11,8 @@ namespace {
 namespace limits = constants::safety;
 using std::chrono::milliseconds;
 
-constexpr std::uint32_t kFrontCliffs = 0b0011;
-constexpr std::uint32_t kRearCliffs = 0b1100;
+constexpr std::uint32_t kFrontCliffs = CliffFrontLeft | CliffFrontRight;
+constexpr std::uint32_t kRearCliffs = CliffRearLeft | CliffRearRight;
 constexpr int kPowerLowCycles = 2;
 
 // 条件が続いている時間。途切れたら数え直す
@@ -98,8 +98,8 @@ void SafetySupervisor::check_comm(const SafetyInputs& in) {
 }
 
 void SafetySupervisor::check_cliff(const SafetyInputs& in) {
-  cliffs_ = (in.cliff_fl ? 1u : 0u) | (in.cliff_fr ? 2u : 0u) | (in.cliff_rl ? 4u : 0u) |
-            (in.cliff_rr ? 8u : 0u);
+  cliffs_ = (in.cliff_fl ? CliffFrontLeft : 0u) | (in.cliff_fr ? CliffFrontRight : 0u) |
+            (in.cliff_rl ? CliffRearLeft : 0u) | (in.cliff_rr ? CliffRearRight : 0u);
   acknowledged_cliffs_ &= cliffs_;
   if ((cliffs_ & ~acknowledged_cliffs_) != 0) {
     latched_ |= Cliff;

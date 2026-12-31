@@ -299,11 +299,12 @@ TEST_F(Servers, HeadIsUsedOnlyInAMovingMode) {
   const std::string head = R"({"type":"head","pan_deg":10,"tilt_deg":5,"max_dps":60})";
   client.send(head);
   motion.step();
-  EXPECT_EQ(shared.head_target.get().pan_deg, 0.0);
+  EXPECT_FALSE(shared.head_target.get());
   client.send(R"({"type":"beat","mode":"MANUAL"})");
   client.send(head);
   motion.step();
-  EXPECT_EQ(shared.head_target.get().pan_deg, 10.0);
+  ASSERT_TRUE(shared.head_target.get());
+  EXPECT_EQ(shared.head_target.get()->pan_deg, 10.0);
 }
 
 TEST_F(Servers, TelemetryHidesStaleReadings) {

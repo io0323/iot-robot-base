@@ -3,6 +3,7 @@ package com.io.iot.robot.base.data.remote
 import com.io.iot.robot.base.domain.drive.DriveCommand
 import com.io.iot.robot.base.domain.drive.HeadCommand
 import com.io.iot.robot.base.domain.robot.BatteryLevel
+import com.io.iot.robot.base.domain.robot.CliffPosition
 import com.io.iot.robot.base.domain.robot.Controller
 import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.RobotRequest
@@ -125,6 +126,18 @@ class ProtocolContractTest {
         val status = assertIs<StatusDto>(assertNotNull(decodeRobotMessage(text))).toDomain()
         assertNull(status.batteryVolts)
         assertEquals(BatteryLevel.UNKNOWN, status.batteryLevel)
+    }
+
+    @Test
+    fun cliffPositionsAreOptional() {
+        fun cliffs(vararg changes: Pair<String, JsonElement>) =
+            assertIs<StatusDto>(assertNotNull(decodeRobotMessage(status(*changes)))).toDomain().cliffs
+        // 前の版の本体は送らない。後の版は、知らない位置を送るかもしれない
+        assertEquals(emptySet(), cliffs())
+        assertEquals(
+            setOf(CliffPosition.FRONT_LEFT, CliffPosition.REAR_RIGHT),
+            cliffs("cliffs" to JsonArray(listOf("front_left", "rear_right", "middle").map(::JsonPrimitive))),
+        )
     }
 
     @Test

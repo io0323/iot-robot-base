@@ -38,6 +38,8 @@ class SlowBus {
 
   virtual SlowReadings read_slow() = 0;
   virtual bool write_servo(double pan_deg, double tilt_deg) = 0;
+  // 首の信号を止める。起動してから最初の write_servo までも、信号を出さない
+  virtual bool release_servo() = 0;
 };
 
 }  // namespace robot_base::hal

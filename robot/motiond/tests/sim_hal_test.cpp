@@ -55,6 +55,7 @@ TEST(SimHal, ReturnsDangerousValuesUnlessConnected) {
   EXPECT_FALSE(fast.write_motors({0.5, -0.25, false}));
   EXPECT_FALSE(fast.toggle_heartbeat());
   EXPECT_FALSE(slow.write_servo(10, 20));
+  EXPECT_FALSE(slow.release_servo());
 
   const int world = ::accept(listener, nullptr, nullptr);
   const std::string frame = *ipc::encode_frame(inputs().dump());
@@ -71,6 +72,11 @@ TEST(SimHal, ReturnsDangerousValuesUnlessConnected) {
   EXPECT_EQ(readings.rear.kind, hal::Range::Kind::Fault);
   EXPECT_TRUE(until([&] { return fast.write_motors({0.5, -0.25, false}); }));
 
+  // 最初の1通が送られてから、首の指令を出す
+  char first_byte = 0;
+  ASSERT_EQ(::recv(world, &first_byte, 1, MSG_PEEK), 1);
+  EXPECT_TRUE(slow.write_servo(10, 20));
+
   // 終わるときは、最後の出力を送ってから切る
   fast.write_motors({0.125, 0.0, true});
   sim.reset();
@@ -80,10 +86,11 @@ TEST(SimHal, ReturnsDangerousValuesUnlessConnected) {
   while ((size = ::recv(world, buffer.data(), buffer.size(), 0)) > 0) {
     decoder.feed(buffer.data(), static_cast<std::size_t>(size));
   }
-  nlohmann::json last;
+  nlohmann::json last, first;
   bool drove = false;
   while (const auto body = decoder.next()) {
     last = nlohmann::json::parse(*body);
+    first = first.is_null() ? last : first;
     drove = drove || (std::abs(last.at("right").get<double>() + 0.25) < 1e-6 &&
                       !last.at("brake").get<bool>());
   }
@@ -91,6 +98,8 @@ TEST(SimHal, ReturnsDangerousValuesUnlessConnected) {
   EXPECT_NEAR(last.at("left").get<double>(), 0.125, 1e-6);
   EXPECT_EQ(last.at("brake"), true);
   EXPECT_EQ(last.at("heartbeat"), true);
+  // 最初の指令までは、首の信号を出さない
+  EXPECT_TRUE(first.at("pan_deg").is_null());
   EXPECT_EQ(last.at("pan_deg"), 10);
   ::close(world);
   ::close(listener);

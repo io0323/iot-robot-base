@@ -124,8 +124,19 @@ SlowReadings SimHal::read_slow() {
 
 bool SimHal::write_servo(double pan_deg, double tilt_deg) {
   const std::lock_guard lock(slow_mutex_);
+  // 断った指令を、つながった後に送らない
+  if (!connected_) {
+    return false;
+  }
   pan_deg_ = pan_deg;
   tilt_deg_ = tilt_deg;
+  return true;
+}
+
+bool SimHal::release_servo() {
+  const std::lock_guard lock(slow_mutex_);
+  pan_deg_.reset();
+  tilt_deg_.reset();
   return connected_;
 }
 
@@ -159,9 +170,13 @@ std::string SimHal::command() {
   const bool heartbeat = heartbeat_;
   const MotorOutput motors = unpack(motors_);
   const std::lock_guard lock(slow_mutex_);
-  return json{{"left", motors.left},    {"right", motors.right}, {"brake", motors.brake},
-              {"heartbeat", heartbeat}, {"pan_deg", pan_deg_},   {"tilt_deg", tilt_deg_}}
-      .dump();
+  json command{{"left", motors.left},    {"right", motors.right}, {"brake", motors.brake},
+               {"heartbeat", heartbeat}, {"pan_deg", nullptr},    {"tilt_deg", nullptr}};
+  if (pan_deg_ && tilt_deg_) {
+    command["pan_deg"] = *pan_deg_;
+    command["tilt_deg"] = *tilt_deg_;
+  }
+  return command.dump();
 }
 
 void SimHal::exchange(int fd) {

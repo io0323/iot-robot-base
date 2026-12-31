@@ -52,7 +52,8 @@
     "pan_max_deg": 80,
     "tilt_min_deg": -20,
     "tilt_max_deg": 45,
-    "max_dps": 120
+    "max_dps": 120,
+    "settle_ms": 500
   },
   "control_loop": {
     "period_ms": 20,

@@ -445,6 +445,9 @@
         "max_linear_mps": {
           "type": "number",
           "x-maximum": "drive.forward_max_mps"
+        },
+        "cliffs": {
+          "$ref": "#/$defs/cliffs"
         }
       },
       "required": [
@@ -725,6 +728,18 @@
         "total",
         "waypoint_name"
       ]
+    },
+    "cliffs": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "front_left",
+          "front_right",
+          "rear_left",
+          "rear_right"
+        ]
+      },
+      "uniqueItems": true
     }
   }
 }

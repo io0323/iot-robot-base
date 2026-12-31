@@ -66,6 +66,63 @@
           "limit_mps": 0.0
         }
       }
+    },
+    {
+      "name": "前だけ段差",
+      "message": {
+        "type": "safety",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "CLIFF"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "cliffs": [
+          "front_left"
+        ]
+      }
+    },
+    {
+      "name": "前後とも床がない",
+      "message": {
+        "type": "safety",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "CLIFF"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "cliffs": [
+          "front_left",
+          "front_right",
+          "rear_left",
+          "rear_right"
+        ]
+      }
+    },
+    {
+      "name": "段差の位置がない（前の版）",
+      "message": {
+        "type": "safety",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "CLIFF"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        }
+      }
     }
   ],
   "invalid": [
@@ -156,6 +213,47 @@
           "rotate": false,
           "limit_mps": 0.6
         }
+      }
+    },
+    {
+      "name": "知らない段差の位置",
+      "rejected_by": "schema",
+      "message": {
+        "type": "safety",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "CLIFF"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "cliffs": [
+          "left"
+        ]
+      }
+    },
+    {
+      "name": "段差の位置の重複",
+      "rejected_by": "schema",
+      "message": {
+        "type": "safety",
+        "safety": "SAFE_STOP",
+        "reasons": [
+          "CLIFF"
+        ],
+        "allow": {
+          "forward": false,
+          "backward": false,
+          "rotate": false,
+          "limit_mps": 0.0
+        },
+        "cliffs": [
+          "rear_left",
+          "rear_left"
+        ]
       }
     }
   ]

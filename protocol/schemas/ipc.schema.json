@@ -469,6 +469,9 @@
         },
         "allow": {
           "$ref": "#/$defs/allow"
+        },
+        "cliffs": {
+          "$ref": "#/$defs/cliffs"
         }
       },
       "required": [
@@ -1305,6 +1308,18 @@
         "rear"
       ],
       "$comment": "数値は測定値、OUT_OF_RANGE は範囲外（障害物なし）、null は故障か未取得"
+    },
+    "cliffs": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "front_left",
+          "front_right",
+          "rear_left",
+          "rear_right"
+        ]
+      },
+      "uniqueItems": true
     }
   }
 }

@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 SLEEP_ID = "sleep"
 PERIOD_NS = Action.TIME_STEP_MS * 1_000_000
 RETURN_S = 1.0
+CENTER = (0.0, 0.0)
+# 首が答えないときに、いつまでも待たない
+CENTER_LIMIT_MS = Head.SETTLE_MS + 1500
 
 
 class Playback:
@@ -29,12 +32,11 @@ class Playback:
         media: Media,
         head_deg: tuple[float, float] | None,
     ) -> None:
-        if definition.moves_head and head_deg is None:
-            raise ValueError("the head angle is unknown")
         self._definition = definition
         self._motion = motion
         self._media = media
-        self._head = head_deg or (0.0, 0.0)
+        self._head = head_deg or CENTER
+        self._head_known = head_deg is not None
         self._twist = (0.0, 0.0)
         self._driving = False
         self._stop = Interruption[FinishCode]()
@@ -44,6 +46,8 @@ class Playback:
     async def run(self) -> FinishCode:
         try:
             if self._definition.moves_head:
+                if not self._head_known:
+                    await self._center_head()
                 await self._move_head(self._head_at(0), Head.MAX_DPS)
             await self._perform()
             if self._driving:
@@ -136,9 +140,22 @@ class Playback:
         self._head = head_deg
         self._motion.send_head(*head_deg)
 
+    async def _center_head(self) -> None:
+        """起動してから初めて首を動かすとき。motiond が中央に合わせ、落ち着くまで待つ。"""
+        deadline_ns = time.monotonic_ns() + CENTER_LIMIT_MS * 1_000_000
+        while (now_ns := time.monotonic_ns()) < deadline_ns:
+            self._send_head(CENTER)
+            await self._stop.wait_until(now_ns + PERIOD_NS)
+            telemetry = self._motion.telemetry
+            if telemetry is not None and telemetry.pan_deg is not None:
+                return
+        logger.error("action.no_head", extra={"action_id": self._definition.id})
+        self.interrupt("blocked")
+        self._stop.check()
+
     async def _return_head(self) -> None:
         distance = max(map(abs, self._head))
-        await self._move_head((0.0, 0.0), distance / RETURN_S)
+        await self._move_head(CENTER, distance / RETURN_S)
 
     async def _move_head(self, target: tuple[float, float], speed_dps: float) -> None:
         """今の目標から、少しずつ目標を進める。いつ止められても、その場に残る。"""

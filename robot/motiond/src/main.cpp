@@ -14,7 +14,6 @@
 
 #include "robot_base/core/constants.hpp"
 #include "robot_base/core/control_loop.hpp"
-#include "robot_base/core/head_mover.hpp"
 #include "robot_base/hal/sim_hal.hpp"
 #include "robot_base/ipc/config_file.hpp"
 #include "robot_base/ipc/estop_mark.hpp"
@@ -22,6 +21,7 @@
 #include "robot_base/ipc/motion_server.hpp"
 #include "robot_base/ipc/safety_server.hpp"
 #include "robot_base/ipc/shared_state.hpp"
+#include "robot_base/ipc/slow_bus_worker.hpp"
 
 namespace {
 
@@ -98,27 +98,11 @@ void run_control(robot_base::core::ControlLoop& loop, robot_base::hal::Hal& hal,
 }
 
 void run_slow_bus(robot_base::hal::SlowBus& bus, SharedState& shared, Clock::time_point start) {
-  robot_base::core::HeadMover head;
+  robot_base::ipc::SlowBusWorker worker(bus, shared);
   auto next = start;
   while (!stopping) {
     std::this_thread::sleep_until(next);
-    shared.readings.set(bus.read_slow());
-    // 起動した直後は中央へ動かす。その後は、安全状態が OK の間だけ動かす
-    const bool allowed = shared.loop.get().safety.state == robot_base::core::Safety::Ok;
-    if (!allowed) {
-      // 確認の後に、停止する前の目標へ動き出さない
-      shared.head_target.set({head.pan_deg(), head.tilt_deg(), 0.0});
-    }
-    const auto target = shared.head_target.get();
-    if (head.step(target.pan_deg, target.tilt_deg, target.max_dps, allowed,
-                  std::chrono::duration<double>(kPeriod).count())) {
-      const bool written = bus.write_servo(head.pan_deg(), head.tilt_deg());
-      if (!written) {
-        head.write_again();
-      }
-      shared.servo_ok = written;
-      shared.head.set({head.pan_deg(), head.tilt_deg()});
-    }
+    worker.step(std::chrono::duration<double>(kPeriod).count());
     next = std::max(next + kPeriod, Clock::now());
   }
 }

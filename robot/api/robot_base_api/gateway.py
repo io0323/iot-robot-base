@@ -303,6 +303,8 @@ class Gateway:
         """status のうち、どの接続にも同じ項目。"""
         safety = self._motiond.latest
         state = self._behavior.latest
+        # 分からないときは項目を付けない。空の一覧にすると「床がある」と読めてしまう
+        cliffs = {} if safety is None or safety.cliffs is None else {"cliffs": list(safety.cliffs)}
         return {
             "mode": self.mode,
             "safety": safety.safety if safety else "UNKNOWN",
@@ -316,6 +318,7 @@ class Gateway:
             "tilt_deg": state.tilt_deg if state else None,
             "patrol": state.patrol.model_dump() if state and state.patrol else None,
             "max_linear_mps": self._max_linear_mps,
+            **cliffs,
         }
 
 

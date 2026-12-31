@@ -120,9 +120,11 @@ class RobotGatewayE2eTest {
                     first.startDriving()
                     drivesForward(first)
                     first.headStick.value = StickInput(x = -1.0, y = 0.0)
+                    // 初めての指令なので、首が中央に落ち着くまで待ってから動く
+                    first.awaitStatus { it.headPanDeg != null }
                     delay(500)
                     first.headStick.value = StickInput.CENTER
-                    first.awaitStatus { it.headPanDeg!! > 10 }
+                    first.awaitStatus { (it.headPanDeg ?: 0.0) > 10 }
                     first.stick.value = StickInput.CENTER
                     delay(700)
                     staysStill(300)
@@ -250,7 +252,7 @@ class RobotGatewayE2eTest {
         assertEquals(RobotError.ACTION_INVALID, device.actions.save(robot, tooFast, revision = null).robotError)
 
         // 最後まで再生する。終わっても、操縦権は持ったまま
-        assertEquals(ActionEnding.COMPLETED, ending(device, own.id) { awaitStatus { it.headPanDeg!! > 25 } })
+        assertEquals(ActionEnding.COMPLETED, ending(device, own.id) { awaitStatus { (it.headPanDeg ?: 0.0) > 25 } })
         assertEquals(
             Controller.SELF,
             device.gateway.status.value

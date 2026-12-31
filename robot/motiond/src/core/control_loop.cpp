@@ -31,6 +31,14 @@ std::optional<double> distance(const hal::Range& range) {
   return std::nullopt;
 }
 
+std::optional<std::uint32_t> cliffs(const hal::FastInputs& fast, Clock::time_point now) {
+  if (!fast.sampled_at || now - *fast.sampled_at > milliseconds(constants::safety::kImuStaleMs)) {
+    return std::nullopt;
+  }
+  return (fast.cliff_fl ? CliffFrontLeft : 0u) | (fast.cliff_fr ? CliffFrontRight : 0u) |
+         (fast.cliff_rl ? CliffRearLeft : 0u) | (fast.cliff_rr ? CliffRearRight : 0u);
+}
+
 }  // namespace
 
 ControlLoop::ControlLoop(hal::Hal& hal, const RobotConfig& config, const char* config_error,
@@ -85,6 +93,7 @@ LoopOutput ControlLoop::tick(const LoopInputs& in) {
     output_.safety = safety_.stopped();
   }
 
+  output_.safety.cliffs = cliffs(fast, in.now);
   output_.output_ok = write(motors);
   // 監視回路への心拍は、ここでだけ反転する
   if (output_.output_ok && self_test_.passed()) {

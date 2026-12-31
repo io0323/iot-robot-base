@@ -78,6 +78,10 @@ internal val StopReason.text: StopText
             }
         }
 
+/** 前後とも床がないときは、確認しても動けない。持ち上げたままで確認させない。 */
+internal val noFloorText =
+    StopText(Res.string.reason_no_floor_title, Res.string.reason_no_floor_guide, StopAction.ACKNOWLEDGE)
+
 internal val RobotError.text: StringResource
     get() =
         when (this) {

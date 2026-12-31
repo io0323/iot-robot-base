@@ -51,6 +51,7 @@ TRACE_COLUMNS = (
     "drive_enabled",
     "pan_deg",
     "tilt_deg",
+    "head_signal",
 )
 
 
@@ -71,6 +72,7 @@ class Simulation:
         self._brake = True
         self._pan_deg = 0.0
         self._tilt_deg = 0.0
+        self._head_signal = False
         self._max_output = 0.0
         self._last_command_at: float | None = None
         self._cliffs: set[str] = set()
@@ -103,7 +105,11 @@ class Simulation:
         """motiond が落ちた後も、最後の出力が残る。止めるのは監視回路の役目。"""
         left, right = float(command["left"]), float(command["right"])
         brake, heartbeat = bool(command["brake"]), bool(command["heartbeat"])
-        self._pan_deg, self._tilt_deg = float(command["pan_deg"]), float(command["tilt_deg"])
+        pan_deg, tilt_deg = command["pan_deg"], command["tilt_deg"]
+        self._head_signal = pan_deg is not None and tilt_deg is not None
+        if self._head_signal and self._power:
+            # 信号か電源がなければ、首はその角度のまま残る
+            self._pan_deg, self._tilt_deg = float(pan_deg), float(tilt_deg)
         self._left, self._right, self._brake = left, right, brake
         if not brake:
             self._max_output = max(self._max_output, abs(left), abs(right))
@@ -142,6 +148,7 @@ class Simulation:
                 drive != "coast",
                 self._pan_deg,
                 self._tilt_deg,
+                self._head_signal,
             )
         )
 
@@ -314,6 +321,8 @@ class Simulation:
             "drive_enabled": self._power and self.watchdog.drive_enabled(now),
             "heartbeat_rising_edges": self.watchdog.rising_edges,
             "max_abs_output": self._max_output,
+            "head_deg": [self._pan_deg, self._tilt_deg],
+            "head_signal": self._head_signal,
             "motiond_connected": last is not None and now - last < 0.2,
         }
 

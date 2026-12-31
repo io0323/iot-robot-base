@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Density
 import com.io.iot.robot.base.domain.drive.DriveCommand
 import com.io.iot.robot.base.domain.pairing.DiscoveredRobot
 import com.io.iot.robot.base.domain.robot.BatteryLevel
+import com.io.iot.robot.base.domain.robot.CliffPosition
 import com.io.iot.robot.base.domain.robot.ConnectionError
 import com.io.iot.robot.base.domain.robot.ConnectionState
 import com.io.iot.robot.base.domain.robot.Controller
@@ -240,6 +241,31 @@ internal class ScreenTest : UiTest() {
                 1f,
             )
             assertTrue(!notice.overlaps(bounds(title)) && !notice.overlaps(bounds(stopButton())))
+        }
+
+    @Test
+    fun noFloorIsShownOnlyWhenBothEndsAreMissing() =
+        show(width = 800) {
+            val front = setOf(CliffPosition.FRONT_LEFT, CliffPosition.FRONT_RIGHT)
+            val rear = setOf(CliffPosition.REAR_RIGHT)
+            val stopped = status(safety = SafetyState.SAFE_STOP, reasons = setOf(StopReason.CLIFF))
+            connect(stopped)
+            // 位置が空なのは、前の版の本体
+            for ((cliffs, title) in listOf(
+                emptySet<CliffPosition>() to "段差を見つけて止まりました",
+                front to "段差を見つけて止まりました",
+                rear to "段差を見つけて止まりました",
+                front + rear to "床を検出できません",
+            )) {
+                gateway.status.value = stopped.copy(cliffs = cliffs)
+                waitForIdle()
+                onNodeWithText(title).assertIsDisplayed()
+                onNodeWithText("確認しました").assertExists()
+            }
+            // 段差が理由でなければ、位置があっても別の理由を出す
+            gateway.status.value = stopped.copy(reasons = setOf(StopReason.TILT), cliffs = front + rear)
+            waitForIdle()
+            onNodeWithText("床を検出できません").assertDoesNotExist()
         }
 
     @Test

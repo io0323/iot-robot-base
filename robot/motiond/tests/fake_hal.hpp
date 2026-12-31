@@ -16,7 +16,7 @@ using std::chrono::milliseconds;
 
 // robot/deploy/robot.toml と同じ値
 inline core::RobotConfig default_config() {
-  return {0.065, 0.150, 1200, 0.30, 0.15, 1.00, 0.5, 1.0, 2.0, 1.43, 1.2, 6.0, 1500, 1500, 10.0};
+  return {0.070, 0.150, 1204, 0.30, 0.15, 1.00, 0.5, 1.0, 2.0, 1.43, 1.2, 6.0, 1500, 1500, 10.0};
 }
 
 class FakeHal : public hal::Hal {
@@ -107,7 +107,7 @@ class Rig {
 
  private:
   static std::int64_t edges(double travel_m) {
-    return std::llround(travel_m * 1200 / (3.14159265358979 * 0.065));
+    return std::llround(travel_m * 1204 / (3.14159265358979 * 0.070));
   }
   static void move(double& speed, double& travel, double output, bool jam, double dt_s) {
     speed = jam ? 0.0 : speed + (output * 0.7 - speed) * (1.0 - std::exp(-dt_s / 0.15));

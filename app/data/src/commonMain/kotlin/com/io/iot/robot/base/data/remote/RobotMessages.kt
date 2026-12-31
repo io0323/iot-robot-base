@@ -25,6 +25,8 @@ internal data class StatusDto(
     val controller: String,
     val patrol: PatrolDto? = null,
     @SerialName("max_linear_mps") val maxLinearMps: Double,
+    /** 前の版の本体は送らない。 */
+    val cliffs: List<String>? = null,
 ) : RobotMessage
 
 @Serializable

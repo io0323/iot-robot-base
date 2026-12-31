@@ -4,6 +4,7 @@ import com.io.iot.robot.base.domain.drive.DriveCommand
 import com.io.iot.robot.base.domain.drive.HeadCommand
 import com.io.iot.robot.base.domain.robot.Allow
 import com.io.iot.robot.base.domain.robot.BatteryLevel
+import com.io.iot.robot.base.domain.robot.CliffPosition
 import com.io.iot.robot.base.domain.robot.Controller
 import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.PatrolPhase
@@ -38,6 +39,12 @@ internal fun StatusDto.toDomain() =
         controller = parse(controller.uppercase(), Controller.OTHER),
         patrol = patrol?.toDomain(),
         maxLinearMps = maxLinearMps,
+        cliffs =
+            cliffs
+                .orEmpty()
+                .mapNotNull { name ->
+                    CliffPosition.entries.find { it.name == name.uppercase() }
+                }.toSet(),
     )
 
 private fun PatrolDto.toDomain() =

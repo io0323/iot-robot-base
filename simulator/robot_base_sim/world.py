@@ -12,8 +12,9 @@ from .scene import Segment, box
 STEP_S = 0.005
 MOTOR_MAX_MPS = 0.70
 TRACK_M = 0.150
-WHEEL_DIAMETER_M = 0.065
-EDGES_PER_REV = 1200
+# robot/deploy/robot.toml と同じ値。ずれると試験が不合格になる
+WHEEL_DIAMETER_M = 0.070
+EDGES_PER_REV = 1204
 BODY_RADIUS_M = 0.12
 RANGE_MAX_M = 2.0
 # 前の2個は、車体の前端の左右に、正面へ向けて付ける

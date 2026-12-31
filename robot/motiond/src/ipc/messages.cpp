@@ -37,6 +37,10 @@ constexpr Names<core::Reason, 10> kReasons{{{core::CommLost, "COMM_LOST"},
                                             {core::AppEstop, "APP_ESTOP"},
                                             {core::DrivePowerOff, "DRIVE_POWER_OFF"},
                                             {core::ApiLost, "API_LOST"}}};
+constexpr Names<core::CliffPosition, 4> kCliffs{{{core::CliffFrontLeft, "front_left"},
+                                                 {core::CliffFrontRight, "front_right"},
+                                                 {core::CliffRearLeft, "rear_left"},
+                                                 {core::CliffRearRight, "rear_right"}}};
 
 template <typename T, std::size_t N>
 const char* name_of(const Names<T, N>& names, T value) {
@@ -295,6 +299,15 @@ std::string encode(const Result& message) {
 std::string encode(const core::SafetyOutput& message) {
   json object = safety_fields(message);
   object["type"] = "safety";
+  if (message.cliffs) {
+    json names = json::array();
+    for (const auto& [cliff, name] : kCliffs) {
+      if ((*message.cliffs & cliff) != 0) {
+        names.push_back(name);
+      }
+    }
+    object["cliffs"] = std::move(names);
+  }
   return object.dump();
 }
 

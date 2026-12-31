@@ -60,6 +60,7 @@ inline constexpr double kPanMaxDeg = 80.0;
 inline constexpr double kTiltMinDeg = -20.0;
 inline constexpr double kTiltMaxDeg = 45.0;
 inline constexpr double kMaxDps = 120.0;
+inline constexpr std::int64_t kSettleMs = 500;
 }  // namespace robot_base::core::constants::head
 
 namespace robot_base::core::constants::control_loop {

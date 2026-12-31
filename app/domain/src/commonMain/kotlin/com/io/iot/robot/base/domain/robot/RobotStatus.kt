@@ -29,6 +29,15 @@ data class Allow(
     val limitMps: Double,
 )
 
+enum class CliffPosition(
+    val isFront: Boolean,
+) {
+    FRONT_LEFT(true),
+    FRONT_RIGHT(true),
+    REAR_LEFT(false),
+    REAR_RIGHT(false),
+}
+
 enum class PatrolPhase { OUTBOUND, RETURNING, UNKNOWN }
 
 data class PatrolProgress(
@@ -52,4 +61,6 @@ data class RobotStatus(
     val controller: Controller,
     val patrol: PatrolProgress?,
     val maxLinearMps: Double,
+    /** 今、床を検出できない位置。本体が伝えなければ空。 */
+    val cliffs: Set<CliffPosition> = emptySet(),
 )

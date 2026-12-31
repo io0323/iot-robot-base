@@ -82,7 +82,7 @@ ID ごとの結果と数値、未実行の項目は、[検証の結果](docs/ver
 
 - 実機のロボットのすべて（P6 以降）
 - Android と iPhone の実機での操作。手順は[実機で確かめる手順](docs/device-check.md)
-- 起動時の首の動かし方など、P6 で決める3つの論点（[OQ-11〜13](docs/open-questions.md)）
+- 急に現れた障害物での減速の強さ（[OQ-12](docs/open-questions.md)）。決まるまで、前進の上限は 0.3 m/s です
 
 ## 書類
 

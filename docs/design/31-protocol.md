@@ -40,7 +40,7 @@
 
 | `type` | 項目 |
 | --- | --- |
-| `status` | `seq`、`mode`、`safety`、`reasons`、`allow`、`battery_v`、`battery_level`、`speed_mps`、`pan_deg`、`tilt_deg`、`controller`、`patrol`、`max_linear_mps` |
+| `status` | `seq`、`mode`、`safety`、`reasons`、`allow`、`battery_v`、`battery_level`、`speed_mps`、`pan_deg`、`tilt_deg`、`controller`、`patrol`、`max_linear_mps`、`cliffs`（なくてもよい） |
 | `event` | `at_ms`、`kind`、`code`、`detail` |
 | `ack` | `request_id`、`ok`、`error` |
 | `pong` | `t` |
@@ -52,6 +52,7 @@
 | `battery_level` | `normal`、`low`（7.0 V未満）、`critical`（6.8 V未満）、`unknown`（分からない） |
 | `controller` | `self`（この接続が持つ）、`other`（ほかの接続が持つ）、`none`（誰も持たない） |
 | `patrol` | 巡回中だけ。`run_id`、`phase`（`outbound`、`returning`）、`index`、`total`、`waypoint_name` |
+| `cliffs` | 今、床を検出できない位置の一覧。`front_left`、`front_right`、`rear_left`、`rear_right`。分からなければ項目がない |
 | `event.kind` | `patrol.visit`、`patrol.finished`、`action.finished`、`safety.changed` |
 
 `controller`は、同じ状態でも接続ごとに値が違います。
@@ -61,6 +62,10 @@
 - `none`は「取れる」という意味です。取り直すまで、操縦権の必要な要求は`NOT_CONTROLLER`になります。
 
 behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt_deg`は`null`です。0にすると「止まっている」と誤って読めるためです。
+
+`pan_deg`と`tilt_deg`は、首の角度が分からない間も`null`です。起動してから最初の指令で中央に合わせ、落ち着くまでと、駆動電源が切れた後がこれに当たります（OQ-11）。アプリは、`null`の間は中央（0度）を送ります。
+
+`cliffs`は、止まっている間に「前だけ」と「前後とも」を区別するための項目です（OQ-13）。前の版の本体は送りません。知らない位置は読み捨てます。
 
 `safety.changed`の`code`は新しい安全状態、`detail`は理由をコンマでつないだ文字列です。
 
@@ -188,7 +193,7 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 | robot-api → motiond | `estop`、`release` | `request_id` |
 | robot-api → motiond | `ack` | `request_id`、`reasons` |
 | motiond → robot-api | `result` | `request_id`、`ok`、`code` |
-| motiond → robot-api | `safety` | `safety`、`reasons`、`allow`。5 Hzと変化時 |
+| motiond → robot-api | `safety` | `safety`、`reasons`、`allow`、`cliffs`（なくてもよい）。5 Hzと変化時 |
 
 ### control.sockとvideo.sock（behaviorが待ち受け）
 

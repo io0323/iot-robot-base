@@ -60,6 +60,7 @@ class Head:
     TILT_MIN_DEG: Final[float] = -20.0
     TILT_MAX_DEG: Final[float] = 45.0
     MAX_DPS: Final[float] = 120.0
+    SETTLE_MS: Final[int] = 500
 
 
 class ControlLoop:

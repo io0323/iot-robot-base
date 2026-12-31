@@ -70,7 +70,7 @@ void MotionServer::on_message(ConnectionId /*connection*/, std::string_view body
     accept_velocity(*velocity, now);
   } else if (const auto* head = std::get_if<Head>(&*message)) {
     if (shared_.command.get().mode >= core::Mode::Manual) {
-      shared_.head_target.set({head->pan_deg, head->tilt_deg, head->max_dps});
+      shared_.head_target.set(core::HeadTarget{head->pan_deg, head->tilt_deg, head->max_dps});
     }
   }
 }

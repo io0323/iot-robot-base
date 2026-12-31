@@ -59,6 +59,7 @@ object RobotConstants {
         const val TILT_MIN_DEG: Double = -20.0
         const val TILT_MAX_DEG: Double = 45.0
         const val MAX_DPS: Double = 120.0
+        const val SETTLE_MS: Int = 500
     }
 
     object ControlLoop {
