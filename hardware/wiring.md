@@ -1,8 +1,8 @@
 # 配線表
 
-机の上で作った表です。**この表のとおりに組んで動くことは、まだ確かめていません。** 組み立ての手順は P6a の PR 2 で書きます。図は [circuit.svg](circuit.svg)、数値の根拠は [electrical.md](electrical.md) です。
+机の上で作った表です。**この表のとおりに組んで動くことは、まだ確かめていません。** 組み立ての手順は[実機を初めて動かす手順](../docs/hardware-bringup.md)です。図は [circuit.svg](circuit.svg)、数値の根拠は [electrical.md](electrical.md) です。
 
-⚠️ [OQ-46](../docs/open-questions.md) が決まるまで、車輪を回さないでください。
+⚠️ 車輪を回すときは浮かせて始め、非常停止ボタンをいつでも押せる所に置いてください。
 
 ## 番号の照合
 
@@ -33,7 +33,7 @@
 | 非常停止の検知 | `kDrivePower` | 7 | 26 | 非常停止の接点3 | 3.3 V の反対側。560 Ω で GND へ | 入力 | 26 AWG |
 | 心拍 | `kHeartbeat` | 4 | 7 | CD74HC123E | 1B（2番）。4.7 kΩ で GND へ | 出力 | 26 AWG |
 
-motiond が使わない信号です。PR 2 で使います。
+ほかの信号です。I2C は motiond、LED と音は behavior が使います。
 
 | 信号 | GPIO | 端子 | 相手 | 相手のピン |
 | --- | --- | --- | --- | --- |

@@ -1128,7 +1128,8 @@
           "enum": [
             "patrol.visit",
             "patrol.finished",
-            "action.finished"
+            "action.finished",
+            "power.shutdown"
           ]
         },
         "code": {

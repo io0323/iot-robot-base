@@ -218,7 +218,12 @@ private fun Center(
 internal fun ConnectionMessage(connection: ConnectionState) {
     val text =
         when (connection) {
-            is ConnectionState.Connected, ConnectionState.Disconnected -> {
+            is ConnectionState.Connected -> {
+                if (!connection.poweringOff) return
+                poweringOffText()
+            }
+
+            ConnectionState.Disconnected -> {
                 return
             }
 
@@ -227,7 +232,11 @@ internal fun ConnectionMessage(connection: ConnectionState) {
             }
 
             is ConnectionState.Reconnecting -> {
-                stringResource(Res.string.connection_reconnecting, connection.attempt.toString())
+                if (connection.poweredOff) {
+                    poweringOffText()
+                } else {
+                    stringResource(Res.string.connection_reconnecting, connection.attempt.toString())
+                }
             }
 
             is ConnectionState.Failed -> {
@@ -238,6 +247,10 @@ internal fun ConnectionMessage(connection: ConnectionState) {
         Text(text, Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
+
+@Composable
+private fun poweringOffText() =
+    stringResource(Res.string.connection_power_off) + "\n" + stringResource(Res.string.connection_power_switch)
 
 @Composable
 private fun DriveButton(

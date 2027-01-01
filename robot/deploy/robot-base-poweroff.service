@@ -1,0 +1,8 @@
+[Unit]
+Description=ミマワリ：電池切れの前に電源を切る
+
+[Service]
+Type=oneshot
+# 印を先に消し、切れなかったときに繰り返さない
+ExecStart=/usr/bin/rm -f /run/robot-base-power/poweroff
+ExecStart=/usr/bin/systemctl poweroff

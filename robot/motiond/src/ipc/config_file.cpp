@@ -54,11 +54,13 @@ RpiConfigFile load_rpi_config(const std::string& path, const core::RobotConfig& 
     const char* key;
     bool RpiConfig::* member;
   };
-  constexpr std::array<Flag, 4> kFlags{{
+  constexpr std::array<Flag, 6> kFlags{{
       {"motor_left_inverted", &RpiConfig::motor_left_inverted},
       {"motor_right_inverted", &RpiConfig::motor_right_inverted},
       {"encoder_left_inverted", &RpiConfig::encoder_left_inverted},
       {"encoder_right_inverted", &RpiConfig::encoder_right_inverted},
+      {"pan_inverted", &RpiConfig::pan_inverted},
+      {"tilt_inverted", &RpiConfig::tilt_inverted},
   }};
   for (const Flag& flag : kFlags) {
     const auto value = table["mounting"][flag.key].value_exact<bool>();

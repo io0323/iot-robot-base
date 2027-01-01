@@ -24,6 +24,8 @@ make check
 | コマンド | 内容 |
 | --- | --- |
 | `make cov-cpp` | motiond の `core` の分岐の網羅率（90%以上、安全判定は100%） |
+| `make test-rpi` | 実機用の motiond を、Debian 13 の arm64 でビルドして試験（Docker を使う） |
+| `make test-setup` | 実機への設置を、systemd を動かしたコンテナで試験（Docker を使う） |
 | `make vuln-check` | 依存部品の脆弱性。直した版がある「重大」と「高」で不合格にする |
 | `make secrets-check` | 全部のコミットに、秘密の値がないこと |
 | `make licenses` | [部品のライセンスの一覧](third-party-licenses.md)を作り直す |

@@ -38,6 +38,7 @@ import com.io.iot.robot.base.domain.robot.robotFailure
 import com.io.iot.robot.base.presentation.app.AppViewModel
 import com.io.iot.robot.base.presentation.app.RobotApp
 import com.io.iot.robot.base.presentation.common.DeviceEffects
+import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.common.StopAction
 import com.io.iot.robot.base.presentation.common.text
 import kotlinx.coroutines.CoroutineScope
@@ -190,6 +191,31 @@ internal class ScreenTest : UiTest() {
             }
             stopButton().assertIsDisplayed()
             save("drive-disconnected")
+        }
+
+    @Test
+    fun anEmptyBatteryIsNotShownAsALostConnection() =
+        show {
+            connect()
+            val guide = "電池が少ないため、本体の電源を切ります。電池を充電してください"
+            for (state in listOf(
+                ConnectionState.Connected(20, poweringOff = true),
+                ConnectionState.Reconnecting(3, poweredOff = true),
+            )) {
+                gateway.connection.value = state
+                for (tab in listOf(RobotTab.PATROL, RobotTab.ACTIONS, RobotTab.DRIVE)) {
+                    app.openTab(tab)
+                    waitForIdle()
+                    onNodeWithText(guide, substring = true).assertExists()
+                    onNodeWithText("主電源のスイッチも切ってください", substring = true).assertExists()
+                    onNodeWithText("接続が切れました", substring = true).assertDoesNotExist()
+                }
+            }
+            save("drive-power-off")
+            gateway.connection.value = ConnectionState.Reconnecting(1)
+            waitForIdle()
+            onNodeWithText("接続が切れました", substring = true).assertExists()
+            onNodeWithText(guide, substring = true).assertDoesNotExist()
         }
 
     @Test

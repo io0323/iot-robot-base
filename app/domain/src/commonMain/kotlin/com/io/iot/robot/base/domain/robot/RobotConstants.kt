@@ -93,6 +93,8 @@ object RobotConstants {
         const val WHEEL_STOP_WAIT_MS: Int = 1000
         const val WHEEL_STOPPED_MPS: Double = 0.05
         const val WHEEL_EXCESS_MPS: Double = 0.2
+        const val WHEEL_BRAKE_FAULT_AFTER_MS: Int = 1000
+        const val WHEEL_BRAKE_SETTLED_AFTER_MS: Int = 100
         const val RANGE_STALE_MS: Int = 150
         const val IMU_STALE_MS: Int = 100
         const val ENV_STALE_MS: Int = 5000

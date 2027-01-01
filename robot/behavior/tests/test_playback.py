@@ -332,6 +332,17 @@ async def service() -> AsyncIterator[Service]:
         await service.stop()
 
 
+async def test_the_power_notice_is_sent_once_and_saved(service: Service) -> None:
+    service.server.powering_off()
+    async with asyncio.timeout(3):
+        while not await service.saved_events() or not service.events:
+            await asyncio.sleep(0.01)
+    assert [(e["kind"], e["code"], e["detail"]) for e in service.events] == [
+        ("power.shutdown", None, None)
+    ]
+    assert await service.saved_events() == [("power.shutdown", None, None)]
+
+
 async def test_an_action_runs_and_returns_to_idle(service: Service) -> None:
     started = time.monotonic()
     assert await service.play("nod") is None

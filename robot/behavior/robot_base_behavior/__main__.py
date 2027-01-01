@@ -2,11 +2,13 @@ import asyncio
 import logging
 import signal
 import sys
+from functools import partial
 from pathlib import Path
 
-from robot_base_common import jsonlog, photos
+from robot_base_common import jsonlog, photos, service
 from robot_base_common.database import DatabaseError
 
+from . import devices, power
 from . import settings as config
 from .action.service import ActionService
 from .camera import (
@@ -19,13 +21,14 @@ from .camera import (
     load_calibration,
 )
 from .control_server import ControlServer
-from .media import LogMedia, ThreadedMedia
+from .media import LogMedia, Media, ThreadedMedia, open_media
 from .mode import ModeManager
 from .motion_client import MotionClient
 from .patrol.job import Parts
 from .patrol.readings import Readings
 from .patrol.records import Recorder
 from .patrol.service import PatrolService
+from .picamera import PiCamera, Picamera2Source
 from .store import RobotStore, StoreError
 from .video import VideoServer
 from .vision import MarkerDetector, Vision
@@ -34,15 +37,27 @@ logger = logging.getLogger(__name__)
 
 # 時刻が合ったときに systemd-timesyncd が作る
 CLOCK_SYNCED = Path("/run/systemd/timesync/synchronized")
+POWEROFF_DIR = Path("/run/robot-base-power")
 
 
 async def run(settings: config.Settings, store: RobotStore) -> None:
     motion = MotionClient(settings.runtime_dir / "motion.sock")
     modes = ModeManager(motion)
-    actions = ActionService(store, motion, ThreadedMedia(LogMedia()), settings.limits)
-    device: Device = (
-        MissingCamera() if settings.sim_dir is None else SimCamera(settings.sim_dir / "camera.sock")
-    )
+    device: Device
+    media: Media
+    lens_position = None
+    if settings.sim_dir is not None:
+        device = SimCamera(settings.sim_dir / "camera.sock")
+        media = LogMedia()
+    else:
+        parts_settings = devices.load(settings.config_file)
+        media = open_media(parts_settings)
+        if (camera_settings := parts_settings.camera) is None:
+            device = MissingCamera()
+        else:
+            device = PiCamera(lambda: Picamera2Source(camera_settings))
+            lens_position = camera_settings.lens_position
+    actions = ActionService(store, motion, ThreadedMedia(media), settings.limits)
     camera = SharedCamera(device)
     video = VideoServer(settings.runtime_dir / "video.sock", camera)
     recorder = Recorder(
@@ -59,7 +74,7 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
         limits=settings.limits,
         warning=actions.warning,
     )
-    calibration = calibrate(settings.camera_file)
+    calibration = calibrate(settings.camera_file, lens_position)
     vision = None
     if calibration is not None:
         vision = Vision(camera, MarkerDetector(calibration), motion.heads)
@@ -76,6 +91,7 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
         # P1 の自己診断は、受付を始められたことだけ。カメラなどは使うフェーズで足す
         modes.finish_self_check()
         logger.info("behavior.ready")
+        group.create_task(service.keep_alive())
 
     main = asyncio.current_task()
     assert main is not None  # noqa: S101
@@ -91,11 +107,26 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
         group.create_task(control.run(ready))
         group.create_task(patrol.clean_regularly())
         group.create_task(video.run())
+        group.create_task(
+            power.watch(
+                parts.readings.battery_v,
+                lambda: patrol.progress is not None,
+                control.powering_off,
+                power.simulated_poweroff
+                if settings.sim_dir is not None
+                else partial(power.request_poweroff, POWEROFF_DIR),
+            )
+        )
 
 
-def calibrate(path: Path) -> Calibration | None:
+def calibrate(path: Path, lens_position: float | None) -> Calibration | None:
+    """lens_position は、今のカメラのピントの位置。シミュレーターでは None。"""
     try:
-        return load_calibration(path)
+        calibration = load_calibration(path)
+        if calibration.lens_position != lens_position:
+            # ピントが違うと、距離の計算がずれる。シミュレーターの値も、ここで断る
+            raise CameraError("calibrated at another lens position")
+        return calibration
     except CameraError as error:
         logger.warning("camera.not_calibrated", extra={"detail": str(error)})
         return None

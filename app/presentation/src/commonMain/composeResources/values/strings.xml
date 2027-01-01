@@ -192,6 +192,8 @@
 
     <string name="connection_connecting">接続しています</string>
     <string name="connection_reconnecting">接続が切れました。つなぎ直しています（%1$s回目）</string>
+    <string name="connection_power_off">電池が少ないため、本体の電源を切ります。電池を充電してください</string>
+    <string name="connection_power_switch">本体のランプの点滅が止まったら、主電源のスイッチも切ってください。切らないと、電池が減り続けます</string>
     <string name="connection_unauthorized">登録が無効です。ロボットを登録し直してください</string>
     <string name="connection_version">アプリと本体の版が合いません。両方を新しい版にしてください</string>
     <string name="connection_too_many">接続できる台数を超えています</string>
@@ -211,7 +213,7 @@
     <string name="reason_low_battery_title">電池が少ないため止まりました</string>
     <string name="reason_low_battery_guide">電池を交換して、電源を入れ直してください</string>
     <string name="reason_sensor_fault_title">センサーか車輪に異常があります</string>
-    <string name="reason_sensor_fault_guide">車輪に物が絡んでいないか確認してください</string>
+    <string name="reason_sensor_fault_guide">車輪に物が絡んでいないか確認してください。確認しても消えないときは、車輪に触れず、本体の電源を入れ直してください</string>
     <string name="reason_restarted_title">本体の走行制御が起動しました</string>
     <string name="reason_restarted_guide">周りを確認してから操作を始めてください</string>
     <string name="reason_app_estop_title">緊急停止しました</string>

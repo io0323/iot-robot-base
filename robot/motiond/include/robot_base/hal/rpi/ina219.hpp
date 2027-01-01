@@ -4,7 +4,7 @@
 
 namespace robot_base::hal::rpi {
 
-// 電池の電圧
+// 電池の電圧と、モーターの電流
 class Ina219 : public Part {
  public:
   explicit Ina219(I2c& bus);

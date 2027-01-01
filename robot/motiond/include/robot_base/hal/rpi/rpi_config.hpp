@@ -15,6 +15,7 @@ struct Axis {
 struct RpiConfig {
   bool motor_left_inverted{false}, motor_right_inverted{false};
   bool encoder_left_inverted{false}, encoder_right_inverted{false};
+  bool pan_inverted{false}, tilt_inverted{false};
   std::array<Axis, 3> imu_axes{};
   double pan_center_us{0}, tilt_center_us{0}, us_per_deg{0};
 };

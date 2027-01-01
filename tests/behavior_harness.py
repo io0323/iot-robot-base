@@ -229,7 +229,7 @@ class Service:
                 await asyncio.sleep(0.01)
         return self.events
 
-    async def saved_events(self) -> list[tuple[str, str, str]]:
+    async def saved_events(self) -> list[tuple[str, str | None, str | None]]:
         """終わりの記録は IDLE に戻った後に別のスレッドで書くので、書かれるまで待つ。"""
         query = "SELECT kind, code, detail FROM events"
         async with asyncio.timeout(2):

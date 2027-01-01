@@ -84,6 +84,8 @@
     "wheel_stop_wait_ms": 1000,
     "wheel_stopped_mps": 0.05,
     "wheel_excess_mps": 0.2,
+    "wheel_brake_fault_after_ms": 1000,
+    "wheel_brake_settled_after_ms": 100,
     "range_stale_ms": 150,
     "imu_stale_ms": 100,
     "env_stale_ms": 5000,

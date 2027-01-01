@@ -64,6 +64,7 @@ Raspberry Pi 4 の見回りロボット（表示名：ミマワリ）と、KMP �
 | `make gen` | 定数とテスト用データの生成 |
 | `make test` | 単体テストと契約テスト（3言語） |
 | `make test-rpi` | 実機用の motiond を、Debian 13 の arm64 でビルドして単体試験（Docker を使う） |
+| `make test-setup` | `setup.sh` と systemd の設定を、Debian 13 の arm64 のコンテナで試験（Docker を使う） |
 | `make lint` | 書式、静的解析、型の検査 |
 | `make sim-up` / `make sim-down` | シミュレーターの起動と停止 |
 | `make sim-smoke` | シミュレーターでの短い結合試験 |

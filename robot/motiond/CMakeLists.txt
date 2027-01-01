@@ -65,10 +65,21 @@ endif()
 
 add_library(robot_base_ipc STATIC
   src/ipc/config_file.cpp src/ipc/estop_mark.cpp src/ipc/framing.cpp src/ipc/log.cpp src/ipc/messages.cpp src/ipc/motion_server.cpp
+  src/ipc/process_lock.cpp src/ipc/service_notify.cpp
   src/ipc/safety_server.cpp src/ipc/slow_bus_worker.cpp src/ipc/socket_server.cpp)
 target_link_libraries(robot_base_ipc
   PUBLIC robot_base_core nlohmann_json::nlohmann_json
   PRIVATE robot_base_hal_rpi tomlplusplus::tomlplusplus robot_base_options)
+
+# モーターに触れる道具は、motiond と同じ下位層を使う
+add_library(robot_base_hwcheck STATIC src/hwcheck/hwcheck.cpp src/hwcheck/signals.cpp)
+target_link_libraries(robot_base_hwcheck
+  PUBLIC robot_base_hal_rpi PRIVATE robot_base_options)
+if(ROBOT_BASE_RPI)
+  add_executable(robot-base-hwcheck src/hwcheck/main.cpp)
+  target_link_libraries(robot-base-hwcheck PRIVATE
+    robot_base_hwcheck robot_base_ipc robot_base_hal_rpi robot_base_options)
+endif()
 
 add_library(robot_base_hal_sim STATIC src/hal/sim_hal.cpp)
 target_link_libraries(robot_base_hal_sim
@@ -93,9 +104,11 @@ if(ROBOT_BASE_TESTS)
     tests/rpi/parts_test.cpp tests/rpi/rpi_hal_test.cpp tests/rpi/sysfs_pwm_test.cpp
     tests/rpi/tb6612_test.cpp tests/safety_test.cpp tests/self_test_test.cpp
     tests/server_test.cpp tests/sim_hal_test.cpp tests/slow_bus_worker_test.cpp tests/vectors_test.cpp
-    tests/wheel_guard_test.cpp)
+    tests/wheel_guard_test.cpp
+    tests/brake_guard_test.cpp tests/service_test.cpp tests/rpi/hwcheck_test.cpp)
   target_link_libraries(motiond_tests PRIVATE
-    robot_base_core robot_base_ipc robot_base_hal_rpi robot_base_hal_sim robot_base_options
+    robot_base_core robot_base_ipc robot_base_hal_rpi robot_base_hal_sim robot_base_hwcheck
+    robot_base_options
     GTest::gtest_main)
   target_compile_definitions(motiond_tests PRIVATE
     ROBOT_BASE_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/vectors"

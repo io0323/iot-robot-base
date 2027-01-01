@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -39,6 +40,8 @@ struct LoopOutput {
   const char* self_test_failure{nullptr};
   // SensorFault の条件が最後に成立したときの、部品の名前。記録に使う
   const char* faulty_part{nullptr};
+  // 短絡ブレーキが効かず、心拍を止めた。再起動するまで戻さない
+  bool brake_failed{false};
   // SensorFault になった周の、前の周からの間隔。周期の超過が原因かを、後で確かめるための記録
   Clock::duration fault_interval{0};
   std::optional<double> speed_mps, yaw_deg;
@@ -62,6 +65,9 @@ class ControlLoop {
   [[nodiscard]] SafetyInputs safety_inputs(const hal::FastInputs& fast, const LoopInputs& in);
   [[nodiscard]] bool timing_ok(const LoopInputs& in);
   [[nodiscard]] bool wheels_ok(const LoopInputs& in);
+  // 左右の車輪の最新の速度。読めていなければ空
+  [[nodiscard]] std::array<std::optional<double>, 2> wheel_speeds(const hal::FastInputs& fast,
+                                                                  const LoopInputs& in) const;
   // 走行を許す状態でなく、減速も終わった
   [[nodiscard]] bool waiting(const LoopInputs& in);
   hal::MotorOutput drive(const LoopInputs& in, double dt_s);
@@ -77,6 +83,7 @@ class ControlLoop {
   WheelSpeedMeter left_speed_, right_speed_;
   StallDetector left_stall_, right_stall_;
   WheelGuard left_guard_, right_guard_;
+  BrakeGuard left_brake_, right_brake_;
   TiltEstimator tilt_;
   BatteryAverage battery_;
 

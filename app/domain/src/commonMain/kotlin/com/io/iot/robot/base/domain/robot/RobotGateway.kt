@@ -23,10 +23,14 @@ sealed interface ConnectionState {
     /** 接続し、最初の status を受け取った。操作してよいのは、この状態のときだけ。 */
     data class Connected(
         val roundTripMs: Int?,
+        /** 電池が少ないため、本体がまもなく電源を切る。 */
+        val poweringOff: Boolean = false,
     ) : ConnectionState
 
     data class Reconnecting(
         val attempt: Int,
+        /** 本体が電源を切ると知らせた後に切れた。通信の異常として見せない。 */
+        val poweredOff: Boolean = false,
     ) : ConnectionState
 
     data class Failed(

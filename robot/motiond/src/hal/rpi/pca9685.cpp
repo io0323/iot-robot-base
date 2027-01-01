@@ -61,8 +61,11 @@ Step Pca9685::step(Clock::time_point now, SlowReadings& /*readings*/) {
 }
 
 bool Pca9685::write_servo(double pan_deg, double tilt_deg) {
-  const double pan_us = config_.pan_center_us + pan_deg * config_.us_per_deg;
-  const double tilt_us = config_.tilt_center_us + tilt_deg * config_.us_per_deg;
+  const double pan_us = config_.pan_center_us +
+                        pan_deg * (config_.pan_inverted ? -config_.us_per_deg : config_.us_per_deg);
+  const double tilt_us =
+      config_.tilt_center_us +
+      tilt_deg * (config_.tilt_inverted ? -config_.us_per_deg : config_.us_per_deg);
   const auto valid = [](double us) { return us >= kPulseMinUs && us <= kPulseMaxUs; };
   if (!ready() || !valid(pan_us) || !valid(tilt_us)) {
     return false;

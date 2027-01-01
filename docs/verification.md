@@ -69,11 +69,21 @@
 | Debian 13 の arm64 でのビルドと単体試験 | 合格 | `make test-rpi` |
 | 部品なし、途中で外れる、固まる、値が更新されない | 合格（偽の部品） | `parts_test.cpp`、`rpi_hal_test.cpp` |
 | 起動と再起動で、心拍より先に PWM が 0 になる | 合格（偽の部品） | `rpi_hal_test.cpp` |
-| 車輪が逆に回る、止まらない、片輪だけ全開になる | 合格（車輪の模型） | `wheel_guard_test.cpp`。しきい値は仮の値。端子が固まって短絡ブレーキが効かない場合は確かめていない（OQ-46） |
+| 車輪が逆に回る、止まらない、片輪だけ全開になる | 合格（車輪の模型） | `wheel_guard_test.cpp`。しきい値は仮の値 |
+| 短絡ブレーキが効かないと1秒で心拍を止め、再起動まで戻さない | 合格（車輪の模型） | `brake_guard_test.cpp`。時間としきい値は仮の値 |
 | 毎秒 6,000 エッジを数える | 合格（開発機） | `encoder_test.cpp`。Pi 4 で足りる根拠にはならない |
 | 本物の libgpiod とカーネルで、出力、入力、エッジを扱う | 合格（CI の `gpio-sim`） | `linux_os_test.cpp` を100回。手元の Docker では未実行 |
 | 本物の I2C のドライバーを通す試験 | 未実行 | カーネルの `i2c-stub` は、使っている読み書きの方法（`I2C_RDWR`）に対応しない |
-| Raspberry Pi での動作 | 未実施 | 機材がない |
+| カメラ、目、音がなくても、操縦の指令が motiond へ届く。緊急停止は behavior を通らない | 合格（部品のない開発機と CI） | `test_without_devices.py`、`make test-setup` |
+| `setup.sh` を2回実行しても結果が変わらず、設定と秘密の値を上書きしない。前の版へ戻せる | 合格（arm64 の Debian 13 のコンテナ） | `make test-setup` |
+| 3つのサービスの権限が分かれ、固まったものと落ちたものが再起動される | 合格（同上。デバイスは中身のない代わり） | `make test-setup` |
+| 電池が 6.4 V 未満のまま5秒続いたら、電源を切る依頼を出す | 合格（単体試験と、コンテナでの依頼の受け渡し） | `test_power.py`、`make test-setup`。本当に切ることは試していない |
+| 電源を切る前に `power.shutdown` を1回送り、アプリが切断を通信の異常として見せない。送れなくても電源を切る | 合格（単体試験と画面の試験） | `test_power.py`、`WebSocketRobotGatewayTest`、`ScreenTest`。本体とアプリを通した試験は未実行 |
+| 非常停止で惰性で回る間は、ブレーキの故障とみなさない。電源が戻っても効かなければ、1秒で心拍が止まる | 合格（偽の部品） | `brake_guard_test.cpp` の `PowerCutTest` |
+| 確認用の道具が、`--move` と確認の入力なしに動かさない。途中で終わると出力が 0 になる | 合格（偽の部品と、本物の信号） | `hwcheck_test.cpp`、`make test-rpi` |
+| カメラの取り出し、時刻合わせ、露出の上限、校正 | 合格（偽のカメラと、計算で描いた画像） | `test_picamera.py`、`test_calibrate.py` |
+| Raspberry Pi OS への設置、Picamera2、`config.txt` の効き目 | 未実行 | Raspberry Pi がない。コンテナの Debian には Picamera2 がない |
+| Raspberry Pi での動作 | 未実施 | 機材がない。記入する表は[実機の結果](hardware-results.md) |
 
 ## 安全要件（S）
 

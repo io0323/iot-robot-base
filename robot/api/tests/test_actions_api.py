@@ -3,8 +3,10 @@ import json
 from itertools import pairwise
 
 import httpx
+import pytest
 from harness import SECRET, TOKEN, Robot, ask, receive, send
 from robot_base_common.constants import Protocol
+from robot_base_common.framing import Message
 from robot_base_common.messages import Reply
 
 
@@ -79,11 +81,17 @@ async def test_releasing_the_lease_stops_an_action(robot: Robot) -> None:
     assert [message["type"] for message in robot.backend.to_behavior] == ["mode.stop"]
 
 
-async def test_action_events_reach_every_device(robot: Robot) -> None:
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"at_ms": 5, "kind": "action.finished", "code": "blocked", "detail": "joy"},
+        {"at_ms": 5, "kind": "power.shutdown", "code": None, "detail": None},
+    ],
+)
+async def test_events_reach_every_device(robot: Robot, event: Message) -> None:
     async with robot.connect() as first, robot.connect() as second:
         await receive(first, "status")
         await receive(second, "status")
-        event = {"at_ms": 5, "kind": "action.finished", "code": "blocked", "detail": "joy"}
         robot.backend.send_event(**{**event, "kind": "unknown"})
         robot.backend.send_event(**event)
         for connection in (first, second):

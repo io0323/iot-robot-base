@@ -1,0 +1,34 @@
+[Unit]
+Description=ミマワリ：走行と安全（motiond）
+# 何度失敗しても、再起動を続ける
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+WatchdogSec=1
+Restart=always
+RestartSec=0.2
+User=robot-base
+Group=robot-base
+# GPIO と PWM は gpio、I2C は i2c の権限で開く。ほかの2つのサービスには与えない
+SupplementaryGroups=gpio i2c
+# 制御スレッドだけを、プログラムがリアルタイムの優先度にする。通信のスレッドは通常のまま
+LimitRTPRIO=60
+Environment=ROBOT_BASE_HAL=rpi
+ExecStart=/opt/robot-base/current/bin/robot-base-motiond
+UMask=0077
+
+DevicePolicy=closed
+DeviceAllow=/dev/gpiochip0 rw
+DeviceAllow=/dev/i2c-1 rw
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/run/robot-base
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/run/credentials
+
+[Install]
+WantedBy=multi-user.target

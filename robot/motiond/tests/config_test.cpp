@@ -88,6 +88,7 @@ TEST(Mounting, MissingAndWrongValuesAreRefused) {
   EXPECT_STREQ(mounting_error_of(with("motor_left_inverted", "")), "motor_left_inverted");
   EXPECT_STREQ(mounting_error_of(with("encoder_right_inverted", "encoder_right_inverted = 1")),
                "encoder_right_inverted");
+  EXPECT_STREQ(mounting_error_of(with("tilt_inverted", "")), "tilt_inverted");
   for (const char* wrong : {"imu_up = \"z\"", "imu_up = \"+w\"", "imu_up = 3", ""}) {
     EXPECT_STREQ(mounting_error_of(with("imu_up", wrong)), "imu_up") << wrong;
   }
