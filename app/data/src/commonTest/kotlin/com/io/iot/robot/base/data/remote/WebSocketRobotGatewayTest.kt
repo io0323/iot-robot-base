@@ -6,6 +6,7 @@ import com.io.iot.robot.base.domain.pairing.AccessToken
 import com.io.iot.robot.base.domain.pairing.HomeAddress
 import com.io.iot.robot.base.domain.robot.ConnectionError
 import com.io.iot.robot.base.domain.robot.ConnectionState
+import com.io.iot.robot.base.domain.robot.Mode
 import com.io.iot.robot.base.domain.robot.PairedRobot
 import com.io.iot.robot.base.domain.robot.RobotConstants.Protocol
 import com.io.iot.robot.base.domain.robot.RobotError
@@ -123,6 +124,60 @@ class WebSocketRobotGatewayTest {
             runCurrent()
             // つながった後は、間隔を最初から数え直す
             assertEquals(ConnectionState.Reconnecting(1), gateway.connection.value)
+        }
+
+    private fun event(kind: String) = """{"v":1,"type":"event","at_ms":1,"kind":"$kind","code":null,"detail":null}"""
+
+    @Test
+    fun anUnknownEventDoesNotStopTheOthers() =
+        runTest {
+            val gateway = connected()
+            val kinds = mutableListOf<String>()
+            backgroundScope.launch { gateway.events.collect { kinds += it.kind } }
+            runCurrent()
+            socket.give(event("future.kind"))
+            socket.give("""{"v":1,"type":"future.type","at_ms":1}""")
+            socket.give(event("patrol.finished"))
+            socket.giveStatus("mode" to "MANUAL")
+            runCurrent()
+            assertEquals(listOf("future.kind", "patrol.finished"), kinds)
+            assertEquals(Mode.MANUAL, gateway.status.value?.mode)
+            assertEquals(ConnectionState.Connected(null), gateway.connection.value)
+        }
+
+    @Test
+    fun aDisconnectionAfterThePowerNoticeIsNotAFault() =
+        runTest {
+            val gateway = connected()
+            socket.give(event("power.shutdown"))
+            runCurrent()
+            assertEquals(ConnectionState.Connected(null, poweringOff = true), gateway.connection.value)
+            reachable = false
+            socket.closeByRobot(1001)
+            runCurrent()
+            assertEquals(ConnectionState.Reconnecting(1, poweredOff = true), gateway.connection.value)
+            advanceTimeBy(501)
+            assertEquals(ConnectionState.Reconnecting(2, poweredOff = true), gateway.connection.value)
+
+            // 充電してつながったら消す。その後の切断は、いつもの切断として見せる
+            reachable = true
+            advanceTimeBy(1000)
+            runCurrent()
+            socket.giveStatus()
+            runCurrent()
+            assertEquals(ConnectionState.Connected(null), gateway.connection.value)
+            socket.closeByRobot(null)
+            runCurrent()
+            assertEquals(ConnectionState.Reconnecting(1), gateway.connection.value)
+        }
+
+    @Test
+    fun aSilentConnectionAfterThePowerNoticeIsNotAFault() =
+        runTest {
+            val gateway = connected()
+            socket.give(event("power.shutdown"))
+            advanceTimeBy(3001)
+            assertEquals(ConnectionState.Reconnecting(1, poweredOff = true), gateway.connection.value)
         }
 
     @Test

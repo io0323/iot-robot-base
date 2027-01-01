@@ -486,7 +486,8 @@
             "patrol.visit",
             "patrol.finished",
             "action.finished",
-            "safety.changed"
+            "safety.changed",
+            "power.shutdown"
           ]
         },
         "code": {

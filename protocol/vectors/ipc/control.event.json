@@ -62,6 +62,16 @@
         "code": "not_saved",
         "detail": "01JG7Q7B2C0000000000000002"
       }
+    },
+    {
+      "name": "電池が少ないため、電源を切る",
+      "message": {
+        "type": "event",
+        "at_ms": 1798542400000,
+        "kind": "power.shutdown",
+        "code": null,
+        "detail": null
+      }
     }
   ],
   "invalid": [

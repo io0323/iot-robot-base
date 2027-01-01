@@ -111,6 +111,7 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
             power.watch(
                 parts.readings.battery_v,
                 lambda: patrol.progress is not None,
+                control.powering_off,
                 power.simulated_poweroff
                 if settings.sim_dir is not None
                 else partial(power.request_poweroff, POWEROFF_DIR),

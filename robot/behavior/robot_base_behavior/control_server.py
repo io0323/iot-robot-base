@@ -143,6 +143,9 @@ class ControlServer:
         logger.info("action.finished", extra=extra)
         self._notify("action.finished", code, action_id)
 
+    def powering_off(self) -> None:
+        self._notify("power.shutdown", None, None)
+
     def _visited(self, run_id: str, code: VisitCode) -> None:
         self._notify("patrol.visit", code, run_id)
 
@@ -153,7 +156,7 @@ class ControlServer:
         logger.info("patrol.finished", extra={"run_id": progress["run_id"], "code": result})
         self._notify("patrol.finished", result, progress["run_id"])
 
-    def _notify(self, kind: EventKind, code: str, detail: str) -> None:
+    def _notify(self, kind: EventKind, code: str | None, detail: str | None) -> None:
         at_ms = time.time_ns() // 1_000_000
         # 出来事を受け取った端末に、終わる前の状態を見せない
         self._ipc.broadcast(self.state())
@@ -161,7 +164,9 @@ class ControlServer:
         self._ipc.broadcast({"type": "event", **event})
         self._spawn(self._save_event(at_ms, kind, code, detail))
 
-    async def _save_event(self, at_ms: int, kind: EventKind, code: str, detail: str) -> None:
+    async def _save_event(
+        self, at_ms: int, kind: EventKind, code: str | None, detail: str | None
+    ) -> None:
         try:
             await self._store.add_event(at_ms, kind, code, detail)
         except StoreError as error:

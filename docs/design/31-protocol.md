@@ -53,7 +53,7 @@
 | `controller` | `self`（この接続が持つ）、`other`（ほかの接続が持つ）、`none`（誰も持たない） |
 | `patrol` | 巡回中だけ。`run_id`、`phase`（`outbound`、`returning`）、`index`、`total`、`waypoint_name` |
 | `cliffs` | 今、床を検出できない位置の一覧。`front_left`、`front_right`、`rear_left`、`rear_right`。分からなければ項目がない |
-| `event.kind` | `patrol.visit`、`patrol.finished`、`action.finished`、`safety.changed` |
+| `event.kind` | `patrol.visit`、`patrol.finished`、`action.finished`、`safety.changed`、`power.shutdown` |
 
 `controller`は、同じ状態でも接続ごとに値が違います。
 
@@ -72,6 +72,10 @@ behaviorが応答しないとき、`battery_v`、`speed_mps`、`pan_deg`、`tilt
 `action.finished`の`code`は`completed`、`cancelled`、`disconnected`、`safety_stop`、`blocked`のどれか、`detail`はアクションの`id`です。
 
 `patrol.visit`の`code`は`reached`、`unreached`、`not_saved`のどれか、`patrol.finished`の`code`は巡回の結果です。`detail`は、どちらも巡回の`id`です。地点の名前や計測値は、履歴のAPIで読みます。保存できなかった地点は、`patrol.visit`を`not_saved`で送ります。その地点は履歴に出ません。
+
+`power.shutdown`は、電池が少ないため、本体がまもなく電源を切る知らせです（OQ-47）。`code`と`detail`は`null`です。電源を切る依頼の前に1回だけ送ります。届かないこともあるので、届かなければ、アプリにはいつもの切断として見えます。
+
+アプリは、知らない`event.kind`を受けても切断せず、何も表示しません。その後の知らせも受け取ります。
 
 映像は`/v1/video`のバイナリです。先頭16バイトに、版（1バイト）、予約（3バイト）、連番（4バイト）、撮影時刻のミリ秒（8バイト）をビッグエンディアンで置き、その後にJPEGを続けます。
 

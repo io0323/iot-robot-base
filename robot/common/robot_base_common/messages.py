@@ -47,7 +47,7 @@ type ErrorCode = Literal[
 
 type Source = Literal["MANUAL", "PATROL", "ACTION"]
 type VisitCode = Literal["reached", "unreached", "not_saved"]
-type EventKind = Literal["patrol.visit", "patrol.finished", "action.finished"]
+type EventKind = Literal["patrol.visit", "patrol.finished", "action.finished", "power.shutdown"]
 type FinishCode = Literal["completed", "cancelled", "disconnected", "safety_stop", "blocked"]
 type RunResult = Literal["completed", "return_failed", "cancelled", "safety_stop"]
 

@@ -124,6 +124,7 @@ class WebSocketRobotGateway(
 
     private suspend fun stayConnected(robot: PairedRobot) {
         var attempt = 0
+        var poweredOff = false
         while (true) {
             when (val ending = runOnce(robot)) {
                 is Ending.GiveUp -> {
@@ -133,10 +134,12 @@ class WebSocketRobotGateway(
 
                 is Ending.Retry -> {
                     if (ending.wasReady) attempt = 0
+                    // 電源が切れた後は何度試してもつながらない。次につながるまで、理由を覚えておく
+                    poweredOff = ending.poweringOff || (poweredOff && !ending.wasReady)
                 }
             }
             attempt++
-            _connection.value = ConnectionState.Reconnecting(attempt)
+            _connection.value = ConnectionState.Reconnecting(attempt, poweredOff)
             delay(RETRY_MS[minOf(attempt, RETRY_MS.size) - 1])
         }
     }
@@ -176,6 +179,7 @@ class WebSocketRobotGateway(
     private sealed interface Ending {
         data class Retry(
             val wasReady: Boolean,
+            val poweringOff: Boolean = false,
         ) : Ending
 
         data class GiveUp(
@@ -193,6 +197,7 @@ class WebSocketRobotGateway(
         private val drives = Channel<DriveCommand>(Channel.CONFLATED)
         private val heads = Channel<HeadCommand>(Channel.CONFLATED)
         private val waiting = mutableMapOf<String, CompletableDeferred<Result<Unit>>>()
+        private var poweringOff = false
         private val roundTripsMs = ArrayDeque<Int>()
         private var receivedAtMs = nowMs()
 
@@ -236,13 +241,13 @@ class WebSocketRobotGateway(
                 if (timedOut) {
                     // 1000 で閉じると、通信断が「操縦の終了」と伝わる
                     socket.close(Protocol.WS_CLOSE_IDLE)
-                    Ending.Retry(ready)
+                    Ending.Retry(ready, poweringOff)
                 } else {
                     when (socket.closeCode()) {
                         Protocol.WS_CLOSE_UNAUTHORIZED -> Ending.GiveUp(ConnectionError.UNAUTHORIZED)
                         Protocol.WS_CLOSE_VERSION_MISMATCH -> Ending.GiveUp(ConnectionError.PROTOCOL_MISMATCH)
                         Protocol.WS_CLOSE_TOO_MANY_CLIENTS -> Ending.GiveUp(ConnectionError.TOO_MANY_CLIENTS)
-                        else -> Ending.Retry(ready)
+                        else -> Ending.Retry(ready, poweringOff)
                     }
                 }
             }
@@ -265,11 +270,15 @@ class WebSocketRobotGateway(
                     _status.value = message.toDomain()
                     if (!ready) {
                         ready = true
-                        _connection.value = ConnectionState.Connected(null)
+                        showConnected()
                     }
                 }
 
                 is EventDto -> {
+                    if (message.kind == POWER_SHUTDOWN) {
+                        poweringOff = true
+                        if (ready) showConnected()
+                    }
                     _events.tryEmit(message.toDomain())
                 }
 
@@ -292,8 +301,13 @@ class WebSocketRobotGateway(
                 roundTripsMs.removeFirst()
             }
             if (ready) {
-                _connection.value = ConnectionState.Connected(roundTripsMs.sorted()[roundTripsMs.size / 2])
+                showConnected()
             }
+        }
+
+        private fun showConnected() {
+            val roundTripMs = roundTripsMs.sorted().getOrNull(roundTripsMs.size / 2)
+            _connection.value = ConnectionState.Connected(roundTripMs, poweringOff)
         }
 
         private suspend fun sendAll() {
@@ -329,6 +343,7 @@ class WebSocketRobotGateway(
         const val OPEN_TIMEOUT_MS = 5000L
         const val REQUEST_TIMEOUT_MS = 3000L
         const val ROUND_TRIPS = 5
+        const val POWER_SHUTDOWN = "power.shutdown"
 
         /** 5 Hz の status が、続けて3件届かない時間。 */
         const val STALLED_AFTER_MS = 600L

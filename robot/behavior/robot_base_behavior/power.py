@@ -17,6 +17,8 @@ IMPOSSIBLE_V = 5.0
 CHECK_S = 0.5
 # 巡回の記録が閉じるのを待つ上限
 FINISH_S = 10.0
+# 知らせがアプリに届くのを待つ。切り始めると、robot-api もすぐに止まる
+NOTICE_S = 1.0
 
 
 class LowBattery:
@@ -47,7 +49,10 @@ def simulated_poweroff() -> None:
 
 
 async def watch(
-    battery_v: Callable[[int], float | None], busy: Callable[[], bool], poweroff: Callable[[], None]
+    battery_v: Callable[[int], float | None],
+    busy: Callable[[], bool],
+    notify: Callable[[], None],
+    poweroff: Callable[[], None],
 ) -> None:
     low = LowBattery()
     while True:
@@ -63,4 +68,9 @@ async def watch(
         if not busy():
             break
         await asyncio.sleep(CHECK_S)
+    try:
+        notify()
+        await asyncio.sleep(NOTICE_S)
+    except Exception as error:  # noqa: BLE001  知らせの失敗で、電池を空にしない
+        logger.error("power.not_notified", extra={"detail": repr(error)})
     poweroff()
