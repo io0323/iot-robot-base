@@ -172,6 +172,26 @@ TEST(BrakeGuard, AWheelThatCannotBeReadIsNotAStop) {
   EXPECT_STREQ(rig.out.faulty_part, "brake");
 }
 
+// 数えられなくなったエンコーダーは、速度 0 に見える
+TEST(BrakeGuard, AWheelThatCannotBeCountedIsNotAStop) {
+  Rig rig;
+  drive(rig, 0.3);
+  rig.hal.inputs.encoder_ok = false;
+  EXPECT_LE(until_silent(rig, milliseconds(3000)), milliseconds(1100));
+  EXPECT_STREQ(rig.out.faulty_part, "brake");
+}
+
+TEST(BrakeGuard, LosingTheEncoderAfterAStopKeepsTheHeartbeat) {
+  Rig rig;
+  drive(rig, 0.3);
+  rig.in.command.mode = Mode::Idle;
+  rig.run(milliseconds(1500));
+  rig.hal.inputs.encoder_ok = false;
+  expect_beating(rig, milliseconds(3000));
+  EXPECT_EQ(rig.out.safety.reasons, core::SensorFault);
+  EXPECT_EQ(rig.request(Kind::Acknowledge, core::SensorFault), RequestResult::ReasonRemains);
+}
+
 enum class Stop { Idle, AppEstop, Button, Cliff, SensorFault, CommLost };
 
 class WorkingBrakeTest : public ::testing::TestWithParam<Stop> {

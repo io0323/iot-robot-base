@@ -217,7 +217,8 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
 
 std::array<std::optional<double>, 2> ControlLoop::wheel_speeds(const hal::FastInputs& fast,
                                                                const LoopInputs& in) const {
-  if (!fast.sampled_at ||
+  // 壊れたエンコーダーの数は変わらないので、止まったように見える
+  if (!fast.encoder_ok || !fast.sampled_at ||
       in.now - *fast.sampled_at > milliseconds(constants::safety::kImuStaleMs)) {
     return {};
   }
