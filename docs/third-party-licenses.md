@@ -139,6 +139,16 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## 本体の OS のパッケージから使うもの
+
+| 部品 | 版 | ライセンス | 使う所 |
+| --- | --- | --- | --- |
+| Picamera2 | Raspberry Pi OS の版 | BSD-2-Clause | カメラ |
+| OpenCV（python3-opencv） | 4.10（Debian 13） | Apache-2.0 | マーカー、校正、JPEG |
+| python3-spidev | 3.6（Debian 13） | MIT | 目の LED |
+| alsa-utils | 1.2.14（Debian 13） | GPL-2.0 | 音。`aplay` を別のプロセスで呼ぶ |
+| python3-segno | 1.6.6（Debian 13） | BSD-3-Clause | ペアリング用の QR コード |
+
 ## 開発と試験だけで使うもの（Python）
 
 | 部品 | 版 | ライセンス |

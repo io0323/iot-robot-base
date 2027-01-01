@@ -80,6 +80,14 @@ CPP = (
     ("VL53L1X の初期値（stm32duino/VL53L1X）", "2.0.1", "BSD-3-Clause", "motiond に入る。条件は下"),
     ("GoogleTest", "1.18.0", "BSD", "試験だけ"),
 )
+# setup.sh が、本体に OS のパッケージとして入れるもの。このリポジトリからは配らない
+DEVICE = (
+    ("Picamera2", "Raspberry Pi OS の版", "BSD-2-Clause", "カメラ"),
+    ("OpenCV（python3-opencv）", "4.10（Debian 13）", "Apache-2.0", "マーカー、校正、JPEG"),
+    ("python3-spidev", "3.6（Debian 13）", "MIT", "目の LED"),
+    ("alsa-utils", "1.2.14（Debian 13）", "GPL-2.0", "音。`aplay` を別のプロセスで呼ぶ"),
+    ("python3-segno", "1.6.6（Debian 13）", "BSD-3-Clause", "ペアリング用の QR コード"),
+)
 ST_NOTICE = """COPYRIGHT(c) 2018 STMicroelectronics
 
 Redistribution and use in source and binary forms, with or without modification,
@@ -224,6 +232,9 @@ def main() -> int:
         ST_NOTICE,
         "```",
         "",
+        "## 本体の OS のパッケージから使うもの",
+        "",
+        *table([("部品", "版", "ライセンス", "使う所"), *DEVICE]),
         "## 開発と試験だけで使うもの（Python）",
         "",
         *table(

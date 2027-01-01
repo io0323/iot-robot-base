@@ -74,7 +74,14 @@
 | 毎秒 6,000 エッジを数える | 合格（開発機） | `encoder_test.cpp`。Pi 4 で足りる根拠にはならない |
 | 本物の libgpiod とカーネルで、出力、入力、エッジを扱う | 合格（CI の `gpio-sim`） | `linux_os_test.cpp` を100回。手元の Docker では未実行 |
 | 本物の I2C のドライバーを通す試験 | 未実行 | カーネルの `i2c-stub` は、使っている読み書きの方法（`I2C_RDWR`）に対応しない |
-| Raspberry Pi での動作 | 未実施 | 機材がない |
+| カメラ、目、音がなくても、操縦の指令が motiond へ届く。緊急停止は behavior を通らない | 合格（部品のない開発機と CI） | `test_without_devices.py`、`make test-setup` |
+| `setup.sh` を2回実行しても結果が変わらず、設定と秘密の値を上書きしない。前の版へ戻せる | 合格（arm64 の Debian 13 のコンテナ） | `make test-setup` |
+| 3つのサービスの権限が分かれ、固まったものと落ちたものが再起動される | 合格（同上。デバイスは中身のない代わり） | `make test-setup` |
+| 電池が 6.4 V 未満のまま5秒続いたら、電源を切る依頼を出す | 合格（単体試験と、コンテナでの依頼の受け渡し） | `test_power.py`、`make test-setup`。本当に切ることは試していない |
+| 確認用の道具が、`--move` と確認の入力なしに動かさない。途中で終わると出力が 0 になる | 合格（偽の部品と、本物の信号） | `hwcheck_test.cpp`、`make test-rpi` |
+| カメラの取り出し、時刻合わせ、露出の上限、校正 | 合格（偽のカメラと、計算で描いた画像） | `test_picamera.py`、`test_calibrate.py` |
+| Raspberry Pi OS への設置、Picamera2、`config.txt` の効き目 | 未実行 | Raspberry Pi がない。コンテナの Debian には Picamera2 がない |
+| Raspberry Pi での動作 | 未実施 | 機材がない。記入する表は[実機の結果](hardware-results.md) |
 
 ## 安全要件（S）
 

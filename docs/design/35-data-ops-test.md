@@ -130,26 +130,75 @@ motor_left_inverted = false
 motor_right_inverted = true
 encoder_left_inverted = false
 encoder_right_inverted = true
+pan_inverted = false
+tilt_inverted = false
 imu_front = "+x"
 imu_left = "+y"
 imu_up = "+z"
+
+[camera]                        # 仮の値。実機で確かめて書き換える
+exposure_max_us = 10000
+lens_position = 0.67            # 1 ÷ 距離（m）
+rotate_180 = false
+
+[eyes]
+brightness = 0.10               # 0.25まで
+
+[sound]
+device = "plughw:CARD=MAX98357A"
+volume = 0.30
 ```
 
-ファイルは`/etc/robot-base/robot.toml`です。ペアリング用の秘密の値は`/etc/robot-base/pairing.secret`に分け、robot-apiだけが読める権限にします。初回の設置時に乱数で作り、同じ手順でQRコードを印刷用に出力します。
+ファイルは`/etc/robot-base/robot.toml`です。ペアリング用の秘密の値は`/etc/robot-base/pairing.secret`に分け、rootだけが読める権限にします。systemdの`LoadCredential=`で、robot-apiにだけ渡します。初回の設置時に乱数で作り、`setup.sh qr`でQRコードを端末に表示します。`[camera]`、`[eyes]`、`[sound]`に誤りがあれば、その部品だけを使いません。
 
 ## 起動の設定
 
 | サービス | 順番 | 主な設定 |
 | --- | --- | --- |
-| `robot-base-motiond` | 1 | `Type=notify`、`WatchdogSec=1`、`Restart=always`、`RestartSec=0.2`、`CPUSchedulingPolicy=fifo` |
+| `robot-base-motiond` | 1 | `Type=notify`、`WatchdogSec=1`、`Restart=always`、`RestartSec=0.2`、`LimitRTPRIO=60` |
 | `robot-base-behavior` | 2 | `Type=notify`、`WatchdogSec=10`、`Restart=always`、`RestartSec=1` |
 | `robot-base-api` | 3 | 同上 |
 
 - 3つとも`StartLimitIntervalSec=0`とし、何度失敗しても再起動を続けます。
 - 依存は`Wants`でつなぎます。1つが落ちても、ほかを巻き込みません。
 - 実行は専用の利用者`robot-base`で行います。GPIO、I2C、PWMの権限はmotiondだけに、カメラ、SPI、音の権限はbehaviorだけに与えます。
+- リアルタイムの優先度は、motiondが自分のスレッドごとに付けます。`CPUSchedulingPolicy=fifo`はプロセス全体に効き、通信スレッドまで優先されるため使いません。
+- motiondの起動の通知と監視の合図は、制御ループの1周が進んでいるときだけ送ります。心拍を止める故障の後も続けます。再起動で心拍が戻るのを避けるためです。
+- behaviorとrobot-apiの合図は、受付と同じイベントループから送ります。
 - OSの監視は`RuntimeWatchdogSec=10`です。
 - `/run/robot-base/`はtmpfiles.dで作ります。`RuntimeDirectory=`は、サービスの停止時に中身を消し、緊急停止の印とほかのソケットを失うため使いません。
+
+### 権限
+
+| サービス | グループ | 開ける部品 |
+| --- | --- | --- |
+| motiond | `gpio`、`i2c` | `/dev/gpiochip0`、`/dev/i2c-1`、PWM（sysfs） |
+| behavior | `video`、`spi`、`audio`、`robot-base-power` | カメラ、`/dev/spidev0.0`、ALSA |
+| robot-api | なし | なし（`PrivateDevices=yes`） |
+
+グループとDevicePolicyの両方で分けます。カメラの部品が使うデバイスは公式の資料だけでは確かめきれないので、実機で足りなければ直します（要実測）。
+
+### 設置と更新
+
+`robot/deploy/setup.sh`が入れます。手順は[手順書](../hardware-bringup.md#更新と前の版へ戻す)にあります。
+
+- 中身から決めた名前のフォルダ（`/opt/robot-base/releases/<版>-<印>`）に作り、`current`の指す先を最後に変えます。途中で電源が切れても、作りかけの版は使いません。1つ前は`previous`に残します。
+- 変えるものがなければ、何も書きません。`robot.toml`、`camera.json`、`pairing.secret`は、あれば触りません。
+- 初めて入れたときは、サービスを動かしません。部品を確かめる前に、心拍を始めないためです。
+- 前の版へ戻すとき、DBの版が新しければ断ります。前のプログラムは起動できないためです。
+
+### config.txt
+
+| 行 | 公式の資料で確かめたこと | 残る確認 |
+| --- | --- | --- |
+| `dtparam=i2c_arm=on,i2c_arm_baudrate=400000` | 2つの名前 [O] | - |
+| `dtparam=audio=off` | 名前。アナログ音声は、PWMを2つとも使う [O] | 前にある`audio=on`より優先されるかは要実測 |
+| `dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4` | GPIO 12と13の組み合わせ [O] | - |
+| `dtoverlay=spi0-0cs,no_miso` | GPIO 7、8、9を空ける [O] | - |
+| `dtoverlay=max98357a,no-sdmode` | 指定しないとGPIO 4を使う [O] | - |
+| `core_freq=500`、`core_freq_min=500` | 名前と、Pi 4の既定の最大が500 [C] | LEDの信号の時間が安定するかは要実測 |
+
+[O] [オーバーレイのREADME](https://github.com/raspberrypi/firmware/blob/master/boot/overlays/README)、[C] [config.txtの説明](https://www.raspberrypi.com/documentation/computers/config_txt.html)
 
 ## シミュレーター
 
