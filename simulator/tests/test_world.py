@@ -1,7 +1,19 @@
 import math
+import tomllib
+from pathlib import Path
 
 import pytest
-from robot_base_sim.world import MOTOR_MAX_MPS, STEP_S, Drive, World
+from robot_base_sim.world import (
+    EDGES_PER_REV,
+    MOTOR_MAX_MPS,
+    STEP_S,
+    TRACK_M,
+    WHEEL_DIAMETER_M,
+    Drive,
+    World,
+)
+
+CONFIG = Path(__file__).parents[2] / "robot/deploy/robot.toml"
 
 
 def advance(
@@ -23,7 +35,18 @@ def test_goes_straight_and_counts_edges() -> None:
     assert world.x_m > 0.2
     assert world.y_m == pytest.approx(0.0)
     left, right = world.encoder_edges()
-    assert left == right == round(world.x_m * 1200 / (math.pi * 0.065))
+    assert left == right == round(world.x_m * 1204 / (math.pi * 0.070))
+
+
+def test_the_wheels_match_the_robot() -> None:
+    """ずれると、本体が測る速さと、部屋での速さが食い違う。"""
+    with CONFIG.open("rb") as file:
+        wheels = tomllib.load(file)["wheels"]
+    assert wheels == {
+        "diameter_m": WHEEL_DIAMETER_M,
+        "track_m": TRACK_M,
+        "edges_per_rev": EDGES_PER_REV,
+    }
 
 
 def test_right_wheel_faster_turns_left() -> None:

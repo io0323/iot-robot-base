@@ -31,7 +31,7 @@ curl http://127.0.0.1:8090/state          # 仮想の部屋の状態
 make sim-down                             # 停止
 ```
 
-アプリから操縦するときは、[シミュレーターの使い方](docs/simulator.md#アプリをつなぐ)へ進んでください。起動から停止までを自動で確かめるには、`make sim-smoke` を使います。
+アプリから操縦するときは、[シミュレーターの使い方](docs/simulator.md#アプリをつなぐ)へ進んでください。**アプリと本体は、同じ版で使ってください。** 起動から停止までを自動で確かめるには、`make sim-smoke` を使います。
 
 全部の検査（`make check`）には、ほかにコンパイラ、JDK、Android SDK が要ります。用意は[開発の手引き](docs/development.md)にあります。
 
@@ -82,7 +82,7 @@ ID ごとの結果と数値、未実行の項目は、[検証の結果](docs/ver
 
 - 実機のロボットのすべて（P6 以降）
 - Android と iPhone の実機での操作。手順は[実機で確かめる手順](docs/device-check.md)
-- 起動時の首の動かし方など、P6 で決める3つの論点（[OQ-11〜13](docs/open-questions.md)）
+- 急に現れた障害物での減速の強さ（[OQ-12](docs/open-questions.md)）。決まるまで、前進の上限は 0.3 m/s です
 
 ## 書類
 

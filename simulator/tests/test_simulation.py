@@ -67,6 +67,20 @@ def test_output_with_heartbeat_moves_unless_braked() -> None:
     assert braked.world.x_m == 0.0
 
 
+def test_the_head_stays_without_a_signal_or_power() -> None:
+    simulation = Simulation()
+    quiet = {**command(True), "pan_deg": None, "tilt_deg": None}
+    simulation.apply(quiet, 0.0)
+    assert (simulation.state()["head_deg"], simulation.state()["head_signal"]) == ([0, 0], False)
+    simulation.apply(command(True), 0.0)
+    assert (simulation.state()["head_deg"], simulation.state()["head_signal"]) == ([10, 0], True)
+    simulation.apply(quiet, 0.0)
+    assert (simulation.state()["head_deg"], simulation.state()["head_signal"]) == ([10, 0], False)
+    cause(simulation, "power.cut")
+    simulation.apply({**command(True), "pan_deg": -30.0}, 0.0)
+    assert simulation.state()["head_deg"] == [10, 0]
+
+
 def cause(simulation: Simulation, command: str) -> None:
     fault = parse(command)
     assert isinstance(fault, WorldFault)

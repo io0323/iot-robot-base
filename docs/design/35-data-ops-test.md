@@ -103,9 +103,9 @@ CREATE TABLE meta (
 id = "robot-base-01"
 
 [wheels]
-diameter_m = 0.065        # 実測して書き換える
+diameter_m = 0.070        # 実測して書き換える
 track_m = 0.150           # 左右の車輪の間隔。実測して書き換える
-edges_per_rev = 1200      # A相とB相の両エッジの合計
+edges_per_rev = 1204      # A相とB相の両エッジの合計
 
 [limits]
 forward_mps = 0.30        # 0.50まで。段差センサーの位置で決める
@@ -124,6 +124,15 @@ ki = 6.0
 pan_center_us = 1500
 tilt_center_us = 1500
 us_per_deg = 10.0
+
+[mounting]                      # 取り付けた向き。実機で確かめて書き換える
+motor_left_inverted = false
+motor_right_inverted = true
+encoder_left_inverted = false
+encoder_right_inverted = true
+imu_front = "+x"
+imu_left = "+y"
+imu_up = "+z"
 ```
 
 ファイルは`/etc/robot-base/robot.toml`です。ペアリング用の秘密の値は`/etc/robot-base/pairing.secret`に分け、robot-apiだけが読める権限にします。初回の設置時に乱数で作り、同じ手順でQRコードを印刷用に出力します。
@@ -245,6 +254,7 @@ H-01〜H-04に合格するまで、床では走らせません。
 | 対象 | 確認すること | コマンド | CIのジョブ |
 | --- | --- | --- | --- |
 | C++ | 警告なしのビルド、単体試験、AddressSanitizerとUBSan | `make test-cpp` | `cpp` |
+| C++ | 実機用の下位層を、Debian 13のarm64でビルドして単体試験 | `make test-rpi`（Docker） | `rpi` |
 | C++ | clang-format、clang-tidy | `make lint-cpp` | `cpp` |
 | C++ | `core`の分岐の網羅率90%以上（安全判定は100%） | `make cov-cpp` | `cpp` |
 | Python | ruff、mypyの厳格設定 | `make lint-python` | `python` |
@@ -258,7 +268,7 @@ H-01〜H-04に合格するまで、床では走らせません。
 | 共通 | 秘密の値の混入の確認 | `make secrets-check` | `secrets` |
 | 共通 | 生成物の更新漏れ | `make gen-check` | `python` |
 | 依存の向き | `:domain`がKtorやComposeを、`core`が`hal`の実装を参照していないこと | `make deps-check` | `python` |
-| 版と文書 | 本体、motiond、Android、iOS、`CHANGELOG.md`の版が同じこと。文書の内部リンクが切れていないこと | `make deps-check` | `python` |
+| 版と文書 | 本体、motiond、Android、iOS、`CHANGELOG.md`の版が同じこと。文書の内部リンクが切れていないこと。配線表の番号がプログラムと同じこと | `make deps-check` | `python` |
 
 ### 依存部品の脆弱性
 

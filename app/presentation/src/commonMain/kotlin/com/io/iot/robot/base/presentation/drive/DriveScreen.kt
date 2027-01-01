@@ -46,6 +46,7 @@ import com.io.iot.robot.base.presentation.common.RobotTab
 import com.io.iot.robot.base.presentation.common.RobotTabs
 import com.io.iot.robot.base.presentation.common.STOP_BUTTON_AREA
 import com.io.iot.robot.base.presentation.common.StopAction
+import com.io.iot.robot.base.presentation.common.noFloorText
 import com.io.iot.robot.base.presentation.common.oneDecimal
 import com.io.iot.robot.base.presentation.common.text
 import com.io.iot.robot.base.presentation.resources.*
@@ -330,10 +331,11 @@ private fun Reasons(
     @Composable
     fun list(reasons: List<StopReason>) =
         reasons.forEach { reason ->
-            val title = stringResource(reason.text.title)
+            val text = if (reason == StopReason.CLIFF && state.liftedWhileStopped) noFloorText else reason.text
+            val title = stringResource(text.title)
             Reason(
                 title,
-                stringResource(reason.text.guide),
+                stringResource(text.guide),
                 stringResource(Res.string.safety_announcement, safety, title),
             )
         }

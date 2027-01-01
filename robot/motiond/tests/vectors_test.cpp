@@ -53,12 +53,23 @@ core::SafetyOutput safety(const json& message) {
         json{{"type", "ack"}, {"request_id", "x"}, {"reasons", message.at("reasons")}}.dump());
     reasons = std::get<Ack>(ack.value()).reasons;
   }
+  std::optional<std::uint32_t> cliffs;
+  if (message.contains("cliffs")) {
+    cliffs = 0;
+    for (const json& name : message.at("cliffs")) {
+      *cliffs |= name == "front_left"    ? core::CliffFrontLeft
+                 : name == "front_right" ? core::CliffFrontRight
+                 : name == "rear_left"   ? core::CliffRearLeft
+                                         : core::CliffRearRight;
+    }
+  }
   const auto name = message.at("safety").get<std::string>();
   return {name == "OK"       ? core::Safety::Ok
           : name == "E_STOP" ? core::Safety::EStop
                              : core::Safety::SafeStop,
           reasons,
-          {allow.at("forward"), allow.at("backward"), allow.at("rotate"), allow.at("limit_mps")}};
+          {allow.at("forward"), allow.at("backward"), allow.at("rotate"), allow.at("limit_mps")},
+          cliffs};
 }
 
 template <typename Parse>

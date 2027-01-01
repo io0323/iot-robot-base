@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from action_samples import largest
 from behavior_harness import Body, Recorder, Service
+from robot_base_behavior.action import player
 from robot_base_behavior.action.definition import ActionDefinition, EyePattern, SoundClip
 from robot_base_behavior.action.interpolate import angle_at
 from robot_base_behavior.action.player import Playback
@@ -140,10 +141,50 @@ async def test_an_empty_action_only_waits() -> None:
     assert body.heads == body.velocities == []
 
 
-def test_unknown_head_angle_is_refused() -> None:
-    item = definition(300, pan=[{"t": 0, "deg": 0}])
-    with pytest.raises(ValueError, match="unknown"):
-        playback(item, Body(None, 0), Recorder())
+class LateHead(Body):
+    """起動してから初めての指令で中央に合わせ、落ち着くまで角度を「不明」とする。"""
+
+    def __init__(self, settle_s: float) -> None:
+        super().__init__(None, None)
+        self._settle_s = settle_s
+        self._ready_at: float | None = None
+
+    def send_head(self, pan_deg: float, tilt_deg: float) -> None:
+        super().send_head(pan_deg, tilt_deg)
+        now = time.monotonic()
+        self._ready_at = self._ready_at or now + self._settle_s
+        if now < self._ready_at:
+            self.head = (None, None)
+
+
+async def test_the_first_action_waits_for_the_head_to_settle() -> None:
+    body = LateHead(0.3)
+    item = definition(200, pan=[{"t": 0, "deg": 20}, {"t": 200, "deg": 10}])
+    started = time.monotonic()
+    assert await playback(item, body, Recorder()).run() == "completed"
+    assert time.monotonic() - started >= 0.3 + 0.2 + 1.0
+    settled = [head for head in body.heads if head[0] < started + 0.3]
+    assert settled
+    # 落ち着くまでは、中央のほかを送らない
+    assert {head[1:] for head in settled} == {(0.0, 0.0)}
+    check_smooth(body.heads)
+
+
+async def test_a_head_that_never_answers_ends_the_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(player, "CENTER_LIMIT_MS", 200)
+    body = LateHead(60)
+    item = definition(200, pan=[{"t": 0, "deg": 20}])
+    assert await playback(item, body, Recorder()).run() == "blocked"
+    assert {head[1:] for head in body.heads} == {(0.0, 0.0)}
+
+
+async def test_waiting_for_the_head_can_be_interrupted() -> None:
+    body = LateHead(60)
+    playing = playback(definition(200, pan=[{"t": 0, "deg": 20}]), body, Recorder())
+    task = asyncio.create_task(playing.run())
+    await asyncio.sleep(0.1)
+    playing.interrupt("cancelled")
+    assert await asyncio.wait_for(task, 0.1) == "cancelled"
 
 
 @pytest.mark.parametrize("code", ["cancelled", "disconnected"])
@@ -319,9 +360,6 @@ async def test_reasons_not_to_start(service: Service) -> None:
     service.body.safety = "SAFE_STOP"
     assert await service.play("nod") == "SAFETY_NOT_OK"
     service.body.safety = "OK"
-    service.body.head = (None, None)
-    assert await service.play("nod") == "INVALID_STATE"
-    service.body.head = (0.0, 0.0)
 
     # 応答を待つ時間が過ぎた要求
     old = time.monotonic_ns() - 1_600_000_000

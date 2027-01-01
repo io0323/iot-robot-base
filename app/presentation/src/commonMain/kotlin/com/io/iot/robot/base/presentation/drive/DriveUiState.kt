@@ -38,6 +38,13 @@ data class DriveUiState(
     val noFloor: Boolean
         get() = status?.run { safety == SafetyState.OK && !allow.forward && !allow.backward && !allow.rotate } == true
 
+    /** 停止中に、前後とも床がない。確認する前に、床へ置き直す必要がある。 */
+    val liftedWhileStopped: Boolean
+        get() =
+            status?.run {
+                StopReason.CLIFF in reasons && cliffs.any { it.isFront } && cliffs.any { !it.isFront }
+            } == true
+
     val readyToStart: Boolean
         get() =
             fresh && phase == DrivePhase.IDLE && !answering && status?.safety == SafetyState.OK &&

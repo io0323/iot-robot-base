@@ -120,7 +120,7 @@ TEST(WheelController, OutputsNothingWhenStopped) {
 
 TEST(WheelSpeedMeter, AveragesThreeCyclesAndKeepsTheLatest) {
   WheelSpeedMeter meter(default_config());
-  const double per_edge = 3.14159265358979 * 0.065 / 1200;
+  const double per_edge = 3.14159265358979 * 0.070 / 1204;
   const std::array<std::int64_t, 5> edges{0, 10, 20, 30, 60};
   for (std::size_t i = 0; i < edges.size(); ++i) {
     meter.update(edges[i], kStart + milliseconds(20) * i);

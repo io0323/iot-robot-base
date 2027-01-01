@@ -60,6 +60,7 @@ class Head:
     TILT_MIN_DEG: Final[float] = -20.0
     TILT_MAX_DEG: Final[float] = 45.0
     MAX_DPS: Final[float] = 120.0
+    SETTLE_MS: Final[int] = 500
 
 
 class ControlLoop:
@@ -85,6 +86,13 @@ class Safety:
     STALL_OUTPUT: Final[float] = 0.3
     STALL_SPEED_MPS: Final[float] = 0.02
     STALL_AFTER_MS: Final[int] = 500
+    # wheel_ で始まる値は仮の値。P6b の実機で確かめて決め直す
+    WHEEL_FAULT_AFTER_MS: Final[int] = 200
+    WHEEL_REVERSE_OUTPUT: Final[float] = 0.3
+    WHEEL_REVERSE_MPS: Final[float] = 0.05
+    WHEEL_STOP_WAIT_MS: Final[int] = 1000
+    WHEEL_STOPPED_MPS: Final[float] = 0.05
+    WHEEL_EXCESS_MPS: Final[float] = 0.2
     RANGE_STALE_MS: Final[int] = 150
     IMU_STALE_MS: Final[int] = 100
     ENV_STALE_MS: Final[int] = 5000

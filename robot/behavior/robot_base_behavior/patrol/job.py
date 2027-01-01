@@ -114,7 +114,9 @@ class PatrolJob:
         self.observe()
         self._stop.check()
         motion = self._parts.motion
-        if pan_deg != self._pan_deg:
+        # 首が中央に落ち着くまでは、指令が届いていないかもしれないので送り直す
+        latest = motion.telemetry
+        if pan_deg != self._pan_deg or latest is None or latest.pan_deg is None:
             motion.send_head(pan_deg, 0.0)
             self._pan_deg = pan_deg
         now_ns = time.monotonic_ns()

@@ -6,6 +6,7 @@
 
 import asyncio
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -28,7 +29,7 @@ from fault_tests import (
 )
 from robot_base_behavior.action.definition import ActionDefinition
 from robot_base_behavior.action.interpolate import angle_at
-from robot_base_common.constants import Protocol, Safety
+from robot_base_common.constants import Head, Protocol, Safety
 from sim_client import (
     API,
     Failure,
@@ -195,6 +196,78 @@ def head_error_deg(definition: ActionDefinition, trace: Trace, begin_ns: int) ->
             values = [angle_at(track, t_ms - lag) if track else 0.0 for lag in lags]
             worst = max(worst, min(values) - row[key], row[key] - max(values))
     return worst
+
+
+async def head_waits_for_a_person(bench: Bench, result: Measured) -> None:
+    """P6a-02。起動、確認、電源の復帰だけでは、首の信号を出さない。"""
+    await asyncio.to_thread(compose, "restart", "robot")
+    await wait_for_start(time.monotonic(), bench.token, bench.http)
+    started_ns = (await bench.room.trace(2**62)).now_ns
+    # 前の試験の角度が残っていても、起動したときは動かさない
+    kept = (await bench.room.state())["head_deg"]
+    await bench.prepare()
+    pilot, sequence = bench.pilot, itertools.count(1)
+
+    async def silent(since_ns: int, wait_s: float) -> None:
+        await asyncio.sleep(wait_s)
+        rows = (await bench.room.trace(since_ns)).rows
+        check(not any(row["head_signal"] for row in rows), "the head has a signal")
+        check(pilot.status["pan_deg"] is None, pilot.status)
+
+    async def move(target_deg: float, back: bool = False) -> None:
+        """中央から始め、落ち着くまで待ってから、毎秒120度までで動く。"""
+        since_ns = (await bench.room.trace(2**62)).now_ns
+        await pilot.must("mode.start", mode="MANUAL")
+        # アプリと同じく、走らない間も指令を送り続ける
+        pilot.command = (0, 0)
+        await pilot.send(type="head", seq=next(sequence), pan_deg=target_deg, tilt_deg=0)
+        await pilot.wait_status(lambda status: status["pan_deg"] == target_deg)
+        rows = [row for row in (await bench.room.trace(since_ns)).rows if row["head_signal"]]
+        moving = next(row for row in rows if row["pan_deg"] != 0)
+        settled_ms = (moving["at_ns"] - rows[0]["at_ns"]) / 1e6
+        check(settled_ms >= Head.SETTLE_MS * 0.95, f"moved after {settled_ms:.0f} ms")
+        took_ms = (
+            next(r["at_ns"] for r in rows if r["pan_deg"] == target_deg) - moving["at_ns"]
+        ) / 1e6
+        check(took_ms >= target_deg / Head.MAX_DPS * 1000 * 0.9, f"took {took_ms:.0f} ms")
+        result.note(f"中央で {settled_ms:.0f} ms 待ち、{target_deg:.0f} 度まで {took_ms:.0f} ms")
+        if back:
+            # 次の試験は、首が中央にあるものとして始まる
+            await pilot.send(type="head", seq=next(sequence), pan_deg=0, tilt_deg=0)
+            await pilot.wait_status(lambda status: status["pan_deg"] == 0)
+        pilot.command = None
+        await pilot.must("mode.stop")
+
+    await silent(started_ns, 1.0)
+    check((await bench.room.state())["head_deg"] == kept, "the head moved at start-up")
+    await move(40)
+
+    await bench.room.fault("power.cut")
+    await pilot.wait_safety("E_STOP", "DRIVE_POWER_OFF")
+    await asyncio.sleep(0.2)
+    cut_ns = (await bench.room.trace(2**62)).now_ns
+    await silent(cut_ns, 0.5)
+    await bench.room.fault("power.restore")
+    await asyncio.sleep(1)
+    await pilot.must("safety.release")
+    await acknowledge(pilot)
+    await silent(cut_ns, 1.0)
+    check((await bench.room.state())["head_deg"] == [40, 0], "the head moved without a command")
+    await move(20, back=True)
+
+
+async def tells_where_the_floor_is_missing(bench: Bench, result: Measured) -> None:
+    """P6a-03。停止中から、段差の位置をアプリに伝える。"""
+    await bench.prepare()
+    pilot = bench.pilot
+    check(pilot.status["cliffs"] == [], pilot.status)
+    await bench.room.fault("cliff.set front_left")
+    await pilot.wait_safety("SAFE_STOP", "CLIFF")
+    await pilot.wait_status(lambda status: status["cliffs"] == ["front_left"])
+    await bench.room.fault("cliff.set rear_right")
+    await pilot.wait_status(lambda status: status["cliffs"] == ["front_left", "rear_right"])
+    check(pilot.status["safety"] == "SAFE_STOP", pilot.status)
+    result.note("停止中に、前だけと、前後ともを区別できる")
 
 
 async def plays_builtin(bench: Bench, result: Measured) -> None:
@@ -526,6 +599,8 @@ def with_option(case: Callable[..., Awaitable[None]], option: Any) -> Case:
 
 
 CASES: list[tuple[str, str, Case]] = [
+    ("P6a-02", "首の最初の信号", head_waits_for_a_person),
+    ("P6a-03", "段差の位置", tells_where_the_floor_is_missing),
     ("P3a-02", "標準の5種の再生", plays_builtin),
     ("P3a-03", "自作の定義", saves_restarts_plays_deletes),
     ("P3a-05", "再生中の段差", cliff),

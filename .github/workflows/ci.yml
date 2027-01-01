@@ -43,6 +43,21 @@ jobs:
       - run: make lint-cpp
       - run: make cov-cpp
 
+  # 実機と同じ Debian 13 の arm64。gpio-sim が使えれば、本物の libgpiod とカーネルも通す
+  rpi:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: gpio-sim の用意
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true
+          sim=$(sudo tools/gpio_sim.sh)
+          echo "ROBOT_BASE_GPIO_SIM=$sim" >>"$GITHUB_ENV"
+          if [ -z "$sim" ]; then echo "::warning::gpio-sim が使えないので、本物の libgpiod を通す試験は未実行"; fi
+      - run: make test-rpi
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

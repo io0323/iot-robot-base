@@ -3,6 +3,7 @@ package com.io.iot.robot.base.domain.drive
 import com.io.iot.robot.base.domain.robot.RobotConstants.Drive
 import com.io.iot.robot.base.domain.robot.RobotConstants.Head
 import com.io.iot.robot.base.domain.robot.RobotGateway
+import com.io.iot.robot.base.domain.robot.RobotStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -10,7 +11,7 @@ import kotlinx.coroutines.flow.first
 /**
  * 右のスティックで首を動かす。倒している間だけ動き、離すとその角度で止まる。
  *
- * 首の角度が分からない間は送らない。0 度とみなすと、最初の指令で急に動く。
+ * 本体は、最初の指令で首を中央に合わせ、落ち着くまで角度を「不明」とする。その間は中央だけを送る。
  */
 class HeadSessionUseCase(
     private val gateway: RobotGateway,
@@ -18,17 +19,17 @@ class HeadSessionUseCase(
     suspend operator fun invoke(stick: StateFlow<StickInput>) {
         while (true) {
             stick.first { it.isTilted }
-            var angle =
-                gateway.status
-                    .first { it?.headPanDeg != null && it.headTiltDeg != null }!!
-                    .let { HeadCommand(panDeg = it.headPanDeg!!, tiltDeg = it.headTiltDeg!!) }
+            var angle: HeadCommand? = null
             while (stick.value.isTilted) {
-                angle = angle.moved(stick.value)
-                gateway.head(angle)
+                angle = (angle ?: gateway.status.value?.headAngle)?.moved(stick.value)
+                gateway.head(angle ?: CENTER)
                 delay(Drive.PERIOD_MS.toLong())
             }
         }
     }
+
+    private val RobotStatus.headAngle: HeadCommand?
+        get() = headPanDeg?.let { pan -> headTiltDeg?.let { tilt -> HeadCommand(pan, tilt) } }
 
     private val StickInput.isTilted get() = StickInput.shape(x) != 0.0 || StickInput.shape(y) != 0.0
 
@@ -40,6 +41,7 @@ class HeadSessionUseCase(
         )
 
     private companion object {
+        val CENTER = HeadCommand(panDeg = 0.0, tiltDeg = 0.0)
         const val MAX_DPS = 60.0
         const val STEP_DEG = MAX_DPS * Drive.PERIOD_MS / 1000
     }

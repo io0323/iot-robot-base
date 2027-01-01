@@ -49,6 +49,9 @@ const char* broken_sensor(const hal::FastInputs& fast, const hal::SlowReadings& 
   if (!fresh(fast.sampled_at, now, limits::kImuStaleMs)) {
     return "gpio";
   }
+  if (!fast.encoder_ok) {
+    return "encoder";
+  }
   if (!fresh(slow.imu_at, now, limits::kImuStaleMs)) {
     return "imu";
   }

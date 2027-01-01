@@ -8,7 +8,7 @@
 
 1. 開発機とスマホを、信用できる同じ Wi-Fi につなぐ。
 2. 開発機で `make sim-up` を実行する。
-3. アプリを入れる。
+3. 本体と同じ版のアプリを入れる。版が違うと、首を操作できないことがある。
    - Android：`make android-app` の後、`adb install app/androidApp/build/outputs/apk/debug/androidApp-debug.apk`
    - iPhone：Xcode で `app/iosApp` を開き、自分のチームを選んで入れる。開発者の署名が要る
 4. 本体の起動から10分以内に、`make sim-qr HOST=<開発機の IP アドレス>` を実行する。端末に出る QR コードには秘密の値が入っているので、写真を共有しない。10分を過ぎたら `make sim-down` からやり直す。

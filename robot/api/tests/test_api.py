@@ -72,6 +72,16 @@ async def test_unknown_when_a_backend_goes_silent_and_recovers(robot: Robot) -> 
         await receive(connection, "status", safety="SAFE_STOP")
 
 
+async def test_cliff_positions_are_passed_on_only_when_known(robot: Robot) -> None:
+    async with robot.connect() as connection:
+        assert "cliffs" not in await receive(connection, "status", safety="SAFE_STOP")
+        robot.backend.cliffs = ["front_left", "rear_left"]
+        status = await receive(connection, "status", cliffs=["front_left", "rear_left"])
+        assert status["safety"] == "SAFE_STOP"
+        robot.backend.cliffs = []
+        await receive(connection, "status", cliffs=[])
+
+
 async def test_estop_bypasses_a_stuck_behavior(robot: Robot) -> None:
     robot.backend.behavior_alive = False
     async with robot.connect() as connection:

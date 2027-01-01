@@ -32,6 +32,8 @@ class Backend:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
         self.motiond_alive = True
+        # None なら、前の版の motiond と同じく項目を付けない
+        self.cliffs: list[str] | None = None
         self.behavior_alive = True
         self.safety: Message = {
             "type": "safety",
@@ -67,7 +69,8 @@ class Backend:
             group.create_task(self._behavior.run())
             while True:
                 if self.motiond_alive:
-                    self._motiond.broadcast(self.safety)
+                    cliffs = {} if self.cliffs is None else {"cliffs": self.cliffs}
+                    self._motiond.broadcast(self.safety | cliffs)
                 if self.behavior_alive:
                     self._behavior.broadcast(self.stale_state or self.state)
                 await asyncio.sleep(0.05)

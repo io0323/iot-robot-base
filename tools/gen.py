@@ -15,7 +15,8 @@ KOTLIN_BASE = "src/{}/kotlin/com/io/iot/robot/base"
 # 30 と書かれた角度も小数として扱うため、JSON の型ではなく単位で型を決める
 FLOAT_SUFFIXES = ("_mps", "_mps2", "_rps", "_deg", "_dps", "_m", "_v", "stall_output")
 
-type Constants = dict[str, dict[str, int | float]]
+# 文字列は値の説明。生成物ではコメントになる
+type Constants = dict[str, dict[str, int | float | str]]
 
 
 def is_float(name: str, value: int | float) -> bool:
@@ -39,6 +40,9 @@ def python_source(constants: Constants) -> str:
     for group, values in constants.items():
         lines += ["", "", f"class {camel(group)}:"]
         for name, value in values.items():
+            if isinstance(value, str):
+                lines.append(f"    # {value}")
+                continue
             kind = "float" if is_float(name, value) else "int"
             lines.append(f"    {name.upper()}: Final[{kind}] = {literal(name, value)}")
     return "\n".join(lines) + "\n"
@@ -55,6 +59,9 @@ def cpp_source(constants: Constants) -> str:
         namespace = f"robot_base::core::constants::{group}"
         lines += ["", f"namespace {namespace} {{"]
         for name, value in values.items():
+            if isinstance(value, str):
+                lines.append(f"// {value}")
+                continue
             kind = "double" if is_float(name, value) else "std::int64_t"
             lines.append(f"inline constexpr {kind} k{camel(name)} = {literal(name, value)};")
         lines.append(f"}}  // namespace {namespace}")
@@ -73,6 +80,9 @@ def kotlin_constants(constants: Constants) -> str:
             lines.append("")
         lines.append(f"    object {camel(group)} {{")
         for name, value in values.items():
+            if isinstance(value, str):
+                lines += ["", f"        // {value}"]
+                continue
             kind = "Double" if is_float(name, value) else "Int"
             lines.append(f"        const val {name.upper()}: {kind} = {literal(name, value)}")
         lines.append("    }")

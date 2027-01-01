@@ -27,7 +27,7 @@ export JAVA_HOME ?= $(shell /usr/libexec/java_home -v 17+ -a arm64 2>/dev/null)
 endif
 IOS_FRAMEWORK := app/iosShared/build/bin/iosSimulatorArm64/debugFramework/RobotBaseShared.framework
 
-.PHONY: setup gen gen-check test test-python test-cpp cov-cpp test-kotlin lint lint-python lint-cpp \
+.PHONY: setup gen gen-check test test-python test-cpp test-rpi cov-cpp test-kotlin lint lint-python lint-cpp \
 	lint-kotlin deps-check check sim-build sim-up sim-down sim-smoke sim-faults sim-actions sim-patrol sim-video sim-qr vision-accuracy app-e2e android-app ios-framework ios-app ios-test ios-e2e \
 	secrets-check vuln-check licenses FORCE
 
@@ -65,6 +65,10 @@ test-cpp: $(MOTIOND_BUILD)/build.ninja
 	cmake --build $(MOTIOND_BUILD)
 	ctest --test-dir $(MOTIOND_BUILD) --output-on-failure -j4
 
+# 実機用の下位層（libgpiod、/dev/i2c-1）のビルドと単体試験。Docker を使う
+test-rpi:
+	docker run --rm --platform linux/arm64 $(if $(ROBOT_BASE_GPIO_SIM),--privileged -e ROBOT_BASE_GPIO_SIM) -v "$(CURDIR)":/src:ro -v robot-base-rpi-build:/tmp/build-rpi -w /src debian:13-slim tools/test_rpi.sh
+
 # core の分岐の網羅率。安全判定は、すべての分岐を通す
 cov-cpp: setup
 	cmake -S $(MOTIOND) -B $(MOTIOND)/build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug -DROBOT_BASE_COVERAGE=ON
@@ -92,11 +96,12 @@ lint-cpp: setup $(MOTIOND_BUILD)/build.ninja
 lint-kotlin:
 	$(GRADLE) ktlintCheck
 
-# 依存の向き、4つの版、文書のリンク
+# 依存の向き、4つの版、文書のリンク、配線表の番号
 deps-check: setup
 	$(PY) tools/check_deps.py
 	$(PY) tools/check_versions.py
 	$(PY) tools/check_links.py
+	$(PY) tools/check_wiring.py
 
 # これまでの全部のコミットに、秘密の値がないかを調べる。中身を外へ送れないように、通信を切って動かす
 GITLEAKS := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f

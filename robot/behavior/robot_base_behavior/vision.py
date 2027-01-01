@@ -51,13 +51,17 @@ class HeadHistory:
         self._angles: deque[tuple[int, float, float]] = deque(maxlen=HEAD_HISTORY)
 
     def add(self, at_ns: int, pan_deg: float | None, tilt_deg: float | None) -> None:
-        if pan_deg is not None and tilt_deg is not None:
-            with self._lock:
+        with self._lock:
+            if pan_deg is None or tilt_deg is None:
+                # 分からなくなる前の角度を、後の画像に使わない
+                self._angles.clear()
+            else:
                 self._angles.append((at_ns, math.radians(pan_deg), math.radians(tilt_deg)))
 
     def at(self, at_ns: int) -> tuple[float, float] | None:
         with self._lock:
-            if not self._angles:
+            # 角度が分かる前に撮った画像は、首が動いている途中かもしれない
+            if not self._angles or at_ns < self._angles[0][0]:
                 return None
             _, pan_rad, tilt_rad = min(self._angles, key=lambda angle: abs(angle[0] - at_ns))
         return pan_rad, tilt_rad

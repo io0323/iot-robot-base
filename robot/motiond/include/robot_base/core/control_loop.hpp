@@ -61,6 +61,9 @@ class ControlLoop {
   void measure(const hal::FastInputs& fast, const LoopInputs& in);
   [[nodiscard]] SafetyInputs safety_inputs(const hal::FastInputs& fast, const LoopInputs& in);
   [[nodiscard]] bool timing_ok(const LoopInputs& in);
+  [[nodiscard]] bool wheels_ok(const LoopInputs& in);
+  // 走行を許す状態でなく、減速も終わった
+  [[nodiscard]] bool waiting(const LoopInputs& in);
   hal::MotorOutput drive(const LoopInputs& in, double dt_s);
   bool write(const hal::MotorOutput& output);
 
@@ -73,11 +76,15 @@ class ControlLoop {
   WheelController left_, right_;
   WheelSpeedMeter left_speed_, right_speed_;
   StallDetector left_stall_, right_stall_;
+  WheelGuard left_guard_, right_guard_;
   TiltEstimator tilt_;
   BatteryAverage battery_;
 
   LoopOutput output_;
   hal::MotorOutput written_;
+  WheelSpeeds targets_;
+  std::optional<Clock::time_point> idle_since_;
+  bool waiting_{false};
   std::optional<Clock::time_point> last_tick_, last_imu_at_, first_imu_at_;
   std::array<double, 3> integral_{};
   int overruns_{0};

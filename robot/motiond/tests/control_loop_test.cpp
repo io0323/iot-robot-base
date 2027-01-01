@@ -318,18 +318,115 @@ TEST(ControlLoop, BrakesUntilTheWheelsStopWhenFinishing) {
   EXPECT_TRUE(rig.loop.brake_to_stop());
 }
 
-TEST(HeadMover, MovesAtTheGivenSpeedOnlyWhileAllowed) {
+TEST(ControlLoop, ReportsWhereTheFloorIsMissing) {
+  Rig rig;
+  rig.start_manual();
+  EXPECT_EQ(rig.tick().safety.cliffs, 0u);
+  rig.hal.inputs.cliff_fr = rig.hal.inputs.cliff_rl = true;
+  EXPECT_EQ(rig.tick().safety.cliffs, core::CliffFrontRight | core::CliffRearLeft);
+  // 読めないときは、床がないとも、あるとも伝えない
+  rig.sensors_alive = false;
+  rig.run(milliseconds(120));
+  EXPECT_FALSE(rig.out.safety.cliffs);
+}
+
+using Output = core::HeadMover::Output;
+
+// 起動したときの信号の停止を済ませた状態
+core::HeadMover released_head() {
   core::HeadMover head;
-  EXPECT_TRUE(head.step(40, 0, 100, false, 0.02));  // 最初は中央を書く
+  EXPECT_EQ(head.step({}, true, 0.02), Output::Release);
+  head.written(true);
+  return head;
+}
+
+core::HeadMover known_head() {
+  core::HeadMover head = released_head();
+  const core::HeadTarget center{0, 0, 100};
+  EXPECT_EQ(head.step(center, true, 0.02), Output::Write);
+  head.written(true);
+  for (int i = 0; i < 25; ++i) {
+    EXPECT_FALSE(head.known());
+    EXPECT_EQ(head.step(center, true, 0.02), Output::None);
+  }
+  EXPECT_TRUE(head.known());
+  return head;
+}
+
+TEST(HeadMover, GivesNoSignalUntilTheFirstCommand) {
+  core::HeadMover head;
+  // 前のプロセスの信号を止められるまで、ほかのことをしない
+  EXPECT_EQ(head.step(core::HeadTarget{40, 0, 100}, true, 0.02), Output::Release);
+  head.written(false);
+  EXPECT_EQ(head.step(core::HeadTarget{40, 0, 100}, true, 0.02), Output::Release);
+  head.written(true);
+  for (int i = 0; i < 100; ++i) {
+    EXPECT_EQ(head.step({}, true, 0.02), Output::None);
+  }
+  EXPECT_FALSE(head.known());
+  EXPECT_FALSE(head.lost());
+}
+
+TEST(HeadMover, StartsAtTheCenterAndWaitsBeforeMoving) {
+  core::HeadMover head = released_head();
+  const core::HeadTarget target{40, -1, 100};
+  EXPECT_EQ(head.step(target, true, 0.02), Output::Write);
   EXPECT_EQ(head.pan_deg(), 0.0);
-  EXPECT_FALSE(head.step(40, 0, 100, false, 0.02));
-  EXPECT_TRUE(head.step(40, -1, 100, true, 0.02));
+  EXPECT_EQ(head.tilt_deg(), 0.0);
+  head.written(false);
+  EXPECT_EQ(head.step(target, true, 0.02), Output::Write);
+  EXPECT_EQ(head.pan_deg(), 0.0);
+  head.written(true);
+  for (int i = 0; i < 24; ++i) {
+    EXPECT_EQ(head.step(target, true, 0.02), Output::None) << i;
+    EXPECT_FALSE(head.known());
+  }
+  EXPECT_EQ(head.step(target, true, 0.02), Output::Write);
+  EXPECT_TRUE(head.known());
   EXPECT_DOUBLE_EQ(head.pan_deg(), 2.0);
   EXPECT_DOUBLE_EQ(head.tilt_deg(), -1.0);
-  EXPECT_FALSE(head.step(2, -1, 100, true, 0.02));
-  head.write_again();
-  EXPECT_TRUE(head.step(40, 0, 100, false, 0.02));
+}
+
+TEST(HeadMover, MovesAtTheGivenSpeedOnlyWithATarget) {
+  core::HeadMover head = known_head();
+  EXPECT_EQ(head.step(core::HeadTarget{40, -1, 100}, true, 0.02), Output::Write);
   EXPECT_DOUBLE_EQ(head.pan_deg(), 2.0);
+  EXPECT_DOUBLE_EQ(head.tilt_deg(), -1.0);
+  head.written(true);
+  EXPECT_EQ(head.step({}, true, 0.02), Output::None);
+  EXPECT_EQ(head.step(core::HeadTarget{2, -1, 100}, true, 0.02), Output::None);
+  EXPECT_EQ(head.step(core::HeadTarget{40, -1, 100}, true, 0.02), Output::Write);
+  head.written(false);
+  // 書けなかった角度を、止まっていても書き直す
+  EXPECT_EQ(head.step({}, true, 0.02), Output::Write);
+  EXPECT_DOUBLE_EQ(head.pan_deg(), 4.0);
+}
+
+TEST(HeadMover, ForgetsTheAngleWithoutPower) {
+  core::HeadMover head = known_head();
+  EXPECT_EQ(head.step(core::HeadTarget{40, 0, 100}, false, 0.02), Output::Release);
+  EXPECT_FALSE(head.known());
+  head.written(true);
+  EXPECT_EQ(head.step(core::HeadTarget{40, 0, 100}, false, 0.02), Output::None);
+  // 電源を戻しただけでは動かさない
+  EXPECT_EQ(head.step({}, true, 0.02), Output::None);
+  EXPECT_EQ(head.step(core::HeadTarget{40, 0, 100}, true, 0.02), Output::Write);
+  EXPECT_EQ(head.pan_deg(), 0.0);
+}
+
+TEST(HeadMover, GivesUpWhenThePartIsGone) {
+  core::HeadMover head = known_head();
+  const core::HeadTarget target{40, 0, 100};
+  for (int i = 0; i < 5; ++i) {
+    EXPECT_FALSE(head.lost());
+    EXPECT_EQ(head.step(target, true, 0.02), Output::Write);
+    head.written(false);
+  }
+  EXPECT_TRUE(head.lost());
+  EXPECT_EQ(head.step({}, true, 0.02), Output::Release);
+  head.written(true);
+  EXPECT_FALSE(head.lost());
+  EXPECT_FALSE(head.known());
 }
 
 }  // namespace

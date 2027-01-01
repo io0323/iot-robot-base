@@ -12,6 +12,7 @@ endif()
 option(ROBOT_BASE_SANITIZE "AddressSanitizer と UBSan を有効にする" OFF)
 option(ROBOT_BASE_COVERAGE "網羅率を測る" OFF)
 option(ROBOT_BASE_TESTS "テストを作る" ON)
+option(ROBOT_BASE_RPI "実機の GPIO、PWM、I2C を使う。Linux と libgpiod 2 が要る" OFF)
 
 include(FetchContent)
 FetchContent_Declare(nlohmann_json
@@ -47,12 +48,27 @@ add_library(robot_base_core STATIC
 target_include_directories(robot_base_core PUBLIC include)
 target_link_libraries(robot_base_core PRIVATE robot_base_options)
 
+# 部品ごとの処理は OS に頼らないので、どこでもビルドして試験する
+add_library(robot_base_hal_rpi STATIC
+  src/hal/rpi/encoder.cpp src/hal/rpi/icm42688.cpp src/hal/rpi/ina219.cpp src/hal/rpi/part.cpp
+  src/hal/rpi/pca9685.cpp src/hal/rpi/rpi_config.cpp src/hal/rpi/rpi_hal.cpp src/hal/rpi/sht31.cpp
+  src/hal/rpi/sysfs_pwm.cpp src/hal/rpi/tb6612.cpp src/hal/rpi/vl53l1x.cpp)
+target_link_libraries(robot_base_hal_rpi
+  PUBLIC robot_base_core Threads::Threads PRIVATE robot_base_options)
+if(ROBOT_BASE_RPI)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GPIOD REQUIRED IMPORTED_TARGET libgpiod>=2.2)
+  target_sources(robot_base_hal_rpi PRIVATE src/hal/rpi/linux_os.cpp)
+  target_link_libraries(robot_base_hal_rpi PRIVATE PkgConfig::GPIOD)
+  target_compile_definitions(robot_base_hal_rpi PUBLIC ROBOT_BASE_RPI)
+endif()
+
 add_library(robot_base_ipc STATIC
   src/ipc/config_file.cpp src/ipc/estop_mark.cpp src/ipc/framing.cpp src/ipc/log.cpp src/ipc/messages.cpp src/ipc/motion_server.cpp
-  src/ipc/safety_server.cpp src/ipc/socket_server.cpp)
+  src/ipc/safety_server.cpp src/ipc/slow_bus_worker.cpp src/ipc/socket_server.cpp)
 target_link_libraries(robot_base_ipc
   PUBLIC robot_base_core nlohmann_json::nlohmann_json
-  PRIVATE tomlplusplus::tomlplusplus robot_base_options)
+  PRIVATE robot_base_hal_rpi tomlplusplus::tomlplusplus robot_base_options)
 
 add_library(robot_base_hal_sim STATIC src/hal/sim_hal.cpp)
 target_link_libraries(robot_base_hal_sim
@@ -60,7 +76,8 @@ target_link_libraries(robot_base_hal_sim
 
 add_executable(robot-base-motiond src/main.cpp)
 target_link_libraries(robot-base-motiond PRIVATE
-  robot_base_core robot_base_ipc robot_base_hal_sim robot_base_options Threads::Threads)
+  robot_base_core robot_base_ipc robot_base_hal_rpi robot_base_hal_sim robot_base_options
+  Threads::Threads)
 
 if(ROBOT_BASE_TESTS)
   enable_testing()
@@ -72,13 +89,20 @@ if(ROBOT_BASE_TESTS)
   FetchContent_MakeAvailable(googletest)
   add_executable(motiond_tests
     tests/config_test.cpp tests/control_loop_test.cpp tests/estop_mark_test.cpp
-    tests/framing_test.cpp tests/motion_test.cpp tests/safety_test.cpp tests/self_test_test.cpp
-    tests/server_test.cpp tests/sim_hal_test.cpp tests/vectors_test.cpp)
+    tests/framing_test.cpp tests/motion_test.cpp tests/rpi/encoder_test.cpp
+    tests/rpi/parts_test.cpp tests/rpi/rpi_hal_test.cpp tests/rpi/sysfs_pwm_test.cpp
+    tests/rpi/tb6612_test.cpp tests/safety_test.cpp tests/self_test_test.cpp
+    tests/server_test.cpp tests/sim_hal_test.cpp tests/slow_bus_worker_test.cpp tests/vectors_test.cpp
+    tests/wheel_guard_test.cpp)
   target_link_libraries(motiond_tests PRIVATE
-    robot_base_core robot_base_ipc robot_base_hal_sim robot_base_options GTest::gtest_main)
+    robot_base_core robot_base_ipc robot_base_hal_rpi robot_base_hal_sim robot_base_options
+    GTest::gtest_main)
   target_compile_definitions(motiond_tests PRIVATE
     ROBOT_BASE_VECTORS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../protocol/vectors"
     ROBOT_BASE_CONFIG_FILE="${CMAKE_CURRENT_SOURCE_DIR}/../deploy/robot.toml")
+  if(ROBOT_BASE_RPI)
+    target_sources(motiond_tests PRIVATE tests/rpi/linux_os_test.cpp)
+  endif()
   include(GoogleTest)
   gtest_discover_tests(motiond_tests)
 endif()

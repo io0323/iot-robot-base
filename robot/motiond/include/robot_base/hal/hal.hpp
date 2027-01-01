@@ -12,6 +12,8 @@ struct FastInputs {
   std::int64_t encoder_left{0}, encoder_right{0};
   bool cliff_fl{true}, cliff_fr{true}, cliff_rl{true}, cliff_rr{true};
   bool drive_power{false};
+  // エンコーダーを数えられているか。止まった値を、車輪が止まったと取り違えないため
+  bool encoder_ok{false};
 };
 
 struct MotorOutput {

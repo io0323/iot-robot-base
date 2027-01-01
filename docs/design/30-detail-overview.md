@@ -39,7 +39,7 @@
 | nlohmann/json、toml++、GoogleTest | 3.12.0、3.5.2、1.18.0 |
 
 - **未確認**：Android Gradle PluginとGradleの組み合わせは、P1で決めます。Kotlin 2.5.0と合わない部品があれば、Kotlinを下げて全体をそろえます。
-- **OpenCV、NumPy、Picamera2、libgpiod**：pipで入れず、Raspberry Pi OS（Debian 13系）のパッケージを使います。コンテナも同じDebianにし、実機と版をそろえます。
+- **OpenCV、NumPy、Picamera2、libgpiod（2.2系）**：pipで入れず、Raspberry Pi OS（Debian 13系）のパッケージを使います。コンテナも同じDebianにし、実機と版をそろえます。
 - **言語**：Pythonは3.13、C++は17、AndroidのtargetSdkは37、minSdkは28です。
 
 ## フォルダ構成
@@ -66,7 +66,7 @@ iot-robot-base/
     api/             robot_base_api（ws, http, auth, lease）
     deploy/          systemd, config.txt の例, robot.toml
   simulator/         robot_base_sim（world, sensors, camera, faults）
-  hardware/          回路図、部品表、配線
+  hardware/          回路図、部品表、配線表、電気の計算
   docs/              設計書、open-questions.md、試験記録
 ```
 
@@ -105,4 +105,6 @@ iot-robot-base/
 | P4c | 映像の配信と表示（本体とアプリ） | E-10、`make sim-video` |
 | P5a | iOSのアプリ | `make ios-e2e`、iOSシミュレーターでの操縦と停止 |
 | P5b | 品質ゲートの残り、公開用の書類、v0.9.0 | 全試験 |
-| P6〜P7 | 実機用の下位層、回路、調整 | H-01〜H-08 |
+| P6a | 実機用の下位層、カメラ、設置、回路図、手順書（部品が届く前） | 偽の部品での単体試験、arm64のビルド。実機の試験は含まない |
+| P6b | 組み立てと、部品ごとの確認（部品が届いた後） | H-01〜H-04 |
+| P7 | 床での走行と調整 | H-05〜H-08 |

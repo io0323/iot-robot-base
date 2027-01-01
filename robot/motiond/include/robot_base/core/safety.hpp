@@ -49,10 +49,19 @@ struct SafetyInputs {
   std::optional<Clock::time_point> api_beat_at;
 };
 
+enum CliffPosition : std::uint32_t {
+  CliffFrontLeft = 1u << 0,
+  CliffFrontRight = 1u << 1,
+  CliffRearLeft = 1u << 2,
+  CliffRearRight = 1u << 3,
+};
+
 struct SafetyOutput {
   Safety state{Safety::SafeStop};
   std::uint32_t reasons{Restarted};
   Allow allow;
+  // 今、床を検出できない位置。人への案内にだけ使う。センサーを読めていなければ空
+  std::optional<std::uint32_t> cliffs{};
 };
 
 constexpr std::uint32_t kEstopReasons = AppEstop | DrivePowerOff;

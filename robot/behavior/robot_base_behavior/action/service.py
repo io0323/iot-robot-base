@@ -63,12 +63,9 @@ class ActionService:
         if time.monotonic_ns() - recv_mono_ns > Ipc.BEHAVIOR_RESULT_TIMEOUT_MS * 1_000_000:
             # robot-api は、もう「応答なし」と返している。失敗したと見えた後に動き出さない
             return Reply("BACKEND_UNAVAILABLE", "too late to start")
-        head_deg = _head_deg(self._motion.telemetry)
-        if definition.moves_head and head_deg is None:
-            return Reply("INVALID_STATE", "the head angle is unknown")
         # 前に再生した sleep の目を残さない
         self._media.show_eyes("normal")
-        return Playback(definition, self._motion, self._media, head_deg)
+        return Playback(definition, self._motion, self._media, _head_deg(self._motion.telemetry))
 
     async def warning(self, action_id: str) -> Playback | None:
         """巡回の警告。再生できなければ None。異常の記録は残すので、巡回は続ける。"""
@@ -82,11 +79,7 @@ class ActionService:
         if definition is None or definition.drives:
             logger.error("warning.refused", extra={"action_id": action_id})
             return None
-        head_deg = _head_deg(self._motion.telemetry)
-        if definition.moves_head and head_deg is None:
-            logger.error("warning.no_head", extra={"action_id": action_id})
-            return None
-        return Playback(definition, self._motion, self._media, head_deg)
+        return Playback(definition, self._motion, self._media, _head_deg(self._motion.telemetry))
 
     def wake(self) -> None:
         """sleep の後の、次の操作。"""

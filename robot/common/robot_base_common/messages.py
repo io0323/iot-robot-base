@@ -9,6 +9,7 @@ from .constants import Drive, Head, Ipc, Patrol, Protocol
 from .framing import Message
 
 type ModeName = Literal["BOOT", "IDLE", "MANUAL", "PATROL", "ACTION"]
+type CliffPosition = Literal["front_left", "front_right", "rear_left", "rear_right"]
 type SafetyName = Literal["OK", "SAFE_STOP", "E_STOP"]
 type Reason = Literal[
     "COMM_LOST",
@@ -192,6 +193,8 @@ class Safety(Model):
     safety: SafetyName
     reasons: list[Reason]
     allow: Allow
+    # 今、床を検出できない位置。前の版の motiond は送らない
+    cliffs: list[CliffPosition] | None = None
 
 
 class SafetyResult(Model):

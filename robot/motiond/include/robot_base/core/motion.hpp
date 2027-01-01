@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include "robot_base/core/commands.hpp"
@@ -10,6 +11,10 @@
 #include "robot_base/core/safety.hpp"
 
 namespace robot_base::core {
+
+// 条件が続いている時間。途切れたら数え直す
+bool lasted(std::optional<Clock::time_point>& since, bool condition, Clock::time_point now,
+            std::int64_t duration_ms);
 
 struct WheelSpeeds {
   double left_mps{0.0}, right_mps{0.0};
@@ -100,6 +105,22 @@ class StallDetector {
 
  private:
   std::optional<Clock::time_point> since_;
+};
+
+struct WheelState {
+  bool moving_mode{false};
+  bool braking{true};
+  double output{0.0}, target_mps{0.0}, speed_mps{0.0};
+};
+
+// 指令と違う向きや速さで回る車輪を検出する。配線の間違いと、端子が固まった故障のため
+class WheelGuard {
+ public:
+  bool update(const WheelState& wheel, Clock::time_point now);
+
+ private:
+  using Since = std::optional<Clock::time_point>;
+  Since no_target_, reversed_, not_stopping_, too_fast_;
 };
 
 // 1秒の平均の電圧
