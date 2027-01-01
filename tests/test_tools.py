@@ -37,6 +37,8 @@ def test_repository_follows_the_rules() -> None:
         (CORE, "auto t = Clock::now();"),
         ("robot/api/robot_base_api/app.py", "import robot_base_behavior"),
         ("robot/behavior/robot_base_behavior/mode.py", "import gpiod"),
+        ("robot/behavior/robot_base_behavior/mode.py", "import RPi.GPIO"),
+        ("robot/behavior/robot_base_behavior/mode.py", "from SMBus2 import SMBus"),
     ],
 )
 def test_detects_violations(copy: Path, path: str, line: str) -> None:
