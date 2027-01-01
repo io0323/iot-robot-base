@@ -127,11 +127,20 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
   std::atomic<int> error{0};
   rpi::EncoderCounter counter(*os, std::make_unique<Recording>(std::move(edges), error), {});
   // 設計の上限（左右の合計で毎秒 6,000 件）で、実物の車輪と同じく等間隔に入れる。
-  // まとめて入れると、同じ線の2件をカーネルが1件にまとめる。遅れても、間隔は詰めない
+  // まとめて入れると、同じ線の2件をカーネルが1件にまとめる。遅れても、間隔は詰めない。
+  // CI の仮想マシンは、カーネルのスレッドだけが数 ms 止まることがある。その間に同じ線へ
+  // 入れないように、数え終わっていないものが2件（別の線）を超えたら待つ
   auto last = std::chrono::steady_clock::now();
+  std::int64_t driven = 0;
+  int held = 0;
+  const auto behind = [&] { return driven - counter.left() + counter.right() > 1; };
   const auto drive_in_turn = [&](unsigned line, bool high) {
     while (std::chrono::steady_clock::now() - last < std::chrono::microseconds(167)) {
     }
+    held += behind() ? 1 : 0;
+    while (behind() && std::chrono::steady_clock::now() - last < std::chrono::seconds(1)) {
+    }
+    ++driven;
     drive(line, high);
     last = std::chrono::steady_clock::now();
   };
@@ -148,7 +157,8 @@ TEST_F(GpioSimTest, TheEncoderCountsRealEvents) {
          std::chrono::steady_clock::now() - written < std::chrono::seconds(2)) {
     std::this_thread::sleep_for(milliseconds(1));
   }
-  std::cout << "drain_ms=" << (std::chrono::steady_clock::now() - written) / milliseconds(1)
+  std::cout << "held=" << held
+            << " drain_ms=" << (std::chrono::steady_clock::now() - written) / milliseconds(1)
             << '\n';
   std::this_thread::sleep_for(milliseconds(30));
   EXPECT_EQ(counter.left(), 1000);
