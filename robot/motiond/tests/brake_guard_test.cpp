@@ -192,6 +192,75 @@ TEST(BrakeGuard, LosingTheEncoderAfterAStopKeepsTheHeartbeat) {
   EXPECT_EQ(rig.request(Kind::Acknowledge, core::SensorFault), RequestResult::ReasonRemains);
 }
 
+// --- 非常停止ボタンで、モーターの電源が切れている間 ---
+
+class PowerCutTest : public ::testing::Test {
+ protected:
+  // 0.3 m/s から 0.05 m/s になるまで、惰性で1.5秒かかる車輪
+  void SetUp() override {
+    rig.coast_s = 1.5 / std::log(0.3 / 0.05);
+    drive(rig, 0.3);
+    rig.hal.inputs.drive_power = false;
+    // 止まったことを見て、behavior は待機に戻る
+    expect_beating(rig, milliseconds(100));
+    rig.in.command.mode = Mode::Idle;
+  }
+  void restore() { rig.hal.inputs.drive_power = true; }
+
+  Rig rig;
+};
+
+TEST_F(PowerCutTest, CoastingLongerThanASecondIsNotABrokenBrake) {
+  expect_beating(rig, milliseconds(1300));
+  EXPECT_GT(std::abs(rig.left_mps), 0.05);
+  expect_beating(rig, milliseconds(2000));
+  EXPECT_EQ(rig.out.safety.reasons, core::DrivePowerOff);
+  restore();
+  rig.run(milliseconds(600));
+  EXPECT_EQ(rig.request(Kind::Release), RequestResult::Done);
+  EXPECT_EQ(rig.request(Kind::Acknowledge, core::DrivePowerOff), RequestResult::Done);
+  rig.in.command.mode = Mode::Manual;
+  rig.run(milliseconds(1000));
+  EXPECT_GT(rig.speed(), 0.2);
+}
+
+TEST_F(PowerCutTest, AQuickReturnWithAWorkingBrakeIsNotAFault) {
+  expect_beating(rig, milliseconds(880));
+  EXPECT_GT(std::abs(rig.left_mps), 0.05);
+  restore();
+  expect_beating(rig, milliseconds(3000));
+  EXPECT_EQ(rig.out.safety.reasons, core::DrivePowerOff);
+}
+
+TEST_F(PowerCutTest, ABrokenBrakeIsFoundOneSecondAfterTheReturn) {
+  rig.left_wheel = kBroken;
+  expect_beating(rig, milliseconds(300));
+  restore();
+  const milliseconds passed = until_silent(rig, milliseconds(3000));
+  EXPECT_GE(passed, milliseconds(1000));
+  EXPECT_LE(passed, milliseconds(1040));
+  EXPECT_STREQ(rig.out.faulty_part, "brake");
+}
+
+// 切れている間に止まったことを、ブレーキが効いた証拠にしない
+TEST_F(PowerCutTest, StoppingWithoutPowerDoesNotProveTheBrake) {
+  rig.left_wheel = kBroken;
+  expect_beating(rig, milliseconds(4000));
+  restore();
+  EXPECT_LE(until_silent(rig, milliseconds(3000)), milliseconds(1100));
+  EXPECT_STREQ(rig.out.faulty_part, "brake");
+}
+
+// 読めない入力は「電源が切れた」と同じ値になる。数えるのをやめない
+TEST(BrakeGuard, AnUnreadablePowerLineIsNotAPowerCut) {
+  Rig rig;
+  drive(rig, 0.3);
+  rig.sensors_alive = false;
+  rig.hal.inputs = {};
+  EXPECT_LE(until_silent(rig, milliseconds(3000)), milliseconds(1100));
+  EXPECT_STREQ(rig.out.faulty_part, "brake");
+}
+
 enum class Stop { Idle, AppEstop, Button, Cliff, SensorFault, CommLost };
 
 class WorkingBrakeTest : public ::testing::TestWithParam<Stop> {

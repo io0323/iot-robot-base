@@ -195,8 +195,12 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   // 書き込みに失敗した後も、直っただけでは走り出さない
   inputs.wheels_ok = wheels_ok(in) && output_.output_ok;
   const auto speeds = wheel_speeds(fast, in);
-  const bool left_failed = left_brake_.update(written_.brake, speeds[0], in.now);
-  const bool right_failed = right_brake_.update(written_.brake, speeds[1], in.now);
+  // モーターの電源が切れている間は、正常なブレーキも効かない。戻ってから数え直す。
+  // 読めない線も同じ値になるので、読めたときだけ「切れている」とみなす
+  const bool power_cut = cliffs(fast, in.now) && !fast.drive_power;
+  const bool braking = written_.brake && !power_cut;
+  const bool left_failed = left_brake_.update(braking, speeds[0], in.now);
+  const bool right_failed = right_brake_.update(braking, speeds[1], in.now);
   // 方向と PWM の端子では止められないので、別の線の STBY を監視回路に切らせる
   output_.brake_failed |= left_failed || right_failed;
   inputs.brake_ok = !output_.brake_failed;
