@@ -86,6 +86,8 @@ class Calibration(BaseModel):
     cx: float
     cy: float
     distortion: Annotated[list[float], Field(min_length=5, max_length=5)]
+    # 校正したときのピントの位置。仮想のカメラにはない
+    lens_position: float | None = None
 
 
 def load_calibration(path: Path) -> Calibration:
@@ -97,7 +99,7 @@ def load_calibration(path: Path) -> Calibration:
 
 
 class MissingCamera:
-    """実機のカメラは P6 で作る。それまでは、巡回を始められない。"""
+    """カメラの設定が使えないとき。巡回を始められない。"""
 
     def capture(self, color: bool = False) -> Frame:
         raise CameraError("no camera")

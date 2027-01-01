@@ -32,3 +32,15 @@ encoder_right_inverted = true
 imu_front = "+x"                # 機体の前、左、上に当たる、IMU の基板の軸
 imu_left = "+y"
 imu_up = "+z"
+
+[camera]                        # 仮の値。実機で確かめて書き換える
+exposure_max_us = 10000         # 露出の時間の上限。長いとぶれる
+lens_position = 0.67            # ピントの位置。1 ÷ 距離（m）。変えたら校正し直す
+rotate_180 = false              # 画像が上下逆なら true
+
+[eyes]
+brightness = 0.10               # 0.25 まで
+
+[sound]
+device = "plughw:CARD=MAX98357A"  # aplay -L で確かめる
+volume = 0.30

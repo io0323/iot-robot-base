@@ -25,6 +25,7 @@ class Settings:
     runtime_dir: Path
     data_dir: Path
     camera_file: Path
+    config_file: Path
     # シミュレーターなら、仮想の部屋につなぐソケット。実機では None
     sim_dir: Path | None
     limits: DriveLimits
@@ -50,6 +51,7 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
         runtime_dir=Path(env.get("ROBOT_BASE_RUNTIME_DIR", "/run/robot-base")),
         data_dir=Path(env.get("ROBOT_BASE_DATA_DIR", "/var/lib/robot-base")),
         camera_file=Path(env.get("ROBOT_BASE_CAMERA_FILE", "/etc/robot-base/camera.json")),
+        config_file=path,
         sim_dir=(
             Path(env.get("ROBOT_BASE_SIM_DIR", "/run/robot-base-sim"))
             if env.get("ROBOT_BASE_HAL") == "sim"

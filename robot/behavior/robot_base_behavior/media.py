@@ -8,6 +8,9 @@ from collections.abc import Callable
 from typing import Protocol
 
 from .action.definition import EyePattern, SoundClip
+from .devices import Devices
+from .eyes import Eyes, Spi, open_spi
+from .sound import Speaker
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +26,7 @@ class Media(Protocol):
 
 
 class LogMedia:
-    """時刻と名前をログに残すだけ。本物の LED とスピーカーは P6 で作る。"""
+    """時刻と名前をログに残すだけ。シミュレーターと、部品がないときに使う。"""
 
     def show_eyes(self, pattern: EyePattern) -> None:
         self._record("media.eyes", pattern)
@@ -37,6 +40,42 @@ class LogMedia:
     @staticmethod
     def _record(event: str, name: str | None) -> None:
         logger.info(event, extra={"at_mono_ns": time.monotonic_ns(), "media": name})
+
+
+class DeviceMedia:
+    """LED とスピーカー。片方がなくても、もう片方は使う。"""
+
+    def __init__(self, eyes: Eyes | None, speaker: Speaker | None) -> None:
+        self._eyes = eyes
+        self._speaker = speaker
+
+    def show_eyes(self, pattern: EyePattern) -> None:
+        if self._eyes is not None:
+            self._eyes.show(pattern)
+
+    def play_sound(self, clip: SoundClip) -> None:
+        if self._speaker is not None:
+            self._speaker.play(clip)
+
+    def stop_sound(self) -> None:
+        if self._speaker is not None:
+            self._speaker.stop()
+
+
+def open_media(
+    devices: Devices, open_spi: Callable[[], Spi] = open_spi, program: str = "aplay"
+) -> DeviceMedia:
+    """開けない部品は、記録だけ残して使わない。"""
+    eyes = None
+    if devices.eyes is not None:
+        try:
+            eyes = Eyes(open_spi(), devices.eyes.brightness)
+        except (ImportError, OSError) as error:
+            logger.warning("media.no_eyes", extra={"detail": repr(error)})
+    speaker = None
+    if devices.sound is not None:
+        speaker = Speaker(devices.sound.device, devices.sound.volume, program)
+    return DeviceMedia(eyes, speaker)
 
 
 class ThreadedMedia:
