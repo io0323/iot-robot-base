@@ -2,12 +2,13 @@ import asyncio
 import logging
 import signal
 import sys
+from functools import partial
 from pathlib import Path
 
-from robot_base_common import jsonlog, photos
+from robot_base_common import jsonlog, photos, service
 from robot_base_common.database import DatabaseError
 
-from . import devices
+from . import devices, power
 from . import settings as config
 from .action.service import ActionService
 from .camera import (
@@ -36,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 # 時刻が合ったときに systemd-timesyncd が作る
 CLOCK_SYNCED = Path("/run/systemd/timesync/synchronized")
+POWEROFF_DIR = Path("/run/robot-base-power")
 
 
 async def run(settings: config.Settings, store: RobotStore) -> None:
@@ -89,6 +91,7 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
         # P1 の自己診断は、受付を始められたことだけ。カメラなどは使うフェーズで足す
         modes.finish_self_check()
         logger.info("behavior.ready")
+        group.create_task(service.keep_alive())
 
     main = asyncio.current_task()
     assert main is not None  # noqa: S101
@@ -104,6 +107,15 @@ async def run(settings: config.Settings, store: RobotStore) -> None:
         group.create_task(control.run(ready))
         group.create_task(patrol.clean_regularly())
         group.create_task(video.run())
+        group.create_task(
+            power.watch(
+                parts.readings.battery_v,
+                lambda: patrol.progress is not None,
+                power.simulated_poweroff
+                if settings.sim_dir is not None
+                else partial(power.request_poweroff, POWEROFF_DIR),
+            )
+        )
 
 
 def calibrate(path: Path, lens_position: float | None) -> Calibration | None:

@@ -1,0 +1,37 @@
+[Unit]
+Description=ミマワリ：巡回、アクション、カメラ（behavior）
+Wants=robot-base-motiond.service robot-base-poweroff.path
+After=robot-base-motiond.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+WatchdogSec=10
+Restart=always
+RestartSec=1
+User=robot-base
+Group=robot-base
+# カメラは video、目は spi、音は audio。robot-base-power は、電源を切る印を置くためのもの
+SupplementaryGroups=video spi audio robot-base-power
+Environment=ROBOT_BASE_HAL=rpi PYTHONPATH=/opt/robot-base/current/python PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/robot-base/current/venv/bin/python -m robot_base_behavior
+UMask=0077
+
+DevicePolicy=closed
+DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
+DeviceAllow=char-dma_heap rw
+DeviceAllow=/dev/spidev0.0 rw
+DeviceAllow=char-alsa rw
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/run/robot-base /var/lib/robot-base /run/robot-base-power
+ProtectHome=yes
+PrivateTmp=yes
+# カメラの部品が、udev の知らせを受けるのに netlink を使う
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+InaccessiblePaths=-/run/credentials
+
+[Install]
+WantedBy=multi-user.target

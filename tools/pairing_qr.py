@@ -28,8 +28,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--secret-file", type=Path, required=True)
     parser.add_argument("--host")
+    parser.add_argument("--config", type=Path, default=CONFIG)
     options = parser.parse_args()
-    robot_id = tomllib.loads(CONFIG.read_text(encoding="utf-8"))["robot"]["id"]
+    robot_id = tomllib.loads(options.config.read_text(encoding="utf-8"))["robot"]["id"]
     host = options.host or lan_address()
     secret = options.secret_file.read_text(encoding="utf-8").strip()
     # 秘密の値そのものは、文字では出さない

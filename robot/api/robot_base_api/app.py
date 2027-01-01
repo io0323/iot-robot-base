@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from fastapi import FastAPI, Request, Response, WebSocket
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
-from robot_base_common import photos
+from robot_base_common import photos, service
 from robot_base_common.constants import Patrol, Protocol
 from robot_base_common.framing import Message, parse_object
 from robot_base_common.messages import ErrorCode, PairRequest, Reply, describe
@@ -109,11 +109,12 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        task = asyncio.create_task(gateway.run())
+        tasks = [asyncio.create_task(gateway.run()), asyncio.create_task(service.keep_alive())]
         yield
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         clients.close()
 
     # 同じ LAN に API の一覧を公開しない

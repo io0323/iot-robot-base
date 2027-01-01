@@ -1,0 +1,5 @@
+[Unit]
+Description=ミマワリ：電池切れの前に電源を切る依頼を待つ
+
+[Path]
+PathExists=/run/robot-base-power/poweroff

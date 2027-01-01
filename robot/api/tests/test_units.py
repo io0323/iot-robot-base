@@ -133,6 +133,23 @@ def test_secret_readable_by_others_stops_startup(mode: int, tmp_path: Path) -> N
     assert secret not in repr(settings)
 
 
+def test_a_secret_passed_by_systemd_may_show_group_bits(tmp_path: Path) -> None:
+    folder = tmp_path / "credentials"
+    folder.mkdir()
+    path = folder / "pairing.secret"
+    path.write_text("s" * 32)
+    path.chmod(0o440)
+    env = {"ROBOT_BASE_CONFIG": CONFIG, "ROBOT_BASE_PAIRING_SECRET_FILE": str(path)}
+    with pytest.raises(SettingsError, match="chmod 600"):
+        load(env)
+    with pytest.raises(SettingsError, match="chmod 600"):
+        load(env | {"CREDENTIALS_DIRECTORY": str(tmp_path)})
+    assert load(env | {"CREDENTIALS_DIRECTORY": str(folder)}).pairing_secret == "s" * 32
+    path.chmod(0o444)
+    with pytest.raises(SettingsError, match="chmod 600"):
+        load(env | {"CREDENTIALS_DIRECTORY": str(folder)})
+
+
 @pytest.mark.parametrize("content", [None, b"", b"\n", b"short-value", b"\xff" * 40])
 def test_missing_or_bad_secret_stops_startup(content: bytes | None, tmp_path: Path) -> None:
     path = tmp_path / "pairing.secret"

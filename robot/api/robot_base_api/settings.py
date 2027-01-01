@@ -30,11 +30,14 @@ class Settings:
     port: int = Protocol.PORT
 
 
-def _read_secret(path: Path) -> str:
+def _read_secret(path: Path, credentials: str | None) -> str:
     try:
         mode = path.stat().st_mode
         # 読めた利用者は誰でも端末を登録できてしまう
-        if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        # systemd が渡したものは、ACL でこのサービスの利用者にだけ読ませる。
+        # ACL の上限が、グループの権限として見える
+        passed = credentials is not None and path.parent == Path(credentials)
+        if mode & (stat.S_IRWXO if passed else stat.S_IRWXG | stat.S_IRWXO):
             raise SettingsError(f"{path} must be accessible only by its owner (chmod 600)")
         secret = path.read_text(encoding="utf-8").strip()
     except (OSError, UnicodeDecodeError) as error:
@@ -72,5 +75,9 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
         max_linear_mps=float(max_linear_mps),
         data_dir=Path(env.get("ROBOT_BASE_DATA_DIR", "/var/lib/robot-base")),
         dev_token=dev_token or None,
-        pairing_secret=_read_secret(Path(secret_file)) if secret_file else None,
+        pairing_secret=(
+            _read_secret(Path(secret_file), env.get("CREDENTIALS_DIRECTORY"))
+            if secret_file
+            else None
+        ),
     )

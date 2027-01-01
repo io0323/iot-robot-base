@@ -1,0 +1,33 @@
+[Unit]
+Description=ミマワリ：スマホの受付（robot-api）
+Wants=robot-base-motiond.service robot-base-behavior.service
+After=network.target robot-base-motiond.service robot-base-behavior.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+WatchdogSec=10
+Restart=always
+RestartSec=1
+User=robot-base
+Group=robot-base
+# 秘密の値は root だけが読めるファイルに置き、このサービスにだけ渡す
+LoadCredential=pairing.secret:/etc/robot-base/pairing.secret
+Environment=ROBOT_BASE_HAL=rpi PYTHONPATH=/opt/robot-base/current/python PYTHONDONTWRITEBYTECODE=1
+Environment=ROBOT_BASE_PAIRING_SECRET_FILE=%d/pairing.secret
+ExecStart=/opt/robot-base/current/venv/bin/python -m robot_base_api
+UMask=0077
+
+# 部品には、1つも触れさせない
+PrivateDevices=yes
+DevicePolicy=closed
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/run/robot-base /var/lib/robot-base
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
