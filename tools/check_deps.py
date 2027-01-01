@@ -73,7 +73,8 @@ RULES = (
             "behavior/robot_base_behavior/**/*.py",
             "api/robot_base_api/**/*.py",
         ),
-        re.compile(r"\b(gpiod|gpiozero|RPi|pigpio|lgpio|smbus2?|pca9685|adafruit_\w+)\b", re.I),
+        # RPi だけは大文字と小文字を分ける。カメラの調整ファイルの項目も、rpi で始まる
+        re.compile(r"\b(?:(?i:gpiod|gpiozero|pigpio|lgpio|smbus2?|pca9685|adafruit_\w+)|RPi)\b"),
     ),
 )
 
