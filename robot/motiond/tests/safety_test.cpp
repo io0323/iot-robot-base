@@ -22,7 +22,7 @@ SafetyInputs healthy(Clock::time_point now) {
   in.cliff_fl = in.cliff_fr = in.cliff_rl = in.cliff_rr = false;
   in.battery_v = 7.8;
   in.drive_power = in.sensors_ok = in.api_connected = in.self_test_passed = true;
-  in.wheels_ok = in.timing_ok = true;
+  in.wheels_ok = in.timing_ok = in.brake_ok = in.wheels_still = true;
   in.tilt_measured_at = now;
   in.limit_mps = 0.3;
   return in;
@@ -296,8 +296,8 @@ TEST_F(SafetyTable, UnknownBatteryIsLow) {
 }
 
 TEST_F(SafetyTable, SensorFaultNeedsOneHealthySecond) {
-  for (const auto member :
-       {&SafetyInputs::sensors_ok, &SafetyInputs::wheels_ok, &SafetyInputs::timing_ok}) {
+  for (const auto member : {&SafetyInputs::sensors_ok, &SafetyInputs::wheels_ok,
+                            &SafetyInputs::timing_ok, &SafetyInputs::brake_ok}) {
     safety = SafetySupervisor(0);
     make_ok();
     run(milliseconds(20), [&](SafetyInputs& in) { in.*member = false; });
@@ -308,6 +308,19 @@ TEST_F(SafetyTable, SensorFaultNeedsOneHealthySecond) {
     expect_stopped(SensorFault);
     EXPECT_TRUE(safety.acknowledge(SensorFault));
   }
+}
+
+TEST_F(SafetyTable, TurningWheelsBlockTheAcknowledgeButAreNotAFault) {
+  const auto turning = [](SafetyInputs& in) { in.wheels_still = false; };
+  make_ok();
+  EXPECT_EQ(run(milliseconds(3000), turning).state, Safety::Ok);
+  run(milliseconds(20), [](SafetyInputs& in) { in.sensors_ok = false; });
+  run(milliseconds(3000), turning);
+  EXPECT_FALSE(safety.acknowledge(SensorFault));
+  run(milliseconds(1000));
+  EXPECT_FALSE(safety.acknowledge(SensorFault));
+  run(milliseconds(20));
+  EXPECT_TRUE(safety.acknowledge(SensorFault));
 }
 
 TEST_F(SafetyTable, AppEstopIsClearedOnlyByRelease) {
@@ -470,7 +483,8 @@ std::string describe(const SafetyInputs& in) {
        << " cliff=" << in.cliff_fl << in.cliff_fr << in.cliff_rl << in.cliff_rr
        << " tilt=" << in.tilt_deg << " battery=" << in.battery_v << " power=" << in.drive_power
        << " sensors=" << in.sensors_ok << " wheels=" << in.wheels_ok << " timing=" << in.timing_ok
-       << " api=" << in.api_connected << " self_test=" << in.self_test_passed;
+       << " brake=" << in.brake_ok << " still=" << in.wheels_still << " api=" << in.api_connected
+       << " self_test=" << in.self_test_passed;
   return text.str();
 }
 
@@ -513,6 +527,8 @@ TEST(SafetyProperties, HoldForRandomInputs) {
       in.sensors_ok = !chance(p);
       in.wheels_ok = !chance(p);
       in.timing_ok = !chance(p);
+      in.brake_ok = !chance(p);
+      in.wheels_still = !chance(p);
       in.api_connected = !chance(p);
       SCOPED_TRACE("run " + std::to_string(run) + " cycle " + std::to_string(cycle) + ": " +
                    describe(in));

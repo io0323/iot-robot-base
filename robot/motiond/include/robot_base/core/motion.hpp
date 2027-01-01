@@ -123,6 +123,18 @@ class WheelGuard {
   Since no_target_, reversed_, not_stopping_, too_fast_;
 };
 
+// 短絡ブレーキを指令しても止まらない車輪を検出する。
+// 一度止まったら、次のブレーキまで調べない。止まった後に人が押しても、故障にしないため
+class BrakeGuard {
+ public:
+  // speed_mps が空なら、読めていない。止まったとはみなさない
+  bool update(bool braking, std::optional<double> speed_mps, Clock::time_point now);
+
+ private:
+  std::optional<Clock::time_point> braking_since_, still_since_;
+  bool settled_{false};
+};
+
 // 1秒の平均の電圧
 class BatteryAverage {
  public:

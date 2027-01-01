@@ -93,6 +93,8 @@ class Safety:
     WHEEL_STOP_WAIT_MS: Final[int] = 1000
     WHEEL_STOPPED_MPS: Final[float] = 0.05
     WHEEL_EXCESS_MPS: Final[float] = 0.2
+    WHEEL_BRAKE_FAULT_AFTER_MS: Final[int] = 1000
+    WHEEL_BRAKE_SETTLED_AFTER_MS: Final[int] = 100
     RANGE_STALE_MS: Final[int] = 150
     IMU_STALE_MS: Final[int] = 100
     ENV_STALE_MS: Final[int] = 5000

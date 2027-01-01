@@ -43,6 +43,9 @@ struct SafetyInputs {
   bool api_connected{false}, self_test_passed{false};
   bool wheels_ok{false};  // 車輪が回っていて、出力も書き込めている
   bool timing_ok{false};  // 制御ループが周期を守れている
+  bool brake_ok{false};   // 短絡ブレーキが効いている
+  // 左右とも止まっている。回っている間は確認で消せないだけで、新しい故障にはしない
+  bool wheels_still{false};
   double limit_mps{0.0};  // 設定した速度の上限
   // 人の指令なしで動く。止める要求が届くことを、robot-api の心拍で確かめる
   bool autonomous{false};

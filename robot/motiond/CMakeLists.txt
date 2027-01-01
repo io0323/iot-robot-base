@@ -93,7 +93,8 @@ if(ROBOT_BASE_TESTS)
     tests/rpi/parts_test.cpp tests/rpi/rpi_hal_test.cpp tests/rpi/sysfs_pwm_test.cpp
     tests/rpi/tb6612_test.cpp tests/safety_test.cpp tests/self_test_test.cpp
     tests/server_test.cpp tests/sim_hal_test.cpp tests/slow_bus_worker_test.cpp tests/vectors_test.cpp
-    tests/wheel_guard_test.cpp)
+    tests/wheel_guard_test.cpp
+  tests/brake_guard_test.cpp)
   target_link_libraries(motiond_tests PRIVATE
     robot_base_core robot_base_ipc robot_base_hal_rpi robot_base_hal_sim robot_base_options
     GTest::gtest_main)

@@ -147,6 +147,12 @@ class Monitor {
       passed_ = true;
       log_event("INFO", "self_test.passed");
     }
+    if (loop.brake_failed && !brake_failed_) {
+      brake_failed_ = true;
+      // 理由はすでに SENSOR_FAULT で変わらないことが多いので、分けて書く
+      log_event("CRITICAL", "brake.failed",
+                {{"part", "brake"}, {"detail", "heartbeat stopped until restart"}});
+    }
     if (loop.safety.reasons != reasons_) {
       reasons_ = loop.safety.reasons;
       const bool fault = (reasons_ & robot_base::core::SensorFault) != 0;
@@ -184,7 +190,7 @@ class Monitor {
   std::uint64_t cycles_{0};
   std::uint32_t reasons_{0}, failed_parts_{0};
   const char* failure_{nullptr};
-  bool stuck_{false}, servo_failed_{false}, passed_{false};
+  bool stuck_{false}, servo_failed_{false}, passed_{false}, brake_failed_{false};
 };
 
 void run_servers(const std::string& runtime_dir, SharedState& shared,

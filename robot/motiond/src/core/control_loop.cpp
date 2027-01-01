@@ -77,7 +77,7 @@ LoopOutput ControlLoop::tick(const LoopInputs& in) {
     measure(fast, in);
     SafetyInputs inputs = safety_inputs(fast, in);
     inputs.timing_ok = in_time;
-    if (!in_time) {
+    if (!in_time && !output_.brake_failed) {
       output_.faulty_part = "timing";
     }
     const bool faulty = (output_.safety.reasons & SensorFault) != 0;
@@ -97,7 +97,7 @@ LoopOutput ControlLoop::tick(const LoopInputs& in) {
   output_.safety.cliffs = cliffs(fast, in.now);
   output_.output_ok = write(motors);
   // 監視回路への心拍は、ここでだけ反転する
-  if (output_.output_ok && self_test_.passed()) {
+  if (output_.output_ok && self_test_.passed() && !output_.brake_failed) {
     output_.output_ok = hal_.toggle_heartbeat();
   }
   output_.estops_applied = in.estops_requested;
@@ -194,13 +194,34 @@ SafetyInputs ControlLoop::safety_inputs(const hal::FastInputs& fast, const LoopI
   inputs.self_test_passed = true;
   // 書き込みに失敗した後も、直っただけでは走り出さない
   inputs.wheels_ok = wheels_ok(in) && output_.output_ok;
-  if (broken != nullptr) {
+  const auto speeds = wheel_speeds(fast, in);
+  const bool left_failed = left_brake_.update(written_.brake, speeds[0], in.now);
+  const bool right_failed = right_brake_.update(written_.brake, speeds[1], in.now);
+  // 方向と PWM の端子では止められないので、別の線の STBY を監視回路に切らせる
+  output_.brake_failed |= left_failed || right_failed;
+  inputs.brake_ok = !output_.brake_failed;
+  inputs.wheels_still =
+      std::all_of(speeds.begin(), speeds.end(), [](const std::optional<double>& speed_mps) {
+        return speed_mps && std::abs(*speed_mps) < constants::safety::kWheelStoppedMps;
+      });
+  if (output_.brake_failed) {
+    output_.faulty_part = "brake";
+  } else if (broken != nullptr) {
     output_.faulty_part = broken;
   } else if (!inputs.wheels_ok) {
     output_.faulty_part = output_.output_ok ? "wheel" : "output";
   }
   inputs.limit_mps = config_.forward_mps;
   return inputs;
+}
+
+std::array<std::optional<double>, 2> ControlLoop::wheel_speeds(const hal::FastInputs& fast,
+                                                               const LoopInputs& in) const {
+  if (!fast.sampled_at ||
+      in.now - *fast.sampled_at > milliseconds(constants::safety::kImuStaleMs)) {
+    return {};
+  }
+  return {left_speed_.latest_mps(), right_speed_.latest_mps()};
 }
 
 bool ControlLoop::wheels_ok(const LoopInputs& in) {
@@ -276,8 +297,9 @@ bool ControlLoop::brake_to_stop() {
     left_speed_.update(fast.encoder_left, *fast.sampled_at);
     right_speed_.update(fast.encoder_right, *fast.sampled_at);
   }
-  // 短絡ブレーキにはドライバーが有効である必要があるため、止まるまで心拍を続ける
-  if (write(hal::MotorOutput{}) && self_test_.passed()) {
+  // 短絡ブレーキにはドライバーが有効である必要があるため、止まるまで心拍を続ける。
+  // ブレーキが効かないと分かった後は、有効に戻すと回り出す
+  if (write(hal::MotorOutput{}) && self_test_.passed() && !output_.brake_failed) {
     static_cast<void>(hal_.toggle_heartbeat());
   }
   const auto still = [](const WheelSpeedMeter& meter) {

@@ -134,11 +134,11 @@ void SafetySupervisor::check_api(const SafetyInputs& in) {
 }
 
 void SafetySupervisor::check_sensors(const SafetyInputs& in) {
-  const bool healthy = in.sensors_ok && in.wheels_ok && in.timing_ok;
+  const bool healthy = in.sensors_ok && in.wheels_ok && in.timing_ok && in.brake_ok;
   if (!healthy) {
     latched_ |= SensorFault;
   }
-  if (lasted(healthy_since_, healthy, in.now, limits::kClearAfterMs)) {
+  if (lasted(healthy_since_, healthy && in.wheels_still, in.now, limits::kClearAfterMs)) {
     clearable_ |= SensorFault;
   }
 }

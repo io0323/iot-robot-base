@@ -159,6 +159,17 @@ bool WheelGuard::update(const WheelState& wheel, Clock::time_point now) {
   return faults[0] || faults[1] || faults[2];
 }
 
+bool BrakeGuard::update(bool braking, std::optional<double> speed_mps, Clock::time_point now) {
+  namespace limits = constants::safety;
+  if (!braking) {
+    settled_ = false;
+  }
+  const bool still = speed_mps && std::abs(*speed_mps) < limits::kWheelStoppedMps;
+  settled_ |= lasted(still_since_, braking && still, now, limits::kWheelBrakeSettledAfterMs);
+  const bool late = lasted(braking_since_, braking, now, limits::kWheelBrakeFaultAfterMs);
+  return late && !settled_ && !still;
+}
+
 void BatteryAverage::update(double volts, Clock::time_point sampled_at) {
   const auto interval = milliseconds(constants::battery::kAverageMs) / samples_.size();
   const std::size_t last = (next_ + samples_.size() - 1) % samples_.size();

@@ -41,10 +41,11 @@ class FakeHal : public hal::Hal {
 // 1輪分の配線。gain が負なら、向きが逆につながっている
 struct Wiring {
   double gain{1.0};
-  std::optional<double> stuck;  // 指令に関係なく出続ける出力。短絡ブレーキは効く
+  std::optional<double> stuck;  // 指令に関係なく出続ける出力
+  bool brake_works{true};
 
   [[nodiscard]] double output(double command, bool brake) const {
-    return brake ? 0.0 : stuck.value_or(command * gain);
+    return brake && brake_works ? 0.0 : stuck.value_or(command * gain);
   }
 };
 
@@ -67,8 +68,9 @@ class Rig {
     in.now += step;
     const double dt_s = std::chrono::duration<double>(step).count();
     const hal::MotorOutput motors = hal.outputs.empty() ? hal::MotorOutput{} : hal.outputs.back();
-    move(left_mps, left_m, left_wheel.output(motors.left, motors.brake), jammed, dt_s);
-    move(right_mps, right_m, right_wheel.output(motors.right, motors.brake), false, dt_s);
+    const double power = driver_enabled() ? 1.0 : 0.0;
+    move(left_mps, left_m, power * left_wheel.output(motors.left, motors.brake), jammed, dt_s);
+    move(right_mps, right_m, power * right_wheel.output(motors.right, motors.brake), false, dt_s);
     if (pushed_mps) {
       left_mps = right_mps = *pushed_mps;
       left_m += *pushed_mps * dt_s;
@@ -124,6 +126,14 @@ class Rig {
   std::optional<double> pushed_mps;  // 人が押している速さ
 
  private:
+  // 監視回路。心拍が途切れると、モータードライバーを止める
+  bool driver_enabled() {
+    if (hal.heartbeats != seen_beats_) {
+      seen_beats_ = hal.heartbeats;
+      last_beat_at_ = in.now;
+    }
+    return last_beat_at_ && in.now - *last_beat_at_ <= milliseconds(200);
+  }
   static std::int64_t edges(double travel_m) {
     return std::llround(travel_m * 1204 / (3.14159265358979 * 0.070));
   }
@@ -131,6 +141,9 @@ class Rig {
     speed = jam ? 0.0 : speed + (output * 0.7 - speed) * (1.0 - std::exp(-dt_s / 0.15));
     travel += speed * dt_s;
   }
+
+  int seen_beats_{0};
+  std::optional<core::Clock::time_point> last_beat_at_;
 };
 
 }  // namespace robot_base::test
