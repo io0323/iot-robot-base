@@ -14,12 +14,14 @@ expect() { local what=$1; shift; "$@" || failed "$what"; passed "$what"; }
 mount --make-rshared /
 services=(robot-base-motiond robot-base-behavior robot-base-api)
 etc=/etc/robot-base
-install -d /work /boot/firmware
+# 起動の途中で /tmp が作り直される。終わるのを待ち、控えも /tmp には置かない
+timeout 60 systemctl is-system-running --wait >/dev/null || true
+install -d /work/out /boot/firmware
 # 開発機の作りかけのものは持ち込まない
 tar -C /src --exclude='build*' --exclude=__pycache__ --exclude='.pytest_cache' -c robot tools requirements.lock |
   tar -C /work -x
 printf '# 前からある行\ndtparam=audio=on\n[cm4]\notg_mode=1\n' >/boot/firmware/config.txt
-cp /boot/firmware/config.txt /tmp/config.before
+cp /boot/firmware/config.txt /work/out/config.before
 apt-get update -qq
 setup=/work/robot/deploy/setup.sh
 
@@ -31,29 +33,29 @@ snapshot() {
 }
 
 echo "== 変える内容だけを見る"
-snapshot >/tmp/0
-"$setup" --dry-run >/tmp/dry.txt
-snapshot >/tmp/1
-expect "--dry-run は何も変えない" cmp /tmp/0 /tmp/1
-grep -q '変更：/boot/firmware/config.txt' /tmp/dry.txt || failed "--dry-run が config.txt の変更を見せない"
+snapshot >/work/out/0
+"$setup" --dry-run >/work/out/dry.txt
+snapshot >/work/out/1
+expect "--dry-run は何も変えない" cmp /work/out/0 /work/out/1
+grep -q '変更：/boot/firmware/config.txt' /work/out/dry.txt || failed "--dry-run が config.txt の変更を見せない"
 
 echo "== 入れる"
-"$setup" >/tmp/first.txt
-cat /tmp/first.txt
+"$setup" >/work/out/first.txt
+cat /work/out/first.txt
 for service in "${services[@]}"; do
   ! systemctl is-active --quiet "$service" || failed "確かめる前に $service が動いた"
 done
 passed "初めて入れたときは、何も動かさない"
-head -4 /boot/firmware/config.txt | cmp - /tmp/config.before || failed "config.txt の、前からある行が変わった"
-cmp /boot/firmware/config.txt.robot-base-* /tmp/config.before || failed "config.txt の控えが違う"
+head -4 /boot/firmware/config.txt | cmp - /work/out/config.before || failed "config.txt の、前からある行が変わった"
+cmp /boot/firmware/config.txt.robot-base-* /work/out/config.before || failed "config.txt の控えが違う"
 passed "config.txt は控えを取り、自分の区画だけを足す"
 
 echo "== もう一度入れる"
-snapshot >/tmp/1
-"$setup" >/tmp/second.txt
-snapshot >/tmp/2
-diff /tmp/1 /tmp/2 || failed "2回目で結果が変わった"
-grep -qx "変えるものはない" /tmp/second.txt || failed "2回目に何かを変えようとした"
+snapshot >/work/out/1
+"$setup" >/work/out/second.txt
+snapshot >/work/out/2
+diff /work/out/1 /work/out/2 || failed "2回目で結果が変わった"
+grep -qx "変えるものはない" /work/out/second.txt || failed "2回目に何かを変えようとした"
 passed "2回実行しても結果が変わらない"
 
 echo "== サービス"
@@ -158,35 +160,35 @@ systemctl daemon-reload
 echo "== 更新と、前の版へ戻す"
 echo '# 機体に合わせた値' >>$etc/robot.toml
 echo '{"実機": true}' >$etc/camera.json
-sha256sum $etc/* >/tmp/settings
+sha256sum $etc/* >/work/out/settings
 old=$(readlink /opt/robot-base/current)
 echo '# 新しい版' >>/work/robot/deploy/robot-base.modules.conf
-"$setup" >/tmp/update.txt
+"$setup" >/work/out/update.txt
 new=$(readlink /opt/robot-base/current)
 [[ $new != "$old" && $(readlink /opt/robot-base/previous) == "$old" ]] || failed "版が入れ替わらない"
-sha256sum --check --quiet /tmp/settings || failed "更新で、設定か秘密の値が変わった"
+sha256sum --check --quiet /work/out/settings || failed "更新で、設定か秘密の値が変わった"
 grep -q '新しい版' /etc/modules-load.d/robot-base.conf || failed "設定のファイルが更新されない"
 passed "更新しても、robot.toml、camera.json、pairing.secret は変わらない"
-"$setup" rollback >/tmp/rollback.txt
+"$setup" rollback >/work/out/rollback.txt
 [[ $(readlink /opt/robot-base/current) == "$old" ]] || failed "前の版に戻らない"
 ! grep -q '新しい版' /etc/modules-load.d/robot-base.conf || failed "設定のファイルが戻らない"
-sha256sum --check --quiet /tmp/settings || failed "戻すときに、設定か秘密の値が変わった"
+sha256sum --check --quiet /work/out/settings || failed "戻すときに、設定か秘密の値が変わった"
 sleep 3
 for service in "${services[@]}"; do
   systemctl is-active --quiet "$service" || failed "戻した後に $service が動いていない"
 done
 passed "1つ前の版へ戻せる"
 python3 -c 'import sqlite3; sqlite3.connect("/var/lib/robot-base/robot.db").execute("PRAGMA user_version=99")'
-"$setup" rollback >/tmp/refused.txt 2>&1 && failed "新しい DB のまま、前の版へ戻した"
+"$setup" rollback >/work/out/refused.txt 2>&1 && failed "新しい DB のまま、前の版へ戻した"
 [[ $(readlink /opt/robot-base/current) == "$old" ]] || failed "断ったのに、版が変わった"
 passed "DB が新しすぎるときは、戻さずに断る"
 
 secret=$(cat $etc/pairing.secret)
 [[ ${#secret} -ge 32 && $(stat -c '%a %U:%G' $etc/pairing.secret) == "600 root:root" ]] || failed "秘密の値の形か権限が違う"
-! grep -qF "$secret" /tmp/*.txt || failed "秘密の値を表示した"
+! grep -qF "$secret" /work/out/*.txt || failed "秘密の値を表示した"
 ! journalctl --no-pager | grep -qF "$secret" || failed "秘密の値がログに出た"
 passed "秘密の値は、表示にもログにも出ない"
-"$setup" qr >/tmp/qr.txt
-grep -q '^id: robot-base-01' /tmp/qr.txt || failed "QR コードを表示できない"
+"$setup" qr >/work/out/qr.txt
+grep -q '^id: robot-base-01' /work/out/qr.txt || failed "QR コードを表示できない"
 passed "ペアリング用の QR コードを表示できる"
 echo "すべて合格"
