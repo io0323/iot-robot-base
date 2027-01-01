@@ -308,5 +308,15 @@ TEST_F(PartsTest, TheHeadHasNoSignalUntilTheFirstCommand) {
   EXPECT_EQ(board.pca.pulse_us(pins::kPanChannel), 0.0);
 }
 
+TEST_F(PartsTest, EachHeadAxisCanBeInverted) {
+  rpi::RpiConfig config = test::rpi_config();
+  config.tilt_inverted = true;
+  start(config);
+  run(milliseconds(1000));
+  EXPECT_TRUE(hal->write_servo(30, -20));
+  EXPECT_NEAR(board.pca.pulse_us(pins::kPanChannel), 1800, 3);
+  EXPECT_NEAR(board.pca.pulse_us(pins::kTiltChannel), 1700, 3);
+}
+
 }  // namespace
 }  // namespace robot_base
