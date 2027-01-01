@@ -24,7 +24,9 @@
 #include "robot_base/ipc/estop_mark.hpp"
 #include "robot_base/ipc/log.hpp"
 #include "robot_base/ipc/motion_server.hpp"
+#include "robot_base/ipc/process_lock.hpp"
 #include "robot_base/ipc/safety_server.hpp"
+#include "robot_base/ipc/service_notify.hpp"
 #include "robot_base/ipc/shared_state.hpp"
 #include "robot_base/ipc/slow_bus_worker.hpp"
 
@@ -44,6 +46,8 @@ constexpr int kPollTimeoutMs = 5;
 constexpr std::chrono::milliseconds kStopWait{limits::drive::kStopWaitMs};
 constexpr std::chrono::milliseconds kSlowBusLead{5};
 constexpr std::chrono::seconds kReportInterval{10};
+// systemd の監視（1秒）に、十分間に合う間隔
+constexpr std::chrono::milliseconds kNotifyInterval{200};
 
 std::atomic<bool> stopping{false};
 static_assert(std::atomic<bool>::is_always_lock_free);
@@ -201,6 +205,7 @@ void run_servers(const std::string& runtime_dir, SharedState& shared,
   log_event("INFO", "motiond.ready");
 
   Monitor monitor(shared);
+  Clock::time_point next_notify{};
   std::vector<pollfd> fds;
   while (!stopping) {
     fds.clear();
@@ -214,6 +219,11 @@ void run_servers(const std::string& runtime_dir, SharedState& shared,
     if (monitor.update(now)) {
       safety.publish(now);
       motion.publish(now);
+      // 心拍を止めた故障でも続ける。systemd に再起動されると、人の確認なしに心拍が戻る
+      if (now >= next_notify) {
+        robot_base::ipc::notify_service("READY=1\nWATCHDOG=1");
+        next_notify = now + kNotifyInterval;
+      }
     }
   }
   monitor.report();
@@ -261,6 +271,13 @@ int run() {
   const std::string runtime_dir = env("ROBOT_BASE_RUNTIME_DIR", "/run/robot-base");
   const std::string config_path = env("ROBOT_BASE_CONFIG", "/etc/robot-base/robot.toml");
   const auto file = robot_base::ipc::load_config(config_path);
+  // 出力に触れる前に取る。部品を確かめる道具と、同時に動かさない
+  const robot_base::ipc::ProcessLock lock(runtime_dir + "/motiond.lock");
+  if (!lock.held()) {
+    log_event("CRITICAL", "motiond.locked",
+              {{"detail", "another process is using the motors, or the lock cannot be created"}});
+    return EXIT_FAILURE;
+  }
   // 前のプロセスが残した出力を、ほかの準備より先に 0 にする
   const Hardware hardware = open_hardware(env("ROBOT_BASE_HAL", ""), config_path, file.config);
   if (!hardware.hal) {

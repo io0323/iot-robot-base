@@ -34,6 +34,8 @@ struct SlowReadings {
   Imu imu;
   Range front_left, front_right, rear;
   std::optional<double> battery_v, temp_c, humid_pct;
+  // モーターの系統の電流。判定には使わない
+  std::optional<double> motor_a;
   // 応答しない部品。判定には使わず、どれが壊れたかを知らせるために使う
   std::uint32_t failed_parts{0};
 };

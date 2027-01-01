@@ -65,6 +65,7 @@ TEST_F(PartsTest, EverythingIsReadWithinASecond) {
   EXPECT_DOUBLE_EQ(slow.front_right.distance_m, 0.6);
   EXPECT_DOUBLE_EQ(slow.rear.distance_m, 0.8);
   EXPECT_NEAR(slow.battery_v.value_or(0), 7.8, 0.005);
+  EXPECT_NEAR(slow.motor_a.value_or(0), -0.25, 0.0005);
   EXPECT_NEAR(slow.temp_c.value_or(0), 25.0, 0.01);
   EXPECT_NEAR(slow.humid_pct.value_or(0), 50.0, 0.01);
   EXPECT_NEAR(slow.imu.accel_mps2[2], 9.80665, 1e-6);

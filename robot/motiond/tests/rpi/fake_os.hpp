@@ -232,6 +232,9 @@ class FakeIna219 : public Device {
       const bool ready = fault != Fault::NoUpdate && clock.now() >= next_at_;
       const unsigned value = (millivolts / 4u) * 8u + (ready ? 2u : 0u);
       data = {static_cast<std::uint8_t>(value >> 8u), static_cast<std::uint8_t>(value & 0xFFu)};
+    } else if (reg[0] == 1) {
+      const auto value = static_cast<std::uint16_t>(milliamps * 10);
+      data = {static_cast<std::uint8_t>(value >> 8u), static_cast<std::uint8_t>(value & 0xFFu)};
     } else if (reg[0] == 3) {
       next_at_ = clock.now() + milliseconds(69);
     }
@@ -239,6 +242,7 @@ class FakeIna219 : public Device {
   }
   Bytes config{0x39, 0x9F};
   unsigned millivolts{7800};
+  int milliamps{-250};
 
  private:
   rpi::Clock::time_point next_at_{};
